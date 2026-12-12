@@ -8,16 +8,18 @@ function initSummaries(options) {
 
   function readPost(button, signal) {
     return new Promise((resolve, reject) => {
+      const requestId = crypto.randomUUID();
+      const responseEvent = `x2img-post-text-${requestId}`;
       const timer = setTimeout(() => reject(new Error("读取超时，请打开贴文详情再试")), 3000);
       const cancel = () => { clearTimeout(timer); reject(signal.reason); };
       signal.addEventListener("abort", cancel, { once: true });
-      button.addEventListener("x2img-post-text", (event) => {
+      button.addEventListener(responseEvent, (event) => {
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
         try { resolve(JSON.parse(event.detail)); }
         catch { reject(new Error("读取贴文失败")); }
       }, { once: true, signal });
-      button.dispatchEvent(new Event("x2img-read-post"));
+      button.dispatchEvent(new CustomEvent("x2img-read-post", { detail: requestId }));
     });
   }
 
@@ -132,9 +134,10 @@ function initSummaries(options) {
       if (post.truncated) throw new Error("正文仍有折叠，请打开贴文详情再总结");
       const text = post.text?.trim();
       if (!text || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
-      const key = JSON.stringify([button.dataset.tweetId, text, config.endpoint, config.model, config.target]);
+      const short = weightedLength(text) <= config.threshold;
+      const key = JSON.stringify([button.dataset.tweetId, text, config.endpoint, config.model, config.target, short]);
       const cached = !retry && cache.get(key);
-      if (!cached && weightedLength(text) <= config.threshold && !window.confirm("这条贴文较短，仍要总结吗？")) {
+      if (!cached && short && !window.confirm("这条贴文较短，仍要总结吗？")) {
         if (previous) paint(button, false, true);
         else close(button);
         return;
@@ -144,7 +147,7 @@ function initSummaries(options) {
       if (cached) return display(cached, false);
       display("正在总结…", true);
       let partial = "";
-      const result = await cloudRequest({ ...config, type: "summary", text }, signal, (delta) => {
+      const result = await cloudRequest({ ...config, type: "summary", text, short }, signal, (delta) => {
         if (signal.aborted) return;
         partial += delta;
         display(partial, true);

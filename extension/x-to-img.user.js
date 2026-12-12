@@ -3,7 +3,7 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.8.3
+// @version      0.8.4
 // @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
 // @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
@@ -970,7 +970,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function readNoteTextRaw(article, wantId) {
     wantId = String(wantId || "");
-    if (!article) return "";
+    if (!article || !wantId) return "";
 
     function fiberOf(node) {
       if (!node) return null;
@@ -1037,7 +1037,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const tweet = unwrapTweet(value, 0);
       if (!tweet) return "";
       const id = tweetIdOf(tweet);
-      if (wantId && id && id !== wantId) return "";
+      if (id !== wantId) return "";
       return String(noteFrom(tweet)?.text || "").trim();
     }
 
@@ -1461,11 +1461,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function findShareButton(article) {
-    const byId = article.querySelector('[data-testid="share"]');
+    const byId = ownedElement(article, '[data-testid="share"]');
     if (byId) return byId;
     return [...article.querySelectorAll("button, [role='button']")].find((el) => {
       const label = `${el.getAttribute("aria-label") || ""} ${el.getAttribute("title") || ""}`;
-      return /分享帖子|^分享$|Share post|^Share$/i.test(label.trim());
+      return /分享帖子|^分享$|Share post|^Share$/i.test(label.trim()) && ownedByArticle(el, article);
     });
   }
 
@@ -1484,9 +1484,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function findMountAnchor(article) {
     const share = findShareButton(article);
     if (share) return wrappingCell(share);
-    const bookmark = article.querySelector('[data-testid="bookmark"]');
+    const bookmark = ownedElement(article, '[data-testid="bookmark"], [data-testid="removeBookmark"]');
     if (bookmark) return wrappingCell(bookmark);
-    const reply = article.querySelector('[data-testid="reply"]');
+    const reply = ownedElement(article, '[data-testid="reply"]');
     return reply?.closest('[role="group"]') || null;
   }
 
@@ -1536,22 +1536,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
-  function mountButton(article) {
-    if (article.parentElement?.closest('article[data-testid="tweet"]')) return;
-    const id =
-      tweetIdFromHref(article.querySelector('a[href*="/status/"]')?.href || "") ||
-      article.querySelector("time")?.dateTime ||
-      "x";
-    const anchor = findMountAnchor(article);
-    if (!anchor) return;
-    const tools = ensureToolsWrap(article, anchor);
+  function mountButton(article, tweet, tools) {
+    const id = tweet.id || tweet.createdAt || "x";
     let wrap = tools.querySelector("[data-x2img-action]");
     if (wrap && wrap.dataset.tweetId === id) return;
     wrap?.remove();
     wrap = document.createElement("div");
     wrap.dataset.x2imgAction = "1";
     wrap.dataset.tweetId = id;
-    const colorSource = (findShareButton(article) || article.querySelector('[data-testid="bookmark"], [data-testid="reply"]'))?.querySelector("svg");
+    const colorSource = (findShareButton(article) || ownedElement(article, '[data-testid="bookmark"], [data-testid="reply"]'))?.querySelector("svg");
     if (colorSource) wrap.style.color = getComputedStyle(colorSource).color;
     wrap.innerHTML = `<button type="button" aria-label="复制图卡" title="复制图卡">${ICONS.card}</button>`;
     wrap.addEventListener(
@@ -1583,9 +1576,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return text && heading && !body.contains(title) ? `${heading}\n\n${text}` : text;
   }
 
-  function mountSummary(article, tweet) {
-    const tools = article.querySelector("[data-x2img-tools]");
-    if (!tools) return;
+  function mountSummary(article, tweet, tools) {
     const previous = tools.querySelector("[data-x2img-summary]");
     if (!tweet.text.trim() && !tweet.truncated && !articleBody(article)) {
       previous?.remove();
@@ -1603,7 +1594,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     // Lucide sparkles.
     button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.937A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .962 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.582a.5.5 0 0 1 0 .962L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.962 0zM20 3v4m2-2h-4M4 17v2m1-1H3"/></svg>`;
     // The isolated script handles clicks and requests. Only the page world can read X's full note text.
-    button.addEventListener("x2img-read-post", async () => {
+    button.addEventListener("x2img-read-post", async (event) => {
+      const requestId = event.detail;
+      if (typeof requestId !== "string") return;
       let result;
       try {
         const body = articleBody(article);
@@ -1617,7 +1610,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } catch {
         // The timeline may have replaced this post while it was expanding.
       }
-      button.dispatchEvent(new CustomEvent("x2img-post-text", { detail: JSON.stringify(result || {}) }));
+      button.dispatchEvent(new CustomEvent(`x2img-post-text-${requestId}`, { detail: JSON.stringify(result || {}) }));
     });
     tools.append(button);
   }
@@ -2278,28 +2271,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     toast((files.length > 1 ? `已下载 ${files.length} 个文件` : "已开始下载") + note);
   }
 
-  function mountDownload(article, tweet) {
-    if (!settings.mediaDownload) {
-      article.querySelector("[data-x2img-download]")?.remove();
-      const tools = article.querySelector("[data-x2img-tools]");
-      if (tools && !tools.querySelector("[data-x2img-action]")) tools.remove();
-      return;
-    }
-    if (article.parentElement?.closest('article[data-testid="tweet"]')) return;
-    const hasMedia = tweet.photos.length || tweet.videoPoster || ownedElement(article, `${AGE_MEDIA_RE}, [href*="video.twimg.com"], .x2img-age-cover`);
+  function mountDownload(article, tweet, tools) {
+    const hasMedia = settings.mediaDownload && (tweet.photos.length || tweet.videoPoster || ownedElement(article, `${AGE_MEDIA_RE}, [href*="video.twimg.com"], .x2img-age-cover`));
     if (!hasMedia || !collectDownloadMedia(article, tweet).items.length) {
-      article.querySelector("[data-x2img-download]")?.remove();
-      const tools = article.querySelector("[data-x2img-tools]");
-      if (tools && !tools.querySelector("[data-x2img-action]")) tools.remove();
+      tools.querySelector("[data-x2img-download]")?.remove();
       return;
     }
-    const id =
-      tweetIdFromHref(article.querySelector('a[href*="/status/"]')?.href || "") ||
-      article.querySelector("time")?.dateTime ||
-      "x";
-    const anchor = findMountAnchor(article);
-    if (!anchor) return;
-    const tools = ensureToolsWrap(article, anchor);
+    const id = tweet.id || tweet.createdAt || "x";
     let wrap = tools.querySelector("[data-x2img-download]");
     if (wrap && wrap.dataset.tweetId === id) return;
     wrap?.remove();
@@ -2642,9 +2620,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       hideArticle(article, tweet);
       applyMediaGrid(article);
       applyAgeUnmask(article, tweet);
-      mountButton(article);
-      mountDownload(article, tweet);
-      mountSummary(article, tweet);
+      const anchor = findMountAnchor(article);
+      if (!anchor) {
+        article.querySelector("[data-x2img-tools]")?.remove();
+        return;
+      }
+      const tools = ensureToolsWrap(article, anchor);
+      mountButton(article, tweet, tools);
+      mountDownload(article, tweet, tools);
+      mountSummary(article, tweet, tools);
     });
   }
 
@@ -2686,11 +2670,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function mainTweetText(article) {
-    return ownTweetEl(article, '[data-testid="tweetText"]');
+    return article && (articleBody(article) || ownedElement(article, '[data-testid="tweetText"]'));
   }
 
   function tweetActionTop(article) {
-    const reply = ownTweetEl(article, '[data-testid="reply"]');
+    const reply = ownedElement(article, '[data-testid="reply"]');
     const group = reply?.closest('[role="group"]') || reply?.closest(".bar");
     const box = (group || reply)?.getBoundingClientRect();
     return box && box.height ? box.top : 0;
@@ -2700,7 +2684,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!article) return null;
     const box = article.getBoundingClientRect();
     if (box.width < 8 || box.height < 8) return null;
-    const actionTop = tweetActionTop(article);
+    const actionTop = articleBody(article) ? 0 : tweetActionTop(article);
     const bottom = actionTop > box.top + 36 ? actionTop : box.bottom;
     return { top: box.top, bottom, left: box.left, right: box.right };
   }
@@ -3245,7 +3229,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!article) return;
     e.preventDefault();
     e.stopPropagation();
-    if (isLongTweet(article) && e.target.closest?.('[data-testid="tweetText"]')) {
+    if (isLongTweet(article) && mainTweetText(article)?.contains(e.target)) {
       const rect = sentenceRectFromPoint(e.clientX, e.clientY);
       if (rect) {
         spot.sourceEl = article;
@@ -3258,9 +3242,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     applyTweetBand(article, { snap: true });
   }
 
+  function editingText() {
+    return document.activeElement?.isContentEditable ||
+      document.activeElement?.matches("input, textarea, select, [data-x2img-ai-settings], [data-x2img-composer]");
+  }
+
   function onSpotKey(e) {
     if (!spot.root || e.isComposing) return;
-    if (document.activeElement?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+    if (editingText()) return;
     if (e.key === "Escape") {
       e.preventDefault();
       const tune = spot.root.querySelector(".tune.on");
@@ -3594,10 +3583,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectAll();
     document.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
-      const typing =
-        /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") ||
-        document.activeElement?.isContentEditable;
-      if (typing || e.metaKey || e.ctrlKey) return;
+      if (editingText() || e.metaKey || e.ctrlKey) return;
       if (e.altKey && (e.key === "s" || e.key === "S")) {
         e.preventDefault();
         toggleSpot();

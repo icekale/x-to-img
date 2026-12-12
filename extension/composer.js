@@ -144,11 +144,17 @@
   }
 
   async function openSettings() {
-    if (extension && !optionsPage) return chrome.runtime.sendMessage({ type: "x2img-translation-settings" });
+    if (extension && !optionsPage) {
+      const opened = await chrome.runtime.sendMessage({ type: "x2img-translation-settings" }).catch(() => false);
+      if (!opened) notify("打开 AI 设置失败，请刷新页面后重试");
+      return;
+    }
     const saved = await service.load();
     settingsHost?.remove();
     const host = document.createElement("div");
     settingsHost = host;
+    host.dataset.x2imgAiSettings = "1";
+    host.addEventListener("keydown", (event) => event.stopPropagation());
     if (!optionsPage) host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,20,25,.35)";
     const root = host.attachShadow({ mode: optionsPage ? "open" : "closed" });
     root.innerHTML = `
@@ -492,6 +498,15 @@
 
   const consented = new Set();
 
+  function rememberTarget(target) {
+    config.target = target;
+    instances.forEach((item) => item.paint());
+    const saved = extension
+      ? chrome.runtime.sendMessage({ type: "x2img-translation-target", target })
+      : service.remember(target);
+    saved.catch(() => false).then((ok) => { if (ok === false) notify("目标语言保存失败"); });
+  }
+
   function mount(editor) {
     const host = document.createElement("div");
     host.dataset.x2imgComposer = "1";
@@ -594,7 +609,10 @@
         if (!revert) {
           const translated = config.provider === "local"
             ? await localTranslate(protectedText.masked, target, signal, (s) => { label.textContent = s; button.title = s; })
-            : await cloudRequest({ text: protectedText.masked, target, provider: config.provider, origin: config.origin }, signal);
+            : await cloudRequest({
+              text: protectedText.masked, target, provider: config.provider, origin: config.origin,
+              endpoint: config.endpoint, model: config.model,
+            }, signal);
           if (!valid()) return;
           result = protectedText.restore(translated);
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
@@ -617,17 +635,12 @@
         }
         undo = revert ? null : { original };
         previous = result;
-        if (!revert) {
-          config.target = target;
-          if (extension) chrome.runtime.sendMessage({ type: "x2img-translation-target", target });
-          else service.remember(target);
-          instances.forEach((item) => item.paint());
-        }
+        if (!revert) rememberTarget(target);
       } catch (err) {
         if (!signal.aborted) notify(err.message || "翻译失败，请重试");
       } finally {
         if (pending === controller) pending = null;
-        writing = false;
+        if (!pending) writing = false;
         if (editor.isConnected) {
           sync();
           paint();
@@ -645,10 +658,8 @@
       select.value = config.target;
       if (!event.isTrusted) return;
       if (target === "settings") openSettings();
-      else if (!protect(previous).hasWords) {
-        config.target = target;
-        paint();
-      } else run(target);
+      else if (!protect(previous).hasWords) rememberTarget(target);
+      else run(target);
     };
     const lifetime = new AbortController();
     const opts = { signal: lifetime.signal };
@@ -695,10 +706,13 @@
 
   const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify });
 
+  let latestRefresh = 0;
   async function refreshConfig() {
+    const refresh = ++latestRefresh;
     const next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
-    if (!next) return;
-    const changed = config && (config.provider !== next.provider || config.origin !== next.origin);
+    if (!next || refresh !== latestRefresh) return;
+    const changed = config && (config.provider !== next.provider || config.origin !== next.origin ||
+      config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     config = next;
     configureSummary(next.summary);
     instances.forEach((item) => changed ? item.cancel() : item.paint());

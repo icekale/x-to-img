@@ -7,8 +7,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (message?.type === "x2img-translation-settings") {
-    chrome.runtime.openOptionsPage();
-    return;
+    chrome.runtime.openOptionsPage().then(() => respond(true), () => respond(false));
+    return true;
   }
   if (message?.type !== "x2img-translation-config") return;
   X2Translation.load().then(X2Translation.publicConfig).then(respond).catch(() => respond(null));
@@ -28,7 +28,7 @@ chrome.runtime.onConnect.addListener((port) => {
       });
       if (!controller.signal.aborted) port.postMessage({ result });
     } catch (err) {
-      if (!controller.signal.aborted) port.postMessage({ error: err.message });
+      if (!controller.signal.aborted) port.postMessage({ error: err?.message || "请求失败，请重试" });
     }
   });
 });
