@@ -3,7 +3,7 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.8.0
+// @version      0.8.1
 // @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
 // @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
@@ -4362,7 +4362,7 @@ function initSummaries(options) {
       if (root.matches('main, [data-testid="primaryColumn"]')) break;
       if (local(root, editorSelector).length > 1) break;
       const posts = local(root, submitSelector).filter((post) => post.getClientRects().length);
-      if (posts.length === 1) return submitSlot(posts[0], root);
+      if (posts.length === 1) return { ...submitSlot(posts[0], root), post: posts[0] };
       if (field && !toolbar) toolbar = local(root, toolbarSelector).find((bar) => bar.getClientRects().length);
       if (root === dialog || root.matches('form, [data-testid="cellInnerDiv"]')) break;
     }
@@ -4432,11 +4432,26 @@ function initSummaries(options) {
     const path = root.querySelector("button path");
     addChoices(select, languages, config.target);
     select.add(new Option("AI 设置…", "settings"));
-    const resize = new ResizeObserver(([entry]) => host.toggleAttribute("data-compact", entry.contentRect.width < 460));
-    function place({ parent, before }) {
-      if (parent !== host.parentElement) {
+    let submit;
+    const resize = new ResizeObserver((entries) => {
+      const row = entries.find((entry) => entry.target === host.parentElement);
+      if (row) host.toggleAttribute("data-compact", row.contentRect.width < 460);
+      // Reply can sit in a wrapper with its own top margin. Match its visible center.
+      host.style.translate = "";
+      if (!submit?.isConnected) return;
+      const target = submit.getBoundingClientRect();
+      const control = host.getBoundingClientRect();
+      const offset = target.top + target.height / 2 - control.top - control.height / 2;
+      if (Math.abs(offset) < Math.min(control.height, target.height) / 2) {
+        host.style.translate = `0 ${offset}px`;
+      }
+    });
+    function place({ parent, before, post }) {
+      if (parent !== host.parentElement || submit !== post) {
         resize.disconnect();
+        submit = post;
         resize.observe(parent);
+        if (submit) resize.observe(submit);
       } else if (before === host || before === host.nextSibling) return;
       parent.insertBefore(host, before);
     }

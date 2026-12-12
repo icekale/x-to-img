@@ -313,7 +313,7 @@
       if (root.matches('main, [data-testid="primaryColumn"]')) break;
       if (local(root, editorSelector).length > 1) break;
       const posts = local(root, submitSelector).filter((post) => post.getClientRects().length);
-      if (posts.length === 1) return submitSlot(posts[0], root);
+      if (posts.length === 1) return { ...submitSlot(posts[0], root), post: posts[0] };
       if (field && !toolbar) toolbar = local(root, toolbarSelector).find((bar) => bar.getClientRects().length);
       if (root === dialog || root.matches('form, [data-testid="cellInnerDiv"]')) break;
     }
@@ -383,11 +383,26 @@
     const path = root.querySelector("button path");
     addChoices(select, languages, config.target);
     select.add(new Option("AI 设置…", "settings"));
-    const resize = new ResizeObserver(([entry]) => host.toggleAttribute("data-compact", entry.contentRect.width < 460));
-    function place({ parent, before }) {
-      if (parent !== host.parentElement) {
+    let submit;
+    const resize = new ResizeObserver((entries) => {
+      const row = entries.find((entry) => entry.target === host.parentElement);
+      if (row) host.toggleAttribute("data-compact", row.contentRect.width < 460);
+      // Reply can sit in a wrapper with its own top margin. Match its visible center.
+      host.style.translate = "";
+      if (!submit?.isConnected) return;
+      const target = submit.getBoundingClientRect();
+      const control = host.getBoundingClientRect();
+      const offset = target.top + target.height / 2 - control.top - control.height / 2;
+      if (Math.abs(offset) < Math.min(control.height, target.height) / 2) {
+        host.style.translate = `0 ${offset}px`;
+      }
+    });
+    function place({ parent, before, post }) {
+      if (parent !== host.parentElement || submit !== post) {
         resize.disconnect();
+        submit = post;
         resize.observe(parent);
+        if (submit) resize.observe(submit);
       } else if (before === host || before === host.nextSibling) return;
       parent.insertBefore(host, before);
     }
