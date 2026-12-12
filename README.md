@@ -92,7 +92,9 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 ## 时间线与媒体
 
-- **藏黄推、引流机器人和广告。** 强度、屏蔽词、白名单自己定。已关注的默认不藏。白名单里的号不当黄推藏，成人内容提示也会揭开。广告按推广标来认，普通视频不会被误伤。
+- **可恢复过滤。** 引流、广告和命中屏蔽规则的贴文原位折叠，显示原因。点「展开」查看原帖，点「收起」再次折叠。也可以直接取消账号屏蔽或移除屏蔽词。
+- **分区过滤。** 在「设置 → 内容净化」分别控制首页推荐、正在关注、搜索、个人主页、详情主帖、回复区和其他页面。各分区默认开启，共用本地规则。已关注账号默认跳过引流检测。白名单优先于账号、屏蔽词和引流规则，也会揭开成人内容提示。
+- **快捷过滤。** 点贴文「更多」旁的漏斗，部分布局下入口在分享旁。可以临时折叠单条贴文（刷新后失效）、本地屏蔽账号、加入白名单，或选中正文后点漏斗添加屏蔽词。账号和关键词规则保存在本地，过滤不调用模型。
 - **一键下原图、视频、GIF。** 分享旁边那个下载按钮，没媒体的帖不出现。多个文件打成 ZIP，文件名能写 `{handle} {id} {name} {date} {n}`。
 - **多图排成网格。**
 - **揭开年龄遮罩。** 帖里的成人内容提示、个人资料敏感页，只在当前页拿掉，不改你的 X 账号设置。片子还在。
@@ -132,7 +134,9 @@ Existing API keys migrate to local AES-256-GCM encryption on first use. The exte
 
 ## Timeline and media
 
-- **Hide adult spam, bait bots, and ads.** Strength, block words, allowlist. Accounts you follow stay visible by default. Allowlisted handles aren't treated as spam, and their adult-content warnings come off too. Ads are the promoted ones.
+- **Review filtered posts.** Spam, ads and posts matching your rules collapse in place with a reason. Expand or collapse a post, unblock its author, or remove the matching keyword directly from the notice.
+- **Choose where to filter.** In Settings, toggle For You, Following, search, profiles, main posts, replies and other pages independently. All sections start enabled and share local rules. Followed accounts skip spam detection by default. Allowlisted accounts bypass account, keyword and spam rules and have adult-content warnings lifted.
+- **Quick filters.** Open the funnel beside More or Share to collapse one post until reload, block or allow an account locally, or add selected post text as a keyword. Account and keyword rules persist locally. Filtering makes no model requests.
 - **Download photos, videos, and GIFs.** The download icon only shows when the post has media. ZIP when there's more than one file. Names can use `{handle} {id} {name} {date} {n}`.
 - **Photo grid** for multi-image posts.
 - **Lift age covers** and the sensitive-profile prompt on this page only. The video stays put.

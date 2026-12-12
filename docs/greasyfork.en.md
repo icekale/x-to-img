@@ -27,7 +27,9 @@ API keys are encrypted locally. Keep full userscript backups private because the
 
 ## Timeline and media
 
-- **Hide adult spam, bait bots, and ads.** Strength, block words, and an allowlist are yours. Accounts you follow stay visible by default. Allowlisted handles aren't treated as spam, and their adult-content warnings come off too. Ads are the promoted ones — regular videos stay.
+- **Review filtered posts.** Spam, ads and posts matching your rules collapse in place with a reason. Expand or collapse a post, unblock its author, or remove the matching keyword directly from the notice.
+- **Choose where to filter.** In Settings, toggle For You, Following, search, profiles, main posts, replies and other pages independently. Followed accounts skip spam detection by default. Allowlisted accounts bypass account, keyword and spam rules and have adult-content warnings lifted.
+- **Quick filters.** Open the funnel beside More or Share to collapse one post until reload, block or allow an account locally, or add selected post text as a keyword. Filtering makes no model requests.
 - **Download photos, videos, and GIFs.** Same toolbar as Share, only when the post has media. Several files go into a ZIP. Name them with `{handle} {id} {name} {date} {n}`.
 - **Photo grid** when a post has more than one image.
 - **Lift age covers** on the post and the sensitive-profile prompt. This page only; it doesn't change your X account settings. The video stays put.

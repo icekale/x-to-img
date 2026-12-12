@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.9.0
+// @version      0.10.0
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -106,6 +106,23 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-toast[data-show="1"]{opacity:1;transform:translate(-50%,0);}
     #x2img-toast[data-kind="err"]{background:#9f1239;}
     [data-x2img-hide="1"]{display:none !important;}
+    article[data-x2img-folded] > :not([data-x2img-filter-bar]){display:none!important;}
+    [data-x2img-filter-bar]{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 12px;color:#8b98a5;font:14px/1.4 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
+    [data-x2img-filter-bar][data-light]{color:#536471;}
+    [data-x2img-filter-bar] span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    [data-x2img-filter-bar] button{border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-weight:600;padding:8px 4px;flex:none;}
+    [data-x2img-filter-bar] button:last-child{color:#1d9bf0;}
+    [data-x2img-filter-bar] button:hover{text-decoration:underline;}
+    button[data-x2img-filter]{display:flex;align-items:center;justify-content:center;align-self:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;cursor:pointer;background:transparent;color:#8b98a5;}
+    button[data-x2img-filter] svg{width:18px;height:18px;}
+    button[data-x2img-filter]:is(:hover,[aria-expanded="true"]){background:rgba(29,155,240,.1);color:#1d9bf0;}
+    #x2img-filter-menu{position:fixed;z-index:2147483647;box-sizing:border-box;width:min(288px,calc(100vw - 16px));overflow:auto;border-radius:16px;padding:6px 0;background:#15202b;color:#e7e9ea;box-shadow:0 2px 14px #0005,0 0 3px #8b98a580;font:15px/1.35 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
+    #x2img-filter-menu[data-light]{background:white;color:#0f1419;box-shadow:0 2px 14px #0f141929,0 0 3px #53647155;}
+    #x2img-filter-menu button{color:inherit;font:inherit;font-weight:600;border:0;background:transparent;cursor:pointer;padding:12px 16px;text-align:start;width:100%;overflow-wrap:anywhere;}
+    #x2img-filter-menu button:hover{background:rgba(139,152,165,.13);}
+    #x2img-filter-menu form{display:flex;align-items:center;gap:8px;padding:8px 16px;}
+    #x2img-filter-menu input{min-width:0;flex:1;padding:9px 10px;border:1px solid #8b98a5;border-radius:8px;color:inherit;font:inherit;background:transparent;}
+    #x2img-filter-menu form button{width:auto;padding:8px;color:#1d9bf0;}
     html[data-x2img-grid="1"] article[data-x2img-grid] nav[role="navigation"]{overflow:visible !important;}
     html[data-x2img-grid="1"] article[data-x2img-grid] [data-testid="ScrollSnap-List"]{display:grid !important;gap:2px;transform:none !important;width:100% !important;}
     html[data-x2img-grid="1"] article[data-x2img-grid="2"] [data-testid="ScrollSnap-List"]{grid-template-columns:1fr 1fr;}
@@ -126,6 +143,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-panel h3{margin:16px 0 8px;font-size:13px;font-weight:700;color:#8b98a5;}
     #x2img-panel .body h3:first-child{margin-top:4px;}
     #x2img-panel label.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;}
+    #x2img-panel .zones{display:grid;grid-template-columns:1fr 1fr;column-gap:20px;margin-bottom:8px;}
+    #x2img-panel .zones label{margin:0;padding:6px 0;cursor:pointer;}
+    #x2img-panel input[type="checkbox"]{width:16px;height:16px;accent-color:#1d9bf0;}
+    #x2img-panel :is(input,textarea,select){box-sizing:border-box;}
     #x2img-panel select,#x2img-panel input[type="text"],#x2img-panel textarea{width:100%;margin:4px 0 8px;padding:8px 10px;border:1px solid #38444d;border-radius:10px;background:#0f1419;color:#e7e9ea;font:inherit;}
     #x2img-panel[data-light="1"] select,#x2img-panel[data-light="1"] input[type="text"],#x2img-panel[data-light="1"] textarea{background:#f7f9f9;border-color:#cfd9de;color:#0f1419;}
     #x2img-panel textarea{min-height:72px;resize:vertical;}
@@ -1627,6 +1648,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   const SETTINGS_KEY = "x2img-settings-v1";
+  const FILTER_ZONES = {
+    home: "首页推荐", following: "正在关注", search: "搜索", profile: "个人主页",
+    detail: "详情主帖", replies: "回复区", other: "其他页面",
+  };
+  const foldedPosts = new Set();
+  const revealedPosts = new Map();
   const MEDIA_FETCH_MAX = 80 * 1024 * 1024;
   const DEFAULT_SETTINGS = {
     hideAdult: true,
@@ -1635,6 +1662,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     skipFollowing: true,
     customWords: [],
     whitelist: [],
+    blockedHandles: [],
+    filterZones: {},
     mediaDownload: true,
     zipMulti: true,
     fileName: "{handle}_{id}",
@@ -1711,9 +1740,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function normalizeList(value) {
     return unique(
       (Array.isArray(value) ? value : String(value || "").split(/[\n,]+/))
-        .map((item) => String(item || "").replace(/^@/, "").trim())
+        .map((item) => String(item || "").trim().replace(/^@/, "").trim())
         .filter(Boolean)
     ).slice(0, 80);
+  }
+
+  function filterSettings(values) {
+    const handles = (list) => unique(normalizeList(list).map((item) => item.toLowerCase()));
+    return {
+      customWords: normalizeList(values.customWords),
+      whitelist: handles(values.whitelist),
+      blockedHandles: handles(values.blockedHandles),
+      filterZones: Object.fromEntries(Object.keys(FILTER_ZONES).map((key) => [key, values.filterZones?.[key] !== false])),
+    };
   }
 
   function loadSettings() {
@@ -1727,8 +1766,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       ...DEFAULT_SETTINGS,
       ...parsed,
       adultLevel: parsed.adultLevel === "conservative" ? "conservative" : "balanced",
-      customWords: normalizeList(parsed.customWords),
-      whitelist: normalizeList(parsed.whitelist).map((item) => item.toLowerCase()),
+      ...filterSettings(parsed),
       fileName: String(parsed.fileName || DEFAULT_SETTINGS.fileName).slice(0, 180) || DEFAULT_SETTINGS.fileName,
       cardTheme: normalizeCardTheme(parsed.cardTheme),
       showQr: parsed.showQr !== false,
@@ -1750,9 +1788,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function saveSettings(next) {
     const previous = settings;
-    settings = { ...loadSettings(), ...next };
-    settings.customWords = normalizeList(settings.customWords);
-    settings.whitelist = normalizeList(settings.whitelist).map((item) => item.toLowerCase());
+    const merged = { ...loadSettings(), ...next };
+    settings = { ...merged, ...filterSettings(merged) };
     settings.cardTheme = normalizeCardTheme(settings.cardTheme);
     settings.showQr = settings.showQr !== false;
     settings.showStats = settings.showStats !== false;
@@ -1762,7 +1799,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     settings.spotFollow = false;
     settings.spotMix = normalizeList(settings.spotMix).filter((id) => SPOT_PAPER_IDS.includes(id)).slice(0, 3);
     writeStore(SETTINGS_KEY, JSON.stringify(settings));
-    const changed = ["hideAdult", "hideAds", "adultLevel", "skipFollowing", "customWords", "whitelist", "mediaDownload", "mediaGrid", "unmaskAge"]
+    const changed = ["hideAdult", "hideAds", "adultLevel", "skipFollowing", "customWords", "whitelist", "blockedHandles", "filterZones", "mediaDownload", "mediaGrid", "unmaskAge"]
       .some((key) => JSON.stringify(previous[key]) !== JSON.stringify(settings[key]));
     if (changed) injectAll();
     else if (previous.readingBand !== settings.readingBand) mountNavSpot();
@@ -1827,10 +1864,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function scoreAdult(article, tweet) {
     const handle = String(tweet.handle || "").toLowerCase();
     if (isWhitelistedHandle(handle)) return { hide: false, reason: "whitelist" };
+    if (handle && settings.blockedHandles.includes(handle)) return { hide: true, reason: "account", value: handle };
+    if (!settings.hideAdult && !settings.customWords.length) return { hide: false, reason: "" };
     const text = adultCorpus(article, tweet);
     const compact = compactText(text);
     const customHit = settings.customWords.find((word) => compact.includes(compactText(word)));
-    if (customHit) return { hide: true, reason: "custom" };
+    if (customHit) return { hide: true, reason: "custom", value: customHit };
     if (!settings.hideAdult) return { hide: false, reason: "" };
     if (settings.skipFollowing && fiberFollowing(article, handle)) {
       return { hide: false, reason: "following" };
@@ -1859,8 +1898,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function isAdArticle(article) {
     const cell = article.closest('[data-testid="cellInnerDiv"]') || article;
     if (cell.querySelector?.('[data-testid$="impression-pixel"]')) return true;
+    const placement = article.closest('[data-testid="placementTracking"]');
+    if (placement && !isOrganicMediaTracking(placement)) return true;
     for (const el of article.querySelectorAll("span, div[dir='ltr']")) {
-      if (el.children.length || el.closest('a, [role="link"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [data-testid="cardPoll"]')) continue;
+      if (el.children.length || el.closest('a, button, [data-x2img-filter-bar], [role="link"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [data-testid="cardPoll"]')) continue;
       if (el.closest('[data-testid="User-Name"]') && !el.matches('[data-testid="User-Name"] > span:first-child')) continue;
       if (isInsideQuote(el, article)) continue;
       const label = (el.textContent || "").trim();
@@ -1875,23 +1916,245 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     else el.removeAttribute("data-x2img-hide");
   }
 
-  function sweepAds() {
+  function sweepAds(zone) {
     document.querySelectorAll('[data-testid="placementTracking"], aside[role="complementary"]').forEach((node) => {
-      if (!settings.hideAds || isOrganicMediaTracking(node)) {
-        hideNode(node, false);
-        return;
-      }
-      if (node.matches("aside") && !node.querySelector('a[href*="/i/premium_sign_up"]')) return;
-      hideNode(node, true);
+      // A wrapper around a post must stay visible so its restore button is reachable.
+      const standalone = !node.closest('article') && !node.querySelector('article');
+      const promo = !node.matches("aside") || node.querySelector('a[href*="/i/premium_sign_up"]');
+      hideNode(node, Boolean(settings.hideAds && settings.filterZones[zone] && standalone && promo && !isOrganicMediaTracking(node)));
     });
   }
 
-  function hideArticle(article, tweet) {
-    const cell = article.closest('[data-testid="cellInnerDiv"]') || article;
-    const adult = scoreAdult(article, tweet);
-    const ad = settings.hideAds && isAdArticle(article);
-    hideNode(cell, Boolean(adult.hide || ad));
-    return { adult, ad };
+  function pageZone() {
+    const path = location.pathname.replace(/\/+$/, "");
+    if (!path || path === "/home") {
+      const selected = document.querySelector('main [role="tab"][aria-selected="true"]');
+      const tabs = selected?.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]');
+      if (tabs?.[1] === selected || /^(Following|正在关注|正在關注|已关注|已關注|關注中|フォロー中)$/i.test(selected?.textContent.trim())) return "following";
+      return tabs && tabs[0] !== selected ? "other" : "home";
+    }
+    if (tweetIdFromHref(path)) return "detail";
+    if (/^\/(search|explore|hashtag)(\/|$)/.test(path)) return "search";
+    if (/^\/(i|notifications|messages|settings|compose|lists|bookmarks)(\/|$)/.test(path)) return "other";
+    if (/^\/\w+(\/(with_replies|media|likes|highlights|articles))?$/.test(path)) return "profile";
+    return "other";
+  }
+
+  function postZone(zone, tweet) {
+    return zone === "detail" && tweet.id && tweet.id !== tweetIdFromHref(location.pathname) ? "replies" : zone;
+  }
+
+  function postKey(tweet) {
+    return tweet.id || JSON.stringify([tweet.handle, tweet.createdAt, tweet.text, tweet.photos[0]]);
+  }
+
+  function postFilter(article, tweet, zone) {
+    if (foldedPosts.has(postKey(tweet))) return { reason: "manual" };
+    if (!settings.filterZones[zone]) return null;
+    const match = scoreAdult(article, tweet);
+    if (match.hide) return match;
+    return settings.hideAds && isAdArticle(article) ? { reason: "ad" } : null;
+  }
+
+  function removeFilter(key, value) {
+    closeSettingsPanel();
+    const current = loadSettings();
+    saveSettings({ [key]: current[key].filter((entry) => entry !== value) });
+  }
+
+  function renderPostFilter(article, tweet, zone) {
+    const match = postFilter(article, tweet, zone);
+    let bar = article.querySelector(":scope > [data-x2img-filter-bar]");
+    const key = postKey(tweet);
+    if (!match) {
+      bar?.remove();
+      article.removeAttribute("data-x2img-folded");
+      revealedPosts.delete(key);
+      return;
+    }
+    const { reason, value } = match;
+    const label = {
+      manual: "已手动折叠", account: `已屏蔽 @${value}`, custom: `屏蔽词「${value}」`,
+      adult: "疑似成人推广或引流", ad: "推广贴文",
+    }[reason];
+    const expanded = revealedPosts.get(key) === label;
+    article.toggleAttribute("data-x2img-folded", !expanded);
+    if (tweet.id && bar?.dataset.reason === label && bar.dataset.post === tweet.id) {
+      const toggle = bar.lastElementChild;
+      if (toggle.getAttribute("aria-expanded") !== String(expanded)) {
+        toggle.textContent = expanded ? "收起" : "展开";
+        toggle.setAttribute("aria-expanded", String(expanded));
+      }
+      return;
+    }
+    bar?.remove();
+    bar = document.createElement("div");
+    bar.dataset.x2imgFilterBar = "1";
+    bar.dataset.reason = label;
+    bar.dataset.post = tweet.id;
+    bar.toggleAttribute("data-light", !pageIsDark());
+    const description = document.createElement("span");
+    description.textContent = description.title = label;
+    bar.append(description);
+    function action(text, run) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (postKey(parseTweet(article)) === key) run();
+      };
+      bar.append(button);
+      return button;
+    }
+    if (reason === "manual") action("撤销", () => {
+      foldedPosts.delete(key);
+      injectAll();
+    });
+    if (reason === "account") action("取消屏蔽", () => removeFilter("blockedHandles", value));
+    if (reason === "custom") action("移除屏蔽词", () => removeFilter("customWords", value));
+    const toggle = action(expanded ? "收起" : "展开", () => {
+      if (revealedPosts.get(key) === label) revealedPosts.delete(key);
+      else revealedPosts.set(key, label);
+      injectAll();
+    });
+    toggle.setAttribute("aria-expanded", String(expanded));
+    article.prepend(bar);
+  }
+
+  let activeFilterMenu = null;
+
+  function openFilterMenu(article, button) {
+    const same = activeFilterMenu?.button === button;
+    activeFilterMenu?.close();
+    if (same) return;
+    closeSettingsPanel();
+    const tweet = parseTweet(article);
+    const key = postKey(tweet);
+    const handle = tweet.handle.toLowerCase();
+    const zone = postZone(pageZone(), tweet);
+    const menu = document.createElement("div");
+    menu.id = "x2img-filter-menu";
+    menu.toggleAttribute("data-light", !pageIsDark());
+    menu.setAttribute("role", "group");
+    menu.setAttribute("aria-label", "快捷过滤");
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    function close() {
+      controller.abort();
+      menu.remove();
+      button.setAttribute("aria-expanded", "false");
+      activeFilterMenu = null;
+    }
+    function run(action) {
+      close();
+      if (!button.isConnected || postKey(parseTweet(article)) !== key) return;
+      action();
+    }
+    function item(text, action) {
+      const entry = document.createElement("button");
+      entry.type = "button";
+      entry.textContent = text;
+      entry.onclick = () => run(action);
+      menu.append(entry);
+    }
+    function addRule(list, value) {
+      const current = loadSettings();
+      if (current[list].some((entry) => compactText(entry) === compactText(value))) return toast("已在过滤列表中");
+      if (current[list].length >= 80) return toast("列表已满，请先在设置中删除部分规则", "err");
+      saveSettings({ [list]: [...current[list], value] });
+      toast(list === "customWords" ? "已添加屏蔽词" : "已更新账号过滤");
+    }
+    item("仅折叠这条贴文", () => {
+      foldedPosts.add(key);
+      revealedPosts.delete(key);
+      injectAll();
+    });
+    if (!settings.filterZones[zone]) {
+      item(`开启「${FILTER_ZONES[zone]}」过滤`, () => saveSettings({ filterZones: { ...settings.filterZones, [zone]: true } }));
+    } else {
+      if (/^\w{1,15}$/.test(handle)) {
+        if (isWhitelistedHandle(handle)) {
+          item(`将 @${handle} 移出白名单`, () => removeFilter("whitelist", handle));
+        } else if (settings.blockedHandles.includes(handle)) {
+          item(`取消屏蔽 @${handle}`, () => removeFilter("blockedHandles", handle));
+        } else {
+          item(`本地屏蔽 @${handle}`, () => addRule("blockedHandles", handle));
+          item(`将 @${handle} 加入白名单`, () => addRule("whitelist", handle));
+        }
+      }
+      const form = document.createElement("form");
+      form.innerHTML = `<input type="text" aria-label="屏蔽词" placeholder="输入屏蔽词" required autocomplete="off"><button type="submit">屏蔽</button>`;
+      const input = form.querySelector("input");
+      const selection = window.getSelection();
+      const body = mainTweetText(article);
+      if (selection && body?.contains(selection.anchorNode) && body.contains(selection.focusNode)) {
+        input.value = selection.toString().trim().replace(/\s+/g, " ");
+      }
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const word = input.value.trim().replace(/^@/, "").trim();
+        if (!word || word.includes(",")) return toast("请输入一个屏蔽词，避免使用英文逗号", "err");
+        run(() => addRule("customWords", word));
+      };
+      menu.append(form);
+    }
+    item("过滤设置", () => {
+      openSettingsPanel();
+      document.querySelector("#x2img-panel [data-filters]").scrollIntoView({ block: "start" });
+    });
+    document.documentElement.append(menu);
+    const rect = button.getBoundingClientRect();
+    const above = rect.top > innerHeight - rect.bottom && rect.bottom + menu.offsetHeight + 12 > innerHeight;
+    menu.style.maxHeight = `${Math.max(80, (above ? rect.top : innerHeight - rect.bottom) - 12)}px`;
+    menu.style.top = `${above ? rect.top - menu.offsetHeight - 4 : rect.bottom + 4}px`;
+    menu.style.left = `${Math.max(8, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
+    button.setAttribute("aria-expanded", "true");
+    activeFilterMenu = { button, close };
+    const outside = (event) => {
+      if (!menu.contains(event.target) && !button.contains(event.target)) close();
+    };
+    document.addEventListener("pointerdown", outside, options);
+    document.addEventListener("focusin", outside, options);
+    document.addEventListener("scroll", outside, options);
+    window.addEventListener("resize", close, options);
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      close();
+      button.focus({ preventScroll: true });
+    }, options);
+    menu.querySelector("button").focus({ preventScroll: true });
+  }
+
+  function mountQuickFilter(article, tools) {
+    const caret = ownedElement(article, '[data-testid="caret"]');
+    const anchor = wrappingCell(caret?.closest('button, [role="button"]') || caret);
+    let button = ownedElement(article, '[data-x2img-filter]');
+    if (!anchor && !tools) {
+      button?.remove();
+      return;
+    }
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.dataset.x2imgFilter = "1";
+      button.title = "快捷过滤";
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-expanded", "false");
+      // Lucide funnel.
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/></svg>`;
+      button.onmousedown = (event) => event.preventDefault(); // Preserve selected text until click.
+      button.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openFilterMenu(article, button);
+      };
+    }
+    if (anchor) {
+      if (button.nextElementSibling !== anchor) anchor.before(button);
+    } else if (button.parentNode !== tools) tools.append(button);
   }
 
   function collectFiberMediaRaw(article, wantId) {
@@ -2613,23 +2876,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function applyTimelineExtras(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
     document.documentElement.dataset.x2imgGrid = settings.mediaGrid ? "1" : "0";
     dismissSensitiveProfileGate();
-    sweepAds();
+    const zone = pageZone();
+    sweepAds(zone);
     articles.forEach((article) => {
       if (!article.isConnected || !isRootTweet(article)) return;
       const tweet = parseTweet(article);
-      hideArticle(article, tweet);
+      renderPostFilter(article, tweet, postZone(zone, tweet));
+      if (article.hasAttribute("data-x2img-folded")) return;
       applyMediaGrid(article);
       applyAgeUnmask(article, tweet);
       const anchor = findMountAnchor(article);
       if (!anchor) {
         article.querySelector("[data-x2img-tools]")?.remove();
+        mountQuickFilter(article, null);
         return;
       }
       const tools = ensureToolsWrap(article, anchor);
       mountButton(article, tweet, tools);
       mountDownload(article, tweet, tools);
       mountSummary(article, tweet, tools);
+      mountQuickFilter(article, tools);
     });
+    if (activeFilterMenu && !activeFilterMenu.button.isConnected) activeFilterMenu.close();
   }
 
   const spot = {
@@ -2646,7 +2914,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
 
   function isSpotChrome(node) {
-    return Boolean(node?.closest?.("#x2img-spot, #x2img-panel, #x2img-toast, [data-x2img-tools], [data-x2img-result], [data-x2img-nav-spot]"));
+    return Boolean(node?.closest?.("#x2img-spot, #x2img-panel, #x2img-toast, #x2img-filter-menu, [data-x2img-filter], [data-x2img-filter-bar], [data-x2img-tools], [data-x2img-result], [data-x2img-nav-spot]"));
   }
 
   function isRootTweet(article) {
@@ -2692,7 +2960,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function listRootTweets() {
     return [...document.querySelectorAll('article[data-testid="tweet"]')].filter((article) => {
       if (!isRootTweet(article)) return false;
-      if (article.closest('[data-x2img-hide="1"]') || article.hidden) return false;
+      if (article.closest('[data-x2img-hide="1"], [data-x2img-folded]') || article.hidden) return false;
       const box = article.getBoundingClientRect();
       return box.width > 8 && box.height > 8;
     });
@@ -3416,7 +3684,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function closeSettingsPanel() {
-    document.getElementById("x2img-panel")?.remove();
+    const panel = document.getElementById("x2img-panel");
+    panel?.dispatchEvent(new Event("x2img-flush"));
+    panel?.remove();
   }
 
   function readPanelSettings(panel) {
@@ -3429,6 +3699,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       adultLevel: read("adultLevel")?.value || "balanced",
       customWords: read("customWords")?.value || "",
       whitelist: read("whitelist")?.value || "",
+      blockedHandles: read("blockedHandles")?.value || "",
+      filterZones: Object.fromEntries(Object.keys(FILTER_ZONES).map((zone) => [zone, checked(`zone-${zone}`)])),
       mediaDownload: checked("mediaDownload"),
       zipMulti: checked("zipMulti"),
       fileName: read("fileName")?.value || DEFAULT_SETTINGS.fileName,
@@ -3455,6 +3727,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function openSettingsPanel() {
+    activeFilterMenu?.close();
     closeSettingsPanel();
     const panel = document.createElement("div");
     panel.id = "x2img-panel";
@@ -3476,11 +3749,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       </select>
       <label class="row">显示二维码 <input type="checkbox" data-k="showQr" ${settings.showQr ? "checked" : ""}></label>
       <label class="row">显示互动数 <input type="checkbox" data-k="showStats" ${settings.showStats ? "checked" : ""}></label>
-      <h3>内容净化</h3>
-      <label class="row">隐藏黄推 / 引流机器人 <input type="checkbox" data-k="hideAdult" ${settings.hideAdult ? "checked" : ""}></label>
-      <label class="row">隐藏广告 / Premium 推销 <input type="checkbox" data-k="hideAds" ${settings.hideAds ? "checked" : ""}></label>
-      <label class="row">已关注的不藏 <input type="checkbox" data-k="skipFollowing" ${settings.skipFollowing ? "checked" : ""}></label>
-      <div class="hint">按账号是否已关注，不按 Following 时间线整页放行</div>
+      <h3 data-filters>内容净化</h3>
+      <div class="hint">自动过滤范围</div>
+      <div class="zones">${Object.entries(FILTER_ZONES).map(([zone, name]) => `
+        <label class="row">${name}<input type="checkbox" data-k="zone-${zone}" ${settings.filterZones[zone] ? "checked" : ""}></label>`).join("")}</div>
+      <label class="row">折叠成人推广和引流贴文 <input type="checkbox" data-k="hideAdult" ${settings.hideAdult ? "checked" : ""}></label>
+      <label class="row">过滤广告和 Premium 推销 <input type="checkbox" data-k="hideAds" ${settings.hideAds ? "checked" : ""}></label>
+      <label class="row">已关注账号跳过引流检测 <input type="checkbox" data-k="skipFollowing" ${settings.skipFollowing ? "checked" : ""}></label>
       <div class="hint">强度</div>
       <select data-k="adultLevel">
         <option value="balanced" ${settings.adultLevel === "balanced" ? "selected" : ""}>均衡</option>
@@ -3488,7 +3763,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       </select>
       <div class="hint">自定义屏蔽词，一行一个</div>
       <textarea data-k="customWords">${escapeHtml(settings.customWords.join("\n"))}</textarea>
-      <div class="hint">账号白名单，一行一个，如 swa2880。不当黄推藏，成人内容提示也会揭开</div>
+      <div class="hint">本地屏蔽账号，一行一个</div>
+      <textarea data-k="blockedHandles">${escapeHtml(settings.blockedHandles.join("\n"))}</textarea>
+      <div class="hint">账号白名单，优先于账号、屏蔽词和引流规则，也会揭开成人内容提示</div>
       <textarea data-k="whitelist">${escapeHtml(settings.whitelist.join("\n"))}</textarea>
       <h3>媒体</h3>
       <label class="row">一键下载图片 / 视频 / GIF <input type="checkbox" data-k="mediaDownload" ${settings.mediaDownload ? "checked" : ""}></label>
@@ -3515,9 +3792,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       </div>
     `;
     let liveTimer = 0;
+    const flush = () => {
+      if (!liveTimer) return;
+      clearTimeout(liveTimer);
+      liveTimer = 0;
+      applyPanelSettings(panel);
+    };
+    panel.addEventListener("x2img-flush", flush);
     const persistSoon = (delay) => {
       clearTimeout(liveTimer);
-      liveTimer = window.setTimeout(() => applyPanelSettings(panel), delay);
+      liveTimer = window.setTimeout(flush, delay);
     };
     panel.querySelectorAll("[data-k]").forEach((el) => {
       const key = el.dataset.k;
@@ -3554,13 +3838,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
     const tweetSelector = 'article[data-testid="tweet"]';
-    const chrome = '[data-x2img-tools], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked]';
+    const chrome = '[data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked]';
+    const route = () => `${location.pathname}:${pageZone()}`;
+    let lastRoute = route();
     let timer = 0;
-    const schedule = (records) => {
-      let refresh = false;
+    const schedule = (records = []) => {
+      let refresh = !records.length;
       for (const record of records) {
-        if (record.target.closest(`${chrome}, [contenteditable="true"]`)) continue;
-        const article = rootTweetFrom(record.target);
+        if (record.type === "attributes" && record.attributeName === "aria-selected") {
+          if (record.target.matches('[role="tab"]')) refresh = true;
+          continue;
+        }
+        const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
+        if (!target || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
+        const article = rootTweetFrom(target);
+        if (record.type === "characterData" && !target.closest('[data-testid="tweetText"], [data-testid="User-Name"]')) continue;
+        if (record.type !== "childList" && article) pending.add(article);
         for (const node of [...record.addedNodes, ...record.removedNodes]) {
           if (node.matches?.(chrome)) continue;
           if (article) pending.add(article);
@@ -3573,13 +3866,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (timer || (!pending.size && !refresh)) return;
       timer = setTimeout(() => {
         timer = 0;
-        injectAll(pending);
+        const nextRoute = route();
+        if (nextRoute !== lastRoute) {
+          lastRoute = nextRoute;
+          activeFilterMenu?.close();
+          injectAll();
+        } else injectAll(pending);
         pending.clear();
       }, 120);
     };
     if (document.body) {
-      new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+      new MutationObserver(schedule).observe(document.body, {
+        childList: true, subtree: true, characterData: true, attributeFilter: ["aria-selected", "href"],
+      });
     }
+    window.addEventListener("popstate", () => schedule());
+    window.navigation?.addEventListener("currententrychange", () => schedule());
     injectAll();
     document.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
