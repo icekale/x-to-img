@@ -43,7 +43,7 @@ async function streamResponse(port, id, rawUrl, controller) {
       if (done) break;
       received += value.byteLength;
       if (received > MAX_RESPONSE_BYTES) {
-        controller.abort();
+        reader.cancel().catch(() => {});
         throw new Error("too-large");
       }
       for (let start = 0; start < value.byteLength; start += CHUNK_BYTES) {

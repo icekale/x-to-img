@@ -21,4 +21,6 @@ PY
 node --check ./shim.js
 node --check ./bridge.js
 node --check ./popup.js
+node --check ./background.js
+node --check ./x-to-img.user.js
 echo "extension ready: $(pwd)"
