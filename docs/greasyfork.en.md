@@ -1,4 +1,4 @@
-I made this because dropping an x.com link in a group chat usually does nothing useful. There's a small icon next to Share. Click it, get a card on the clipboard, paste it. Light or dark follows X unless you lock it in Settings. If the browser blocks the clipboard, it downloads a PNG instead.
+Click the card icon next to Share on X to copy a post as an image. Cards follow X's theme and download as a PNG if copying is blocked. You can also summarize posts, translate drafts and download original media.
 
 ![Light card](https://raw.githubusercontent.com/icekale/x-to-img/main/docs/demo-light.jpg)
 
@@ -8,9 +8,22 @@ It picks up the usual stuff — who posted, the text, photos, quotes, polls, lin
 
 If the timeline collapsed the text, it tries to expand first and tells you to open the post when it can't. Locked posts work if you can already see them.
 
-Translate drafts from the composer toolbar, change languages or undo the translation. For long translations, rich text or changes to line breaks, use the inline preview to replace the draft in one click or copy the text. The default Microsoft Edge endpoint requires no key. You can also use on-device translation, Hunyuan via SiliconFlow or a custom OpenAI-compatible API. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Your userscript manager may require you to allow a custom API host in its `@connect` settings. API keys are encrypted locally. Keep full userscript backups private because they include the decryption key.
+## AI summaries and translation
 
-The timeline extras, if you want them:
+Click the sparkles icon next to the card button to summarize a post with your own OpenAI-compatible model. Long posts go directly to the model. Short posts ask for confirmation. The summary appears below the post.
+
+Translate drafts from the composer toolbar, change languages or undo the translation. For long translations, rich text or changes to line breaks, use the inline preview to replace the draft in one click or copy the text. The default Microsoft Edge endpoint requires no key. You can also use on-device translation, Hunyuan via SiliconFlow or your summary model. Cloud translation sends the draft text to the selected service when you click Translate or switch target languages.
+
+## Set up a model and allow its host
+
+1. On x.com, open the userscript menu and choose **AI 设置** (AI Settings). Enter the endpoint and optional API key. Click **拉取模型列表** to fetch models or type the model ID.
+2. If prompted, check the script name and allow the API host once or permanently. For `https://api.example.com/v1`, allow only `api.example.com`.
+3. If Tampermonkey blocked access, open **Dashboard → Installed userscripts → X Post to Image Card → Settings → XHR Security**. Remove the host from the user domain blacklist if present, add it to **User domain whitelist**, save and reload X. In Violentmonkey, check the network access blacklist.
+4. Return to AI Settings, restore any unsaved details and click **测试连接**. When **连接成功** appears, click **保存** to save.
+
+API keys are encrypted locally. Keep full userscript backups private because they include the decryption key. [Detailed permission guide](https://github.com/icekale/x-to-img#allow-a-custom-api-host)
+
+## Timeline and media
 
 - **Hide adult spam, bait bots, and ads.** Strength, block words, and an allowlist are yours. Accounts you follow stay visible by default. Allowlisted handles aren't treated as spam, and their adult-content warnings come off too. Ads are the promoted ones — regular videos stay.
 - **Download photos, videos, and GIFs.** Same toolbar as Share, only when the post has media. Several files go into a ZIP. Name them with `{handle} {id} {name} {date} {n}`.

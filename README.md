@@ -1,17 +1,38 @@
 # X 贴文转图卡
 
-刷 X 的时候经常想把一条帖丢进微信群，丢链接又经常打不开。我就在分享按钮旁边加了个图标：点一下出一张图，默认浅色深色跟着 X 走，设置里也能锁浅色或深色。直接粘贴。复制不了就下载。
+在 X 分享按钮旁点一下，把贴文转成图卡，直接粘贴到微信或微博。还可以在贴文下方看 **AI 总结**，在发帖和回复时**翻译草稿**，下载原图、视频和 GIF，或用「聚光」专注阅读当前贴文。
+
+[安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#x-post-to-image-card)
 
 <img src="docs/demo-light.jpg" width="280" alt="浅色图卡">
 <img src="docs/demo-dark.jpg" width="280" alt="深色图卡">
 
-图上是帖子本身：谁发的、写了什么、配图、引用、投票、链接卡片。视频在图卡上是封面。没有渐变框。右下角是这条帖的二维码。
+## 安装与上手
+
+选择一种安装方式，完成后刷新 x.com。同一浏览器只启用一个版本，避免按钮重复。
+
+- **脚本版**　先安装 [Tampermonkey](https://www.tampermonkey.net/) 或 [Violentmonkey](https://violentmonkey.github.io/)，再打开 [GitHub 最新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) 或 [Greasy Fork 安装页](https://greasyfork.org/zh-CN/scripts/595869)，按提示安装。
+- **Chrome、Edge 或 Arc 扩展**　下载并解压仓库，在扩展管理页启用「开发者模式」，点「加载已解压的扩展程序」，选择 `extension/` 文件夹。[详细步骤](extension/README.md)
+
+图卡、媒体下载和默认的 Microsoft Edge 翻译都可以直接用。**AI 总结需要配置自己的模型**，也可以让翻译共用这套配置。
+
+## 贴文转图卡
+
+点分享旁的图卡图标，图片会复制到剪贴板。浏览器限制复制时会自动下载 PNG。图卡默认跟随 X 的浅色或深色主题，可在设置中调整主题、二维码和互动数据。
+
+图卡包含作者、正文、配图、引用、投票和链接卡片。视频显示封面，扫描右下角的二维码即可打开原帖。
 
 时间线上折叠的正文会先试着展开，展不开会提醒你点进帖再出。私密帖只要你自己看得见就能出。图卡从当前页读取内容。
 
 ## AI 贴文总结
 
-点图卡、下载旁边的星光按钮即可总结。首次使用在「设置 → AI 设置」里填写 OpenAI Chat Completions 兼容地址和可选的 API Key，点「拉取模型列表」。输入关键词可筛选模型，唯一匹配时按回车或移开焦点会自动填入完整 ID。也可以直接填写模型 ID。点「测试连接」验证后保存。已配置过自定义翻译的用户可直接沿用。翻译源选择「自定义 LLM」即可共用这套配置。
+点贴文操作栏里、图卡和下载图标旁的**星光按钮**即可总结。已配置自定义翻译的用户可直接沿用同一个模型。首次配置按以下步骤操作。
+
+1. 在 x.com 打开脚本管理器菜单，找到「X 贴文转图卡」，点「AI 设置」。扩展版从工具栏图标进入「设置 → AI 设置」。
+2. 填写服务商提供的 OpenAI Chat Completions 兼容地址和 API Key。免密钥服务可留空。更换地址后需要重新填写密钥。
+3. 点「拉取模型列表」。输入关键词筛选，只有一个匹配项时按回车或移开焦点即可填入完整 ID。服务商未提供列表时，直接填写模型 ID。
+4. 点「测试连接」，看到「连接成功」后点「保存」。若出现跨域请求提示，按下方的[域名授权步骤](#自定义-api-域名授权)操作。
+5. 如需共用模型翻译草稿，在「发帖翻译」中将翻译源选为「自定义 LLM」并保存。
 
 长文点击后直接发送当前贴文正文，短文会先询问是否继续。默认阈值为 280，一个汉字计 2，英文字母计 1，等于阈值时也会询问。折叠帖会优先读取全文，仍被截断时请打开详情重试。可在 AI 设置中调整阈值、总结语言或关闭按钮。
 
@@ -27,11 +48,45 @@
 - **腾讯混元** 通过硅基流动的 `tencent/Hunyuan-MT-7B` 翻译，需要个人 API Key，费用以平台为准。[获取密钥](https://cloud.siliconflow.cn/account/ak) · [价格](https://www.siliconflow.cn/pricing)
 - **自定义** 支持 OpenAI Chat Completions 兼容服务。填写 `https://example.com/v1` 或完整的 `/chat/completions` 地址、模型 ID 和可选的 API Key。本机服务可用 `http://127.0.0.1:11434/v1`。切换地址后重新填写密钥。
 
-扩展按需请求访问所选 API 域名。油猴版只预声明媒体、内置服务、`api.openai.com` 和本机地址。使用其他接口时，请在脚本管理器中只授权对应域名。若管理器拦截请求，可在脚本的用户自定义 `@connect` 列表添加该域名，例如 `api.example.com`。
+## 自定义 API 域名授权
+
+首次点「拉取模型列表」或「测试连接」时，脚本管理器可能会询问是否允许访问服务商的域名。**已经显示「连接成功」就可以直接保存。**
+
+| 填写位置 | 示例 | 填写内容 |
+| --- | --- | --- |
+| 插件的「API 地址」 | `https://api.example.com/v1` | 服务商提供的完整地址，保留协议和路径 |
+| Tampermonkey 的「用户域白名单」 | `api.example.com` | 只填主机名，省略协议、端口、路径和密钥 |
+
+请把示例换成自己服务商的实际地址。如果本机接口是 `http://127.0.0.1:11434/v1`，主机名就是 `127.0.0.1`。
+
+### Tampermonkey（篡改猴）
+
+**出现授权窗口时**，核对脚本名和目标域名。临时测试可选「允许一次」，长期使用可选「总是允许此域名」。仅允许一次时，后续测试连接或总结可能再次询问。
+
+**请求被拦截、没有出现提示或曾点过拒绝时**，可在这个脚本的设置里手动授权。
+
+1. 点浏览器工具栏的 Tampermonkey 图标，打开「管理面板」。
+2. 在「已安装脚本」中点「X 贴文转图卡」的名称或编辑图标，打开该脚本的「设置」标签页。
+3. 找到「XHR 安全」（XHR Security）。如果「用户域黑名单」里有目标域名，先移除该条目。
+4. 在「用户域白名单」（User domain whitelist）里添加实际主机名并保存。只授权需要的域名，避免使用 `*`。
+5. 回到 X，刷新页面，重新打开「AI 设置」。若刚才的内容还没保存，重新填写后点「测试连接」，看到「连接成功」后保存。[Tampermonkey 域名权限说明](https://www.tampermonkey.net/documentation.php?q=connect)
+
+### Violentmonkey（暴力猴）与独立扩展
+
+- **Violentmonkey** 通常直接点「测试连接」即可。若请求被拦截，检查管理器的网络访问黑名单。若浏览器将该扩展限制为「在特定网站上」，在扩展详情的「网站访问权限」中添加 API 站点后重试。[请求接口说明](https://violentmonkey.github.io/api/gm/) · [网络访问黑名单说明](https://github.com/violentmonkey/violentmonkey/releases/tag/v2.21.0)
+- **独立扩展版** 在拉取模型、测试或保存时按需申请站点访问权限。核对浏览器提示的域名并点「允许」。若之前拒绝，可再次点「测试连接」发起申请。
+
+### 连接失败时怎么排查
+
+- **请求失败，请检查网络和域名权限**　检查上面的域名授权、服务地址和网络。远程服务使用 HTTPS，本机服务可使用 HTTP。
+- **服务拒绝请求，请检查 API 地址或密钥**　服务已返回 401 或 403。核对接口地址、API Key 和账号访问权限。
+- **暂无可用模型**　向服务商确认模型 ID，手动填写后点「测试连接」。
+
+## 密钥与隐私
 
 自定义模型和硅基流动的 API Key 使用 AES-256-GCM 在本地加密，首次读取旧配置时自动迁移。在 AI 设置中可输入新密钥替换，或点「清除密钥」后保存。扩展将不可导出的加密密钥保存在扩展专属 IndexedDB。油猴版将解密材料和密文分别保存在脚本管理器的两个存储项中，完整脚本数据备份含有两者，请妥善保管。若解密材料丢失，重新填写 API Key 即可。
 
-时间线也顺手管了：
+## 时间线与媒体
 
 - **藏黄推、引流机器人和广告。** 强度、屏蔽词、白名单自己定。已关注的默认不藏。白名单里的号不当黄推藏，成人内容提示也会揭开。广告按推广标来认，普通视频不会被误伤。
 - **一键下原图、视频、GIF。** 分享旁边那个下载按钮，没媒体的帖不出现。多个文件打成 ZIP，文件名能写 `{handle} {id} {name} {date} {n}`。
@@ -41,17 +96,15 @@
 
 设置在油猴菜单或扩展图标里，长按左侧栏「聚光」也能开。改完立刻生效。图卡颜色、二维码、互动数都在里面。
 
-[Greasy Fork 上安装](https://greasyfork.org/zh-CN/scripts/595869-x-%E8%B4%B4%E6%96%87%E8%BD%AC%E5%9B%BE%E5%8D%A1)。先装 [Tampermonkey](https://www.tampermonkey.net/) 或 [Violentmonkey](https://violentmonkey.github.io/)，再点安装，刷新 x.com。也可以直接打开 [`x-to-img.user.js`](https://github.com/icekale/x-to-img/raw/main/x-to-img.user.js)。
-
-也可以当 Chrome / Edge / Arc 扩展本地加载，不用油猴。`extension/` 已带当前脚本和图标；不要和油猴同时开。
-
-打开 `chrome://extensions`（Edge 是 `edge://extensions`），打开「开发者模式」，「加载已解压的扩展程序」，选仓库里的 `extension/`。打开 x.com，工具栏图标里是设置、聚光、出图卡。还没上架。
+## 本地开发
 
 开发时修改主脚本、`extension/translation.js`、`extension/summary.js` 或 `extension/composer.js` 后，运行 `./extension/prepare.sh`。它会将 AI 模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
 
 # X Post to Image Card
 
-I got tired of pasting x.com links into chats that don't unfurl them. There's a small icon next to Share. Click it and you get a card on the clipboard. Light or dark follows X unless you lock it in Settings. If the clipboard is blocked, it downloads a PNG.
+Turn an X post into a shareable image, summarize a long post, translate a reply, or download the original media. Click the card icon next to Share to copy an image. It follows X's theme unless you choose one in Settings. If the clipboard is blocked, it downloads a PNG.
+
+[Install or update](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [Allow a custom API host](#allow-a-custom-api-host)
 
 It picks up who posted, the text, photos, quotes, polls, and link cards. Videos are just the thumbnail on the card. No gradient frame. The corner QR is this post's link.
 
@@ -61,9 +114,17 @@ Click the sparkles icon to summarize a post with your own OpenAI-compatible mode
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 
-The extension requests access to the selected host. For custom hosts, allow the API domain in your userscript manager's `@connect` settings. Existing API keys migrate to local AES-256-GCM encryption on first use. The extension keeps a non-exportable key in its own IndexedDB. Full userscript backups include both the ciphertext and the separate decryption key. Keep backups private and re-enter API keys if the decryption key is lost.
+## Allow a custom API host
 
-Also on the timeline:
+1. On x.com, open the userscript menu and choose **AI 设置** (AI Settings). Enter the full endpoint and your API key if required. For example, an endpoint of `https://api.example.com/v1` has the hostname `api.example.com`.
+2. Click **拉取模型列表** (Fetch models) or enter the model ID manually and click **测试连接** (Test connection). If prompted, verify the script and hostname. Allow that host once for a test or permanently for repeated use.
+3. If Tampermonkey blocks the request or you previously denied it, open **Dashboard → Installed userscripts → X Post to Image Card → Settings → XHR Security**. Remove the host from the user domain blacklist if present. Add only the hostname to **User domain whitelist**, save and reload X. [Tampermonkey permissions](https://www.tampermonkey.net/documentation.php?q=connect)
+4. In Violentmonkey, check the [network access blacklist](https://github.com/violentmonkey/violentmonkey/releases/tag/v2.21.0) if the request is blocked. The standalone browser extension asks for host access directly in the browser.
+5. Reopen AI Settings, re-enter any unsaved details, choose a model and test the connection. When **连接成功** appears, click **保存** (Save). A 401 or 403 response means the service rejected the request. Check the endpoint, key and account permissions.
+
+Existing API keys migrate to local AES-256-GCM encryption on first use. The extension keeps a non-exportable key in its own IndexedDB. Full userscript backups include both the ciphertext and the separate decryption key. Keep backups private and re-enter API keys if the decryption key is lost.
+
+## Timeline and media
 
 - **Hide adult spam, bait bots, and ads.** Strength, block words, allowlist. Accounts you follow stay visible by default. Allowlisted handles aren't treated as spam, and their adult-content warnings come off too. Ads are the promoted ones.
 - **Download photos, videos, and GIFs.** The download icon only shows when the post has media. ZIP when there's more than one file. Names can use `{handle} {id} {name} {date} {n}`.
