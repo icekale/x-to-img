@@ -1,3 +1,39 @@
+importScripts("translation.js");
+
+chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === "x2img-translation-target") {
+    X2Translation.remember(message.target).then(() => respond(true), () => respond(false));
+    return true;
+  }
+  if (message?.type === "x2img-translation-settings") {
+    chrome.runtime.openOptionsPage();
+    return;
+  }
+  if (message?.type !== "x2img-translation-config") return;
+  X2Translation.load().then(X2Translation.publicConfig).then(respond).catch(() => respond(null));
+  return true;
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "x2img-translation") return;
+  const controller = new AbortController();
+  port.onDisconnect.addListener(() => controller.abort());
+  port.onMessage.addListener(async function receive({ text, target, provider, origin }) {
+    port.onMessage.removeListener(receive);
+    try {
+      const config = await X2Translation.load();
+      if (config.provider !== provider || X2Translation.publicConfig(config).origin !== origin) {
+        throw new Error("翻译设置已变化，请重试");
+      }
+      const result = await X2Translation.translate(config, text, target, controller.signal);
+      if (!controller.signal.aborted) port.postMessage({ result });
+    } catch (err) {
+      if (!controller.signal.aborted) port.postMessage({ error: err.message });
+    }
+  });
+});
+
 const FETCH_PORT = "x2img-media-fetch-v1";
 const MAX_RESPONSE_BYTES = 80 * 1024 * 1024;
 const CHUNK_BYTES = 192 * 1024;

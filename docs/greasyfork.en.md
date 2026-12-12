@@ -6,7 +6,9 @@ I made this because dropping an x.com link in a group chat usually does nothing 
 
 It picks up the usual stuff — who posted, the text, photos, quotes, polls, link cards. Videos are just the thumbnail on the card. No gradient frame. The corner QR is this post's link.
 
-If the timeline collapsed the text, it tries to expand first and tells you to open the post when it can't. Locked posts work if you can already see them. It just reads the page you're on.
+If the timeline collapsed the text, it tries to expand first and tells you to open the post when it can't. Locked posts work if you can already see them.
+
+Translate drafts from the composer toolbar, change languages or undo the translation. The default Microsoft Edge endpoint requires no key. You can also use on-device translation, Hunyuan via SiliconFlow or a custom OpenAI-compatible API. Cloud translation sends the current draft text when you click, with confirmation on first use per page. Custom endpoints use `@connect *`. Keys live in userscript storage.
 
 The timeline extras, if you want them:
 

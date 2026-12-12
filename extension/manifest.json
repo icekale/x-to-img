@@ -2,8 +2,9 @@
   "manifest_version": 3,
   "name": "X 贴文转图卡",
   "short_name": "x-to-img",
-  "version": "0.6.10",
-  "description": "分享旁边出图卡。藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖。",
+  "version": "0.7.0",
+  "description": "发帖一键翻译，分享旁边出图卡。藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖。",
+  "options_page": "translation.html",
   "homepage_url": "https://github.com/icekale/x-to-img",
   "icons": {
     "16": "icons/16.png",
@@ -20,7 +21,8 @@
     }
   },
   "permissions": [
-    "activeTab"
+    "activeTab",
+    "storage"
   ],
   "background": {
     "service_worker": "background.js"
@@ -34,7 +36,9 @@
         "https://mobile.twitter.com/*"
       ],
       "js": [
-        "bridge.js"
+        "bridge.js",
+        "translation.js",
+        "composer.js"
       ],
       "run_at": "document_idle"
     },
@@ -55,6 +59,13 @@
   ],
   "host_permissions": [
     "https://*.twimg.com/*",
-    "https://ton.twitter.com/*"
+    "https://ton.twitter.com/*",
+    "https://edge.microsoft.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "http://[::1]/*"
   ]
 }

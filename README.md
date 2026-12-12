@@ -7,7 +7,19 @@
 
 图上是帖子本身：谁发的、写了什么、配图、引用、投票、链接卡片。视频在图卡上是封面。没有渐变框。右下角是这条帖的二维码。
 
-时间线上折叠的正文会先试着展开；展不开会提醒你点进帖再出，不会默默出半截。私密帖只要你自己看得见就能出。脚本只读当前页。
+时间线上折叠的正文会先试着展开，展不开会提醒你点进帖再出。私密帖只要你自己看得见就能出。图卡从当前页读取内容。
+
+## 发帖翻译
+
+写好草稿，点发帖工具栏里的「译成英语」。箭头可换语言，切换时从原文重新翻译。点「撤销翻译」恢复原文，手动编辑后撤销记录自动清除。翻译中再点一次即可取消。遇到长文或富文本，核对预览后可复制译文。发帖仍由你操作。
+
+在「设置 → 发帖翻译」中选翻译源，也可以从语言菜单底部进入。默认使用免密钥的 Microsoft Edge。每个页面首次使用云端服务时会确认接收方，只有点击翻译才发送当前草稿文字。Edge 使用微软浏览器内部接口，可用性和限流规则可能变化。
+
+- **浏览器本地翻译** 在设备上处理，首次使用可能下载语言包。需要浏览器支持 Translator API。
+- **腾讯混元** 通过硅基流动的 `tencent/Hunyuan-MT-7B` 翻译，需要个人 API Key，费用以平台为准。[获取密钥](https://cloud.siliconflow.cn/account/ak) · [价格](https://www.siliconflow.cn/pricing)
+- **自定义** 支持 OpenAI Chat Completions 兼容服务。填写 `https://example.com/v1` 或完整的 `/chat/completions` 地址、模型 ID 和可选的 API Key。本机服务可用 `http://127.0.0.1:11434/v1`。切换地址后重新填写密钥。
+
+扩展会按需请求访问所选 API 域名，密钥保存在扩展本地存储。油猴版使用脚本管理器存储，自定义域名通过 `@connect *` 支持。图卡和下载仍仅使用允许的媒体域名。
 
 时间线也顺手管了：
 
@@ -25,7 +37,7 @@
 
 打开 `chrome://extensions`（Edge 是 `edge://extensions`），打开「开发者模式」，「加载已解压的扩展程序」，选仓库里的 `extension/`。打开 x.com，工具栏图标里是设置、聚光、出图卡。还没上架。
 
-从仓库更新 `x-to-img.user.js` 后，运行 `./extension/prepare.sh`，再在扩展管理页点刷新。
+开发时修改主脚本、`extension/translation.js` 或 `extension/composer.js` 后，运行 `./extension/prepare.sh`。它会将翻译模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
 
 # X Post to Image Card
 
@@ -33,7 +45,9 @@ I got tired of pasting x.com links into chats that don't unfurl them. There's a 
 
 It picks up who posted, the text, photos, quotes, polls, and link cards. Videos are just the thumbnail on the card. No gradient frame. The corner QR is this post's link.
 
-Collapsed timeline text is expanded when possible; otherwise it asks you to open the post. Locked posts work if you can already see them. It just reads the page you're on.
+Collapsed timeline text is expanded when possible. Otherwise it asks you to open the post. Locked posts work if you can already see them.
+
+Translate drafts from the composer toolbar. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the current draft text to the selected service when you click, with a confirmation on first use per page. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints. The extension requests access to the selected host. The userscript allows custom hosts via `@connect *`. Keys live in extension or userscript storage.
 
 Also on the timeline:
 

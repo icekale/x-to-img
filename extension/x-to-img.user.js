@@ -3,10 +3,10 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.6.10
-// @description  分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
-// @description:en Click next to Share for a card. Hide adult spam and ads, download photos and videos, lift age covers, whole-page tweet spotlight
-// @description:zh-CN 分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
+// @version      0.7.0
+// @description  发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
+// @description:en Translate drafts, make image cards, filter spam and ads, download media and focus on posts.
+// @description:zh-CN 发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -31,6 +31,11 @@
 // @connect      abs-0.twimg.com
 // @connect      ton.twitter.com
 // @connect      *.twimg.com
+// @connect      edge.microsoft.com
+// @connect      api.siliconflow.cn
+// @connect      localhost
+// @connect      127.0.0.1
+// @connect      *
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -3408,6 +3413,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <button type="button" class="x" data-close aria-label="关闭" title="关闭">×</button>
       </div>
       <div class="body">
+      <h3>发帖翻译</h3>
+      <button type="button" class="link" data-x2img-translate-settings>翻译源、语言和 API 设置</button>
       <h3>图卡</h3>
       <div class="hint">颜色。刷深色 X 往微信粘时，选浅色更清楚。</div>
       <select data-k="cardTheme">
