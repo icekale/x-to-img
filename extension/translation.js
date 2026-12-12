@@ -19,6 +19,7 @@ const X2Translation = (() => {
   const defaults = {
     enabled: true, autoTranslate: false, provider: "edge", target: "en", endpoint: "", model: "", customKey: "", hunyuanKey: "",
     summaryEnabled: true, summaryTarget: "zh-Hans", threshold: 280,
+    readingEnabled: false, readingTarget: "zh-Hans", bilingual: true,
     filterEnabled: false, filterLimit: 20, filterCategories: ["adult", "marketing", "fraud"], filterRule: "",
   };
 
@@ -174,7 +175,11 @@ const X2Translation = (() => {
       rule: String(config.filterRule || "").trim().slice(0, 300),
       limit: Number.isInteger(config.filterLimit) ? Math.max(1, Math.min(500, config.filterLimit)) : 20,
     };
-    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter };
+    const reading = {
+      enabled: config.readingEnabled === true, target: config.readingTarget || defaults.readingTarget,
+      bilingual: config.bilingual !== false, provider, origin, ...custom,
+    };
+    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading };
   }
 
   async function authorize(config, action = "save") {
@@ -430,13 +435,16 @@ const X2Translation = (() => {
       const summary = current.summary;
       if (!summary.enabled || !summary.endpoint || job.endpoint !== summary.endpoint || job.model !== summary.model ||
           target !== summary.target || job.threshold !== summary.threshold) throw new Error("总结设置已变化，请重试");
-      const instruction = summaryPrompt(languages[target], job.short);
+      let instruction = summaryPrompt(languages[target], job.short);
+      if (job.thread) instruction += "\n输入为同一作者按页面顺序排列的多条 X 贴文。将整组内容作为一个整体总结，合并重复信息，保留观点演变、补充与修正。不要逐条复述，也不要推测缺失的上下文。";
       return request(config, "custom", [{ role: "system", content: instruction }, { role: "user", content: text }], signal, onDelta);
     }
-    if (job.automatic && (!current.autoTranslate || target !== current.target)) {
+    const reading = job.type === "reading";
+    if (reading && (!current.reading.enabled || target !== current.reading.target)) throw new Error("阅读翻译设置已变化");
+    if (!reading && job.automatic && (!current.autoTranslate || target !== current.target)) {
       throw new Error("自动翻译设置已变化");
     }
-    if (!config.enabled || provider !== config.provider || origin !== current.origin ||
+    if ((!reading && !config.enabled) || provider !== config.provider || origin !== current.origin ||
         (provider === "custom" && (job.endpoint !== current.endpoint || job.model !== current.model))) {
       throw new Error("翻译设置已变化，请重试");
     }

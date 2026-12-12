@@ -32,15 +32,23 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 2. 填写服务商提供的 OpenAI Chat Completions 兼容地址和 API Key。免密钥服务可留空。更换地址后需要重新填写密钥。
 3. 点「拉取模型列表」。输入关键词筛选，只有一个匹配项时按回车或移开焦点即可填入完整 ID。服务商未提供列表时，直接填写模型 ID。
 4. 点「测试连接」，看到「连接成功」后点「保存」。若出现跨域请求提示，按下方的[域名授权步骤](#自定义-api-域名授权)操作。
-5. 如需共用模型翻译草稿，在「发帖翻译」中将翻译源选为「自定义 LLM」并保存。
+5. 如需共用模型翻译贴文和草稿，在「翻译服务」中将翻译源选为「自定义 LLM」并保存。
 
 长文点击后直接发送当前贴文正文，短文会先询问是否继续。默认阈值为 280，一个汉字计 2，英文字母计 1，等于阈值时也会询问。折叠帖会优先读取全文，仍被截断时请打开详情重试。可在 AI 设置中调整阈值、总结语言或关闭按钮。
 
 摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要，收起再展开直接使用缓存，刷新页面后清空。
 
+## 阅读增强
+
+- **阅读翻译。** 在「AI 设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读和发帖共用翻译源，目标语言分别设置。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
+- **作者线程总结。** 在详情页，星光旁的列表图标显示当前可总结的条数。点击后将同一作者连续、已加载的贴文合并为一次请求。遇到其他作者或被过滤的贴文时停止，短线程先确认。
+- **自动展开。** 在「设置 → 阅读增强」开启。优先使用页面已有的全文，也可触发原位展开。只能跳转查看的贴文保留原链接。
+- **阅读位置和已读标记。** 可分别开启。在同一标签页从详情返回时间线时尝试恢复原位置。贴文在前台可见约 2 秒后标记已读，本地保留最近 1,000 个贴文 ID，可在设置中清除。
+- **页面精简。** 趋势、推荐关注、Grok 和 Premium 入口可分别隐藏。
+
 ## 发帖翻译
 
-**自动翻译草稿默认关闭。** 在「AI 设置 → 发帖翻译」选择翻译源和目标语言，勾选「自动翻译草稿」并保存。发帖或回复时停笔约 1 秒，输入框下方会出现译文。继续输入会取消旧译文，中文输入法会等选词结束再翻译。点「一键填入」替换草稿，点「撤销翻译」恢复原文。
+**自动翻译草稿默认关闭。** 在「AI 设置 → 翻译服务」选择翻译源，在「发帖翻译」选择目标语言，勾选「自动翻译草稿」并保存。发帖或回复时停笔约 1 秒，输入框下方会出现译文。继续输入会取消旧译文，中文输入法会等选词结束再翻译。点「一键填入」替换草稿，点「撤销翻译」恢复原文。
 
 使用云端翻译时，每次符合条件的停顿都会将当前草稿发给所选服务，可能产生费用。选择「浏览器本地翻译」可在本机处理。
 
@@ -124,6 +132,14 @@ Click the sparkles icon to summarize a post with your own OpenAI-compatible mode
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 
 **Automatic draft translation is off by default.** In AI Settings, select the translation provider and target language, enable **自动翻译草稿** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
+
+## Reading
+
+In AI Settings, enable automatic post translation and choose bilingual or translation-only display. Reading and drafts share a provider but have separate target languages. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
+
+On a post detail page, the list icon beside the sparkles shows the number of consecutive loaded posts by the same author. Click to summarize them in one request. A different author or a filtered post ends the selection.
+
+In Settings, independently enable in-place expansion, position recovery on return to the timeline, and read markers after two seconds in view. Clear up to 1,000 locally saved post IDs there. You can also hide trends, suggested accounts, Grok and Premium individually.
 
 ## Allow a custom API host
 

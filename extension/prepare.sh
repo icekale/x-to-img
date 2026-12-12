@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 user = Path("../x-to-img.user.js")
-marker = "/* Bundled from extension/translation.js, summary.js, filter.js and composer.js by extension/prepare.sh */"
+marker = "/* Bundled from extension/translation.js, summary.js, filter.js, reading.js and composer.js by extension/prepare.sh */"
 script = user.read_text(encoding="utf-8").split("/* Bundled from extension/translation.js", 1)[0].rstrip() + "\n"
 match = re.search(r"^// @version\s+(\d+(?:\.\d+){0,3})\s*$", script, re.MULTILINE)
 if not match:
@@ -16,7 +16,7 @@ if not match:
 
 # Keep the translator in the isolated world. Only the userscript needs it inline.
 Path("x-to-img.user.js").write_text(script, encoding="utf-8")
-parts = [Path(name).read_text(encoding="utf-8").rstrip() for name in ("translation.js", "summary.js", "filter.js", "composer.js")]
+parts = [Path(name).read_text(encoding="utf-8").rstrip() for name in ("translation.js", "summary.js", "filter.js", "reading.js", "composer.js")]
 user.write_text(script + "\n" + marker + "\n(() => {\n" + "\n\n".join(parts) + "\n})();\n", encoding="utf-8")
 
 path = Path("manifest.json")
@@ -31,6 +31,7 @@ node --check ./background.js
 node --check ./translation.js
 node --check ./summary.js
 node --check ./filter.js
+node --check ./reading.js
 node --check ./composer.js
 node --check ./x-to-img.user.js
 node --check ../x-to-img.user.js

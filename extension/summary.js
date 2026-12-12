@@ -26,7 +26,8 @@ function initSummaries(options) {
   function paint(button, busy, expanded) {
     button.setAttribute("aria-busy", String(busy));
     button.setAttribute("aria-expanded", String(expanded));
-    button.title = busy ? "取消总结" : expanded ? "收起总结" : "AI 总结";
+    const title = button.dataset.xinkThread ? `总结作者线程（${button.dataset.xinkThread.split(",").length} 条）` : "AI 总结";
+    button.title = busy ? "取消总结" : expanded ? "收起总结" : title;
     button.setAttribute("aria-label", button.title);
   }
 
@@ -45,8 +46,9 @@ function initSummaries(options) {
 
   // X recycles timeline rows, including the action bar, while scrolling.
   const observer = new MutationObserver(() => {
-    for (const [button, { source, original, panel }] of active) {
-      if (!button.isConnected || (source && (!source.isConnected || source.textContent !== original || !panel.isConnected))) {
+    for (const [button, { source, original, panel, threadSources }] of active) {
+      const stale = threadSources?.some(({ node, text }) => !node.isConnected || node.textContent !== text);
+      if (stale || !button.isConnected || (source && (!source.isConnected || source.textContent !== original || !panel.isConnected))) {
         close(button);
       }
     }
@@ -75,6 +77,7 @@ function initSummaries(options) {
       </style>
       <header><strong>AI 总结</strong></header><div dir="auto" role="status"></div>`;
     panel.addEventListener("click", (event) => event.stopPropagation());
+    if (state.thread) root.querySelector("strong").textContent = `线程总结 · ${state.thread.length} 条`;
     const body = root.querySelector("div");
     // Lucide copy, refresh-cw, chevron-up and x.
     function action(label, path, run) {
@@ -128,16 +131,32 @@ function initSummaries(options) {
     paint(button, true, Boolean(previous));
     let display;
     try {
-      const post = await readPost(button, signal);
+      const ids = button.dataset.xinkThread?.split(",");
+      state.thread = ids;
+      const controls = ids ? ids.map((id) => {
+        if (!/^\d+$/.test(id)) throw new Error("线程已更新，请重试");
+        const row = document.querySelector(`article[data-xink-post="${id}"]:not([data-x2img-folded])`);
+        const control = row?.querySelector("[data-x2img-summary]");
+        if (row?.dataset.xinkAuthor !== article.dataset.xinkAuthor || control?.dataset.tweetId !== id) throw new Error("线程已更新，请重试");
+        return control;
+      }) : [button];
+      const posts = await Promise.all(controls.map((control) => readPost(control, signal)));
       signal.throwIfAborted();
       const source = article.querySelector("[data-x2img-source]");
-      if (post.truncated) throw new Error("正文仍有折叠，请打开贴文详情再总结");
-      const text = post.text?.trim();
-      if (!text || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
+      if (posts.some((post) => post.truncated)) throw new Error("正文仍有折叠，请打开贴文详情再总结");
+      if (posts.some((post) => !post.text?.trim()) || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
+      if (ids) {
+        state.threadSources = controls.map((control) => {
+          const node = control.closest('article')?.querySelector('[data-x2img-source]');
+          if (!node || !node.isConnected) throw new Error("线程已更新，请重试");
+          return { node, text: node.textContent };
+        });
+      }
+      const text = posts.map((post, index) => (ids ? `[${index + 1}] ` : "") + post.text.trim()).join("\n\n");
       const short = weightedLength(text) <= config.threshold;
-      const key = JSON.stringify([button.dataset.tweetId, text, config.endpoint, config.model, config.target, short]);
+      const key = JSON.stringify([ids || button.dataset.tweetId, text, config.endpoint, config.model, config.target, short]);
       const cached = !retry && cache.get(key);
-      if (!cached && short && !window.confirm("这条贴文较短，仍要总结吗？")) {
+      if (!cached && short && !window.confirm(ids ? "这组贴文较短，仍要总结吗？" : "这条贴文较短，仍要总结吗？")) {
         if (previous) paint(button, false, true);
         else close(button);
         return;
@@ -147,7 +166,7 @@ function initSummaries(options) {
       if (cached) return display(cached, false);
       display("正在总结…", true);
       let partial = "";
-      const result = await cloudRequest({ ...config, type: "summary", text, short }, signal, (delta) => {
+      const result = await cloudRequest({ ...config, type: "summary", text, short, thread: Boolean(ids) }, signal, (delta) => {
         if (signal.aborted) return;
         partial += delta;
         display(partial, true);
@@ -167,7 +186,7 @@ function initSummaries(options) {
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("button[data-x2img-summary]");
+    const button = event.target.closest?.("button[data-x2img-summary], button[data-xink-thread]");
     if (!button || !event.isTrusted) return;
     event.preventDefault();
     event.stopPropagation();

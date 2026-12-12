@@ -218,8 +218,7 @@
           </div>
         </section>
         <section>
-        <h3>发帖翻译</h3>
-        <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
+        <h3>翻译服务</h3>
         <label>翻译源<select name="provider"></select></label>
         <p data-note></p>
         <div data-hunyuan>
@@ -227,6 +226,19 @@
           <input id="hunyuanKey" type="password" name="hunyuanKey" autocomplete="new-password">
           <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
         </div>
+        </section>
+        <section>
+          <h3>阅读翻译</h3>
+          <label class="row">自动翻译可见贴文<input type="checkbox" name="readingEnabled"></label>
+          <div class="pair">
+            <label>阅读语言<select name="readingTarget"></select></label>
+            <label>显示方式<select name="readingMode"><option value="both">双语</option><option value="translated">仅译文</option></select></label>
+          </div>
+          <p data-reading-note></p>
+        </section>
+        <section>
+        <h3>发帖翻译</h3>
+        <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
         <label>目标语言<select name="target"></select></label>
         <label class="row">自动翻译草稿<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
         <p id="auto-note"></p>
@@ -244,6 +256,9 @@
     };
     addChoices(fields.provider, providers, saved.provider);
     addChoices(fields.target, languages, saved.target);
+    addChoices(fields.readingTarget, languages, saved.readingTarget);
+    fields.readingEnabled.checked = saved.readingEnabled === true;
+    fields.readingMode.value = saved.bilingual === false ? "translated" : "both";
     addChoices(fields.summaryTarget, languages, saved.summaryTarget);
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.filterEnabled.checked = saved.filterEnabled === true;
@@ -277,6 +292,7 @@
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
+      form.querySelector("[data-reading-note]").textContent = provider === "local" ? "在本机翻译。" : "开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。";
       form.querySelector("[data-hunyuan]").hidden = provider !== "hunyuan";
       fields.autoTranslate.disabled = !fields.enabled.checked;
       if (fields.autoTranslate.disabled) fields.autoTranslate.checked = false;
@@ -290,6 +306,9 @@
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       next.autoTranslate = fields.enabled.checked && fields.autoTranslate.checked;
+      next.readingEnabled = fields.readingEnabled.checked;
+      next.readingTarget = fields.readingTarget.value;
+      next.bilingual = fields.readingMode.value === "both";
       next.filterEnabled = fields.filterEnabled.checked;
       next.filterLimit = fields.filterLimit.valueAsNumber;
       next.filterRule = fields.filterRule.value.trim();
@@ -389,11 +408,12 @@
     });
   }
 
-  async function localTranslate(text, target, signal, status) {
+  async function localTranslate(text, target, signal, status, language) {
     const browser = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
     if (!browser.Translator) throw new Error("此浏览器没有本地翻译，请切换翻译源");
     let sourceLanguage = /\p{Script=Han}/u.test(text) ? "zh" : "en";
-    if (browser.LanguageDetector && await browser.LanguageDetector.availability() === "available") {
+    if (language) sourceLanguage = language;
+    else if (browser.LanguageDetector && await browser.LanguageDetector.availability() === "available") {
       const detector = await browser.LanguageDetector.create({ signal });
       try {
         const [guess] = await detector.detect(text, { signal });
@@ -914,6 +934,7 @@
 
   const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify });
   const configureFilter = initSmartFilter(cloudRequest);
+  const configureReading = initReadingTranslation({ cloudRequest, localTranslate, protect });
 
   let latestRefresh = 0;
   async function refreshConfig() {
@@ -931,6 +952,7 @@
     config = next;
     configureSummary(next.summary);
     configureFilter(next.filter);
+    configureReading(next.reading);
     instances.forEach((item) => changed ? item.cancel() : item.paint());
     scan();
   }

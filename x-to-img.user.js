@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.11.0
+// @version      0.12.0
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -101,7 +101,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-tools] button:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
     [data-x2img-tools] button[data-busy="1"]{cursor:wait;opacity:.75;}
     [data-x2img-tools] .x2img-spin{transform-origin:center;animation:x2img-rot .7s linear infinite;}
-    html:not([data-x2img-summaries]) [data-x2img-summary]{display:none;}
+    html:not([data-x2img-summaries]) :is([data-x2img-summary],[data-xink-thread]){display:none;}
+    [data-x2img-tools] [data-xink-thread]{order:4;width:auto;padding:0 6px;gap:3px;font:600 13px/1 TwitterChirp,sans-serif;white-space:nowrap;}
     [data-x2img-tools] [data-x2img-summary]{order:3;flex:none;cursor:pointer;}
     [data-x2img-summary]:is([aria-expanded="true"],[aria-busy="true"]){color:#1d9bf0!important;}
     [data-x2img-summary][aria-busy="true"] svg{animation:x2img-rot .85s linear infinite;}
@@ -110,6 +111,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-toast[data-show="1"]{opacity:1;transform:translate(-50%,0);}
     #x2img-toast[data-kind="err"]{background:#9f1239;}
     [data-x2img-hide="1"]{display:none !important;}
+    html[data-xink-trends] [data-testid="sidebarColumn"] :is([data-testid="trend"],section:has([data-testid="trend"])),
+    html[data-xink-suggestions] [data-testid="sidebarColumn"] :is(aside:has([data-testid="UserCell"]),[data-testid="UserCell"]),
+    html[data-xink-grok] :is(nav a[href^="/i/grok"],[data-testid="GrokDrawer"],[data-testid="GrokButton"],[data-testid="GrokDrawerHeader"]),
+    html[data-xink-premium] :is(nav a[href^="/i/premium"],[data-testid="sidebarColumn"] aside:has(a[href*="/i/premium"])){display:none!important;}
+    article[data-xink-read]:not([data-x2img-folded]) [data-x2img-tools]::before{content:"已读";font:12px/1.3 TwitterChirp,-apple-system,sans-serif;white-space:nowrap;color:#788894;margin-right:3px;}
+    @media(max-width:480px){article[data-xink-read] [data-x2img-tools]::before{content:"✓"!important;margin:0;}}
+    [data-xink-full]{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;}
+    [data-xink-replaced],[data-xink-original-hidden]{display:none!important;}
     article[data-x2img-folded] > :not([data-x2img-filter-bar]){display:none!important;}
     [data-x2img-filter-bar]{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 12px;color:#8b98a5;font:14px/1.4 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
     [data-x2img-filter-bar][data-light]{color:#536471;}
@@ -921,7 +930,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function ownedByArticle(el, article) {
-    return Boolean(el && article.contains(el) && !el.closest('[data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
+    return Boolean(el && article.contains(el) && !el.closest('[data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result], [data-xink-translation]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
   }
 
   function ownedElement(article, selector) {
@@ -1645,6 +1654,38 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     tools.append(button);
   }
 
+  function syncThreadButton() {
+    const id = tweetIdFromHref(location.pathname);
+    const previous = document.querySelector("[data-xink-thread]");
+    const rows = id ? [...document.querySelectorAll('article[data-xink-post]')].filter(isRootTweet) : [];
+    const index = rows.findIndex((row) => row.dataset.xinkPost === id);
+    const anchor = rows[index];
+    const author = anchor?.dataset.xinkAuthor;
+    const posts = [];
+    if (author) {
+      const eligible = (row) => row?.dataset.xinkAuthor === author && !row.hasAttribute("data-x2img-folded") &&
+        row.dataset.xinkPost && row.querySelector('[data-x2img-summary]');
+      let start = index;
+      while (start > 0 && eligible(rows[start - 1])) start--;
+      for (let i = start; i < rows.length && eligible(rows[i]); i++) {
+        if (!posts.includes(rows[i].dataset.xinkPost)) posts.push(rows[i].dataset.xinkPost);
+      }
+    }
+    const ids = posts.join(",");
+    if (previous && previous.dataset.xinkThread === ids && anchor?.contains(previous)) return;
+    previous?.remove();
+    if (posts.length < 2 || !posts.includes(id)) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.xinkThread = ids;
+    button.dataset.tweetId = id;
+    button.title = `总结作者线程（${posts.length} 条）`;
+    button.setAttribute("aria-label", button.title);
+    // Lucide list-collapse.
+    button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4 3 3-3 3m0 4 3 3-3 3M11 5h9m-9 4h5m-5 6h9m-9 4h5"/></svg>${posts.length}`;
+    anchor.querySelector("[data-x2img-summary]").after(button);
+  }
+
   function injectAll(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
     applyTimelineExtras(articles);
     document.querySelectorAll("[data-x2img-nav-settings]").forEach((el) => el.remove());
@@ -1663,8 +1704,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
   const foldedPosts = new Set();
   const revealedPosts = new Map();
+  const readingOptions = {
+    autoExpand: "自动展开长帖", markRead: "标记已读贴文", resumeReading: "返回时间线时恢复位置",
+    trends: "隐藏趋势", suggestions: "隐藏推荐关注", grok: "隐藏 Grok", premium: "隐藏 Premium",
+  };
   const MEDIA_FETCH_MAX = 80 * 1024 * 1024;
   const DEFAULT_SETTINGS = {
+    ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, false])),
     hideAdult: true,
     hideAds: true,
     hideDuplicates: false,
@@ -1821,7 +1867,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (previous.hideDuplicates !== settings.hideDuplicates) recentPosts.clear();
     const changed = ["hideAdult", "hideAds", "hideDuplicates", "temporary", "exceptions", "adultLevel", "skipFollowing", "customWords", "whitelist", "blockedHandles", "filterZones", "mediaDownload", "mediaGrid", "unmaskAge"]
       .some((key) => JSON.stringify(previous[key]) !== JSON.stringify(settings[key]));
-    if (changed) injectAll();
+    if (changed || Object.keys(readingOptions).some((key) => previous[key] !== settings[key])) injectAll();
     else if (previous.readingBand !== settings.readingBand) mountNavSpot();
     return settings;
   }
@@ -3038,7 +3084,171 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     cover.after(box);
   }
 
+  const READ_KEY = "xink-read-v1";
+  const readIds = new Set();
+  const readingRows = new Map();
+  const visibleReadingRows = new Set();
+  const expandedControls = new WeakMap();
+
+  function readHistory() {
+    try {
+      const ids = JSON.parse(readStore(READ_KEY, "[]"));
+      if (Array.isArray(ids)) return ids.filter((id) => /^\d+$/.test(id)).slice(-1000);
+    } catch { /* discard damaged history */ }
+    return [];
+  }
+
+  function inReadingArea(article) {
+    if (!article.isConnected || document.hidden || article.hasAttribute("data-x2img-folded")) return false;
+    const rect = article.getBoundingClientRect();
+    const visible = Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 48);
+    return rect.height > 0 && visible >= Math.min(innerHeight * 0.35, rect.height * 0.5);
+  }
+
+  function expandForReading(article, id) {
+    const control = findShowMoreControl(article);
+    if (!control || expandedControls.get(control) === id) return;
+    const source = ownedElement(article, '[data-testid="tweetText"]');
+    if (!source) return;
+    const full = fullTextFromPage(article, id);
+    if (shouldUseFullText(full, source.textContent)) {
+      const body = document.createElement("div");
+      body.dataset.xinkFull = id;
+      body.dir = "auto";
+      body.lang = source.lang;
+      body.textContent = full;
+      body.style.font = getComputedStyle(source).font;
+      body.style.color = getComputedStyle(source).color;
+      source.after(body);
+      source.dataset.xinkReplaced = id;
+      control.dataset.xinkReplaced = id;
+    } else {
+      const target = expandTarget(control);
+      const href = target?.closest("a")?.getAttribute("href");
+      if (!target || (href && href !== "#") || !control.matches('[data-testid="tweet-text-show-more-link"]')) return;
+      expandedControls.set(control, id);
+      target.click();
+    }
+  }
+
+  function updateReading(article) {
+    const row = readingRows.get(article);
+    if (!row) return;
+    if (!inReadingArea(article)) {
+      clearTimeout(row.timer);
+      row.timer = 0;
+      return;
+    }
+    if (settings.autoExpand && row.truncated && !article.querySelector("[data-xink-full]")) expandForReading(article, row.id);
+    if (!settings.markRead || row.timer || readIds.has(row.id)) return;
+    row.timer = setTimeout(() => {
+      row.timer = 0;
+      if (!settings.markRead || !inReadingArea(article) || parseTweet(article).id !== row.id) return;
+      const ids = new Set(readHistory());
+      ids.add(row.id);
+      writeStore(READ_KEY, JSON.stringify([...ids].slice(-1000)));
+      readIds.add(row.id);
+      if (readIds.size > 1000) readIds.delete(readIds.values().next().value);
+      article.dataset.xinkRead = row.id;
+    }, 2000);
+  }
+
+  const readingObserver = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting && readingRows.has(target)) visibleReadingRows.add(target);
+      else visibleReadingRows.delete(target);
+      updateReading(target);
+    }
+  }, { threshold: [0, 0.1, 0.5, 1], rootMargin: "-48px 0px 0px" });
+
+  let readingTick = 0;
+  function checkReadingArea() {
+    if (!visibleReadingRows.size || readingTick) return;
+    readingTick = requestAnimationFrame(() => {
+      readingTick = 0;
+      for (const article of visibleReadingRows) updateReading(article);
+    });
+  }
+
+  function stopReading(article) {
+    clearTimeout(readingRows.get(article)?.timer);
+    readingRows.delete(article);
+    visibleReadingRows.delete(article);
+    readingObserver.unobserve(article);
+  }
+
+  function trackReading(article, tweet) {
+    const row = readingRows.get(article);
+    const folded = article.hasAttribute("data-x2img-folded");
+    if (settings.markRead && readIds.has(tweet.id)) article.dataset.xinkRead = tweet.id;
+    else article.removeAttribute("data-xink-read");
+    const full = article.querySelector("[data-xink-full]");
+    if (!settings.autoExpand || full?.dataset.xinkFull !== tweet.id || !tweet.truncated || folded) {
+      full?.remove();
+      article.querySelectorAll("[data-xink-replaced]").forEach((node) => node.removeAttribute("data-xink-replaced"));
+    }
+    const source = ownedElement(article, '[data-testid="tweetText"]');
+    const text = article.querySelector("[data-xink-full]") || source;
+    if (source && text !== source) source.removeAttribute("data-xink-reading");
+    if (text && !folded && tweet.id && (!tweet.truncated || text !== source)) {
+      if (text.dataset.xinkReading !== tweet.id) text.dataset.xinkReading = tweet.id;
+    } else text?.removeAttribute("data-xink-reading");
+    if (folded || !tweet.id || (!settings.markRead && !(settings.autoExpand && tweet.truncated))) {
+      if (row) stopReading(article);
+      return;
+    }
+    if (row?.id !== tweet.id || row.truncated !== tweet.truncated) {
+      if (row) stopReading(article);
+      readingRows.set(article, { id: tweet.id, truncated: tweet.truncated, timer: 0 });
+      readingObserver.observe(article);
+    } else if (visibleReadingRows.has(article)) updateReading(article);
+  }
+
+  // Keep the anchor in this tab. X may rebuild the timeline after the URL changes.
+  let bookmark = null;
+  let restoring = 0;
+  function rememberPosition(event) {
+    if (!settings.resumeReading || pageZone() === "detail" || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const article = rootTweetFrom(event.target);
+    if (!article || isSpotChrome(event.target) || event.target.closest('button,[role="button"]')) return;
+    const id = parseTweet(article).id;
+    if (id) bookmark = { route: duplicateRoute, id, top: article.getBoundingClientRect().top, y: scrollY, left: false };
+  }
+
+  function cancelRestore() {
+    clearTimeout(restoring);
+    restoring = 0;
+    if (bookmark?.returning) bookmark = null;
+  }
+
+  function restorePosition(route) {
+    if (!settings.resumeReading) bookmark = null;
+    if (!bookmark || restoring) return;
+    if (route !== bookmark.route) {
+      bookmark.left = true;
+      return;
+    }
+    if (!bookmark.left || bookmark.returning) return;
+    bookmark.returning = true;
+    let attempts = 0;
+    const restore = () => {
+      if (!bookmark || !settings.resumeReading || duplicateRoute !== route || ++attempts > 15) return cancelRestore();
+      const article = document.querySelector(`article[data-xink-post="${bookmark.id}"]:not([data-x2img-folded])`);
+      if (article && article.getClientRects().length) {
+        const delta = article.getBoundingClientRect().top - bookmark.top;
+        if (Math.abs(delta) > 2) window.scrollBy(0, delta);
+        if (attempts > 2) return cancelRestore();
+      } else if (attempts === 2) window.scrollTo(0, bookmark.y);
+      restoring = setTimeout(restore, 160);
+    };
+    restoring = setTimeout(restore, 60);
+  }
+
   function applyTimelineExtras(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
+    for (const option of ["trends", "suggestions", "grok", "premium"]) {
+      document.documentElement.toggleAttribute(`data-xink-${option}`, settings[option] === true);
+    }
+    for (const article of readingRows.keys()) if (!article.isConnected) stopReading(article);
     document.documentElement.dataset.x2imgGrid = settings.mediaGrid ? "1" : "0";
     dismissSensitiveProfileGate();
     const zone = pageZone();
@@ -3053,6 +3263,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const tweet = parseTweet(article);
       if (activeFilterMenu?.article === article && activeFilterMenu.key !== postKey(tweet)) activeFilterMenu.close();
       renderPostFilter(article, tweet, postZone(zone, tweet));
+      article.dataset.xinkPost = tweet.id;
+      article.dataset.xinkAuthor = tweet.handle.toLowerCase();
+      trackReading(article, tweet);
       if (article.hasAttribute("data-x2img-folded")) return;
       applyMediaGrid(article);
       applyAgeUnmask(article, tweet);
@@ -3068,6 +3281,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       mountSummary(article, tweet, tools);
       mountQuickFilter(article, tools);
     });
+    restorePosition(route);
+    syncThreadButton();
     if (activeFilterMenu && (!activeFilterMenu.button.isConnected || activeFilterMenu.article.hasAttribute("data-x2img-folded"))) activeFilterMenu.close();
   }
 
@@ -3882,6 +4097,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       showQr: checked("showQr"),
       showStats: checked("showStats"),
       readingBand: checked("readingBand"),
+      ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, checked(key)])),
       spotHeight: read("spotHeight")?.value,
       spotPaperLight: settings.spotPaperLight,
       spotPaperDark: settings.spotPaperDark,
@@ -3952,7 +4168,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <label class="row">多媒体网格视图 <input type="checkbox" data-k="mediaGrid" ${settings.mediaGrid ? "checked" : ""}></label>
       <label class="row">本地去掉年龄遮罩 <input type="checkbox" data-k="unmaskAge" ${settings.unmaskAge ? "checked" : ""}></label>
       <div class="hint">帖内年龄遮罩，以及个人资料敏感提示。只作用于当前页，不改 X 账号设置。</div>
-      <h3>阅读</h3>
+      <h3>阅读增强</h3>
+      <button type="button" class="link" data-x2img-translate-settings>贴文自动翻译与双语显示</button>
+      ${Object.entries(readingOptions).map(([key, label]) => `<label class="row">${label}<input type="checkbox" data-k="${key}" ${settings[key] ? "checked" : ""}></label>`).join("")}
+      <button type="button" class="link" data-clear-read>清除已读记录</button>
+      <h3>聚光阅读</h3>
       <label class="row">整页聚光 <input type="checkbox" data-k="readingBand" ${settings.readingBand ? "checked" : ""}></label>
       <div class="hint">左侧栏「更多」上面进入。光带跟当前帖走，周围纸色降对比。点赞、进帖都还能用。浅色页和深色页各记一张纸。</div>
       <div class="hint">纸色 · 1–7 换纸，按住 Shift 点色点可叠最多三种</div>
@@ -4008,6 +4228,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
     panel.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeSettingsPanel));
     document.documentElement.appendChild(panel);
+    panel.querySelector("[data-clear-read]").onclick = () => {
+      readIds.clear();
+      writeStore(READ_KEY, "[]");
+      injectAll();
+      toast("已清除已读记录");
+    };
     panel.querySelector("[data-clear-feedback]").onclick = () => {
       saveSettings({ exceptions: [] });
       toast("已清除误判放行记录");
@@ -4019,6 +4245,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function boot() {
     loadSettings();
+    for (const id of readHistory()) readIds.add(id);
+    window.addEventListener("scroll", checkReadingArea, { passive: true });
+    document.addEventListener("visibilitychange", () => readingRows.forEach((_, article) => updateReading(article)));
+    document.addEventListener("click", rememberPosition, true);
+    for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(type, cancelRestore, { passive: true });
     scheduleExpiry();
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
@@ -4124,7 +4355,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 })();
 
-/* Bundled from extension/translation.js, summary.js, filter.js and composer.js by extension/prepare.sh */
+/* Bundled from extension/translation.js, summary.js, filter.js, reading.js and composer.js by extension/prepare.sh */
 (() => {
 // Shared by the extension worker, isolated content script and userscript sandbox.
 const X2Translation = (() => {
@@ -4147,6 +4378,7 @@ const X2Translation = (() => {
   const defaults = {
     enabled: true, autoTranslate: false, provider: "edge", target: "en", endpoint: "", model: "", customKey: "", hunyuanKey: "",
     summaryEnabled: true, summaryTarget: "zh-Hans", threshold: 280,
+    readingEnabled: false, readingTarget: "zh-Hans", bilingual: true,
     filterEnabled: false, filterLimit: 20, filterCategories: ["adult", "marketing", "fraud"], filterRule: "",
   };
 
@@ -4302,7 +4534,11 @@ const X2Translation = (() => {
       rule: String(config.filterRule || "").trim().slice(0, 300),
       limit: Number.isInteger(config.filterLimit) ? Math.max(1, Math.min(500, config.filterLimit)) : 20,
     };
-    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter };
+    const reading = {
+      enabled: config.readingEnabled === true, target: config.readingTarget || defaults.readingTarget,
+      bilingual: config.bilingual !== false, provider, origin, ...custom,
+    };
+    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading };
   }
 
   async function authorize(config, action = "save") {
@@ -4558,13 +4794,16 @@ const X2Translation = (() => {
       const summary = current.summary;
       if (!summary.enabled || !summary.endpoint || job.endpoint !== summary.endpoint || job.model !== summary.model ||
           target !== summary.target || job.threshold !== summary.threshold) throw new Error("总结设置已变化，请重试");
-      const instruction = summaryPrompt(languages[target], job.short);
+      let instruction = summaryPrompt(languages[target], job.short);
+      if (job.thread) instruction += "\n输入为同一作者按页面顺序排列的多条 X 贴文。将整组内容作为一个整体总结，合并重复信息，保留观点演变、补充与修正。不要逐条复述，也不要推测缺失的上下文。";
       return request(config, "custom", [{ role: "system", content: instruction }, { role: "user", content: text }], signal, onDelta);
     }
-    if (job.automatic && (!current.autoTranslate || target !== current.target)) {
+    const reading = job.type === "reading";
+    if (reading && (!current.reading.enabled || target !== current.reading.target)) throw new Error("阅读翻译设置已变化");
+    if (!reading && job.automatic && (!current.autoTranslate || target !== current.target)) {
       throw new Error("自动翻译设置已变化");
     }
-    if (!config.enabled || provider !== config.provider || origin !== current.origin ||
+    if ((!reading && !config.enabled) || provider !== config.provider || origin !== current.origin ||
         (provider === "custom" && (job.endpoint !== current.endpoint || job.model !== current.model))) {
       throw new Error("翻译设置已变化，请重试");
     }
@@ -4611,7 +4850,8 @@ function initSummaries(options) {
   function paint(button, busy, expanded) {
     button.setAttribute("aria-busy", String(busy));
     button.setAttribute("aria-expanded", String(expanded));
-    button.title = busy ? "取消总结" : expanded ? "收起总结" : "AI 总结";
+    const title = button.dataset.xinkThread ? `总结作者线程（${button.dataset.xinkThread.split(",").length} 条）` : "AI 总结";
+    button.title = busy ? "取消总结" : expanded ? "收起总结" : title;
     button.setAttribute("aria-label", button.title);
   }
 
@@ -4630,8 +4870,9 @@ function initSummaries(options) {
 
   // X recycles timeline rows, including the action bar, while scrolling.
   const observer = new MutationObserver(() => {
-    for (const [button, { source, original, panel }] of active) {
-      if (!button.isConnected || (source && (!source.isConnected || source.textContent !== original || !panel.isConnected))) {
+    for (const [button, { source, original, panel, threadSources }] of active) {
+      const stale = threadSources?.some(({ node, text }) => !node.isConnected || node.textContent !== text);
+      if (stale || !button.isConnected || (source && (!source.isConnected || source.textContent !== original || !panel.isConnected))) {
         close(button);
       }
     }
@@ -4660,6 +4901,7 @@ function initSummaries(options) {
       </style>
       <header><strong>AI 总结</strong></header><div dir="auto" role="status"></div>`;
     panel.addEventListener("click", (event) => event.stopPropagation());
+    if (state.thread) root.querySelector("strong").textContent = `线程总结 · ${state.thread.length} 条`;
     const body = root.querySelector("div");
     // Lucide copy, refresh-cw, chevron-up and x.
     function action(label, path, run) {
@@ -4713,16 +4955,32 @@ function initSummaries(options) {
     paint(button, true, Boolean(previous));
     let display;
     try {
-      const post = await readPost(button, signal);
+      const ids = button.dataset.xinkThread?.split(",");
+      state.thread = ids;
+      const controls = ids ? ids.map((id) => {
+        if (!/^\d+$/.test(id)) throw new Error("线程已更新，请重试");
+        const row = document.querySelector(`article[data-xink-post="${id}"]:not([data-x2img-folded])`);
+        const control = row?.querySelector("[data-x2img-summary]");
+        if (row?.dataset.xinkAuthor !== article.dataset.xinkAuthor || control?.dataset.tweetId !== id) throw new Error("线程已更新，请重试");
+        return control;
+      }) : [button];
+      const posts = await Promise.all(controls.map((control) => readPost(control, signal)));
       signal.throwIfAborted();
       const source = article.querySelector("[data-x2img-source]");
-      if (post.truncated) throw new Error("正文仍有折叠，请打开贴文详情再总结");
-      const text = post.text?.trim();
-      if (!text || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
+      if (posts.some((post) => post.truncated)) throw new Error("正文仍有折叠，请打开贴文详情再总结");
+      if (posts.some((post) => !post.text?.trim()) || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
+      if (ids) {
+        state.threadSources = controls.map((control) => {
+          const node = control.closest('article')?.querySelector('[data-x2img-source]');
+          if (!node || !node.isConnected) throw new Error("线程已更新，请重试");
+          return { node, text: node.textContent };
+        });
+      }
+      const text = posts.map((post, index) => (ids ? `[${index + 1}] ` : "") + post.text.trim()).join("\n\n");
       const short = weightedLength(text) <= config.threshold;
-      const key = JSON.stringify([button.dataset.tweetId, text, config.endpoint, config.model, config.target, short]);
+      const key = JSON.stringify([ids || button.dataset.tweetId, text, config.endpoint, config.model, config.target, short]);
       const cached = !retry && cache.get(key);
-      if (!cached && short && !window.confirm("这条贴文较短，仍要总结吗？")) {
+      if (!cached && short && !window.confirm(ids ? "这组贴文较短，仍要总结吗？" : "这条贴文较短，仍要总结吗？")) {
         if (previous) paint(button, false, true);
         else close(button);
         return;
@@ -4732,7 +4990,7 @@ function initSummaries(options) {
       if (cached) return display(cached, false);
       display("正在总结…", true);
       let partial = "";
-      const result = await cloudRequest({ ...config, type: "summary", text, short }, signal, (delta) => {
+      const result = await cloudRequest({ ...config, type: "summary", text, short, thread: Boolean(ids) }, signal, (delta) => {
         if (signal.aborted) return;
         partial += delta;
         display(partial, true);
@@ -4752,7 +5010,7 @@ function initSummaries(options) {
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("button[data-x2img-summary]");
+    const button = event.target.closest?.("button[data-x2img-summary], button[data-xink-thread]");
     if (!button || !event.isTrusted) return;
     event.preventDefault();
     event.stopPropagation();
@@ -4886,6 +5144,171 @@ function initSmartFilter(cloudRequest) {
     if (!config?.enabled) return;
     changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-x2img-review"] });
     document.querySelectorAll(selector).forEach((node) => observer.observe(node));
+  };
+}
+
+// Translate only the main body marked by the timeline script. Keep service
+// configuration and requests in the isolated world / userscript sandbox.
+function initReadingTranslation(options) {
+  "use strict";
+  const { cloudRequest, localTranslate, protect } = options;
+  const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
+  const rows = new Map();
+  const cache = new Map();
+  const queue = new Set();
+  let config;
+  let running = 0;
+
+  function language(node, text) {
+    const tag = node.lang.toLowerCase().split("-")[0];
+    if (tag && tag !== "und" && tag !== "zxx") return tag;
+    if (/[ぁ-ヿ]/u.test(text)) return "ja";
+    if (/[가-힣]/u.test(text)) return "ko";
+    if (/\p{Script=Han}/u.test(text)) return "zh";
+    return "";
+  }
+
+  function clear(node) {
+    const row = rows.get(node);
+    if (!row) return;
+    clearTimeout(row.timer);
+    row.controller?.abort();
+    row.panel?.remove();
+    node.removeAttribute("data-xink-original-hidden");
+    queue.delete(node);
+    rows.delete(node);
+    observer.unobserve(node);
+  }
+
+  function valid(node, row) {
+    return rows.get(node) === row && node.isConnected && node.dataset.xinkReading === row.id &&
+      node.textContent === row.original && !node.closest('[data-x2img-folded], [contenteditable="true"], [data-testid="quoteTweet"]');
+  }
+
+  function display(node, row, result, error) {
+    const panel = document.createElement("div");
+    panel.dataset.xinkTranslation = row.id;
+    panel.style.cssText = "margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text";
+    panel.style.font = getComputedStyle(node).font;
+    panel.style.color = getComputedStyle(node).color;
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.style.cssText = "display:block;padding:4px 0;border:0;background:transparent;color:#1d9bf0;cursor:pointer;font:500 14px/1.4 TwitterChirp,sans-serif";
+    const body = document.createElement("div");
+    body.dir = "auto";
+    body.lang = config.target;
+    body.textContent = result;
+    panel.append(toggle, body);
+    panel.onclick = (event) => event.stopPropagation();
+    row.panel = panel;
+    node.after(panel);
+    if (error) {
+      toggle.textContent = "翻译失败，点击重试";
+      toggle.title = error.message;
+      toggle.onclick = (event) => {
+        if (!event.isTrusted || !valid(node, row)) return;
+        panel.remove();
+        row.panel = null;
+        queue.add(node);
+        drain();
+      };
+      return;
+    }
+    function paint(show) {
+      body.hidden = !show;
+      node.toggleAttribute("data-xink-original-hidden", show && !config.bilingual);
+      toggle.textContent = show ? (config.bilingual ? "收起译文" : "显示原文") : "显示译文";
+      toggle.setAttribute("aria-expanded", String(show));
+    }
+    toggle.onclick = () => paint(body.hidden);
+    paint(true);
+  }
+
+  async function translate(node, row) {
+    const copy = node.cloneNode(true);
+    copy.querySelectorAll("img").forEach((image) => image.replaceWith(image.alt));
+    const text = copy.textContent.trim();
+    const from = language(node, text);
+    if (!text || from === config.target.split("-")[0]) return;
+    const { masked, hasWords, restore } = protect(text);
+    if (!hasWords) return;
+    const controller = new AbortController();
+    row.controller = controller;
+    const { signal } = controller;
+    try {
+      let result = cache.get(text);
+      if (!result) {
+        const output = config.provider === "local"
+          ? await localTranslate(masked, config.target, signal, () => {}, from)
+          : await cloudRequest({ ...config, type: "reading", text: masked }, signal);
+        if (signal.aborted || !valid(node, row)) return;
+        result = restore(output);
+        cache.set(text, result);
+        if (cache.size > 150) cache.delete(cache.keys().next().value);
+      }
+      if (result.trim() !== text) display(node, row, result);
+    } catch (error) {
+      if (!signal.aborted && valid(node, row)) display(node, row, "", error);
+    } finally {
+      row.controller = null;
+    }
+  }
+
+  function drain() {
+    if (document.hidden) return;
+    for (const node of queue) {
+      if (running >= 2) break;
+      queue.delete(node);
+      const row = rows.get(node);
+      if (!row?.visible || row.panel || row.controller || !valid(node, row)) continue;
+      running++;
+      translate(node, row).finally(() => { running--; drain(); });
+    }
+  }
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const node = entry.target;
+      const row = rows.get(node);
+      if (!row) continue;
+      row.visible = entry.isIntersecting && entry.intersectionRect.height > 0;
+      clearTimeout(row.timer);
+      if (row.visible && !row.panel && !row.controller) {
+        row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
+      } else queue.delete(node);
+    }
+  });
+
+  function track(node) {
+    const row = rows.get(node);
+    if (row && valid(node, row) && row.lang === node.lang) return;
+    clear(node);
+    if (!node.isConnected || !node.matches(selector)) return;
+    rows.set(node, { id: node.dataset.xinkReading, original: node.textContent, lang: node.lang });
+    observer.observe(node);
+  }
+  const changes = new MutationObserver((records) => {
+    for (const record of records) {
+      const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
+      const source = target?.closest('[data-testid="tweetText"], [data-xink-full]');
+      if (source) track(source);
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.matches(selector)) track(node);
+        node.querySelectorAll(selector).forEach(track);
+      }
+    }
+    for (const node of rows.keys()) if (!node.isConnected) clear(node);
+  });
+  document.addEventListener("visibilitychange", drain);
+  return (next) => {
+    if (JSON.stringify(config) === JSON.stringify(next)) return;
+    changes.disconnect();
+    for (const node of rows.keys()) clear(node);
+    cache.clear();
+    config = next;
+    if (!config?.enabled) return;
+    changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-xink-reading", "lang"] });
+    document.querySelectorAll(selector).forEach(track);
   };
 }
 
@@ -5109,8 +5532,7 @@ function initSmartFilter(cloudRequest) {
           </div>
         </section>
         <section>
-        <h3>发帖翻译</h3>
-        <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
+        <h3>翻译服务</h3>
         <label>翻译源<select name="provider"></select></label>
         <p data-note></p>
         <div data-hunyuan>
@@ -5118,6 +5540,19 @@ function initSmartFilter(cloudRequest) {
           <input id="hunyuanKey" type="password" name="hunyuanKey" autocomplete="new-password">
           <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
         </div>
+        </section>
+        <section>
+          <h3>阅读翻译</h3>
+          <label class="row">自动翻译可见贴文<input type="checkbox" name="readingEnabled"></label>
+          <div class="pair">
+            <label>阅读语言<select name="readingTarget"></select></label>
+            <label>显示方式<select name="readingMode"><option value="both">双语</option><option value="translated">仅译文</option></select></label>
+          </div>
+          <p data-reading-note></p>
+        </section>
+        <section>
+        <h3>发帖翻译</h3>
+        <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
         <label>目标语言<select name="target"></select></label>
         <label class="row">自动翻译草稿<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
         <p id="auto-note"></p>
@@ -5135,6 +5570,9 @@ function initSmartFilter(cloudRequest) {
     };
     addChoices(fields.provider, providers, saved.provider);
     addChoices(fields.target, languages, saved.target);
+    addChoices(fields.readingTarget, languages, saved.readingTarget);
+    fields.readingEnabled.checked = saved.readingEnabled === true;
+    fields.readingMode.value = saved.bilingual === false ? "translated" : "both";
     addChoices(fields.summaryTarget, languages, saved.summaryTarget);
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.filterEnabled.checked = saved.filterEnabled === true;
@@ -5168,6 +5606,7 @@ function initSmartFilter(cloudRequest) {
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
+      form.querySelector("[data-reading-note]").textContent = provider === "local" ? "在本机翻译。" : "开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。";
       form.querySelector("[data-hunyuan]").hidden = provider !== "hunyuan";
       fields.autoTranslate.disabled = !fields.enabled.checked;
       if (fields.autoTranslate.disabled) fields.autoTranslate.checked = false;
@@ -5181,6 +5620,9 @@ function initSmartFilter(cloudRequest) {
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       next.autoTranslate = fields.enabled.checked && fields.autoTranslate.checked;
+      next.readingEnabled = fields.readingEnabled.checked;
+      next.readingTarget = fields.readingTarget.value;
+      next.bilingual = fields.readingMode.value === "both";
       next.filterEnabled = fields.filterEnabled.checked;
       next.filterLimit = fields.filterLimit.valueAsNumber;
       next.filterRule = fields.filterRule.value.trim();
@@ -5280,11 +5722,12 @@ function initSmartFilter(cloudRequest) {
     });
   }
 
-  async function localTranslate(text, target, signal, status) {
+  async function localTranslate(text, target, signal, status, language) {
     const browser = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
     if (!browser.Translator) throw new Error("此浏览器没有本地翻译，请切换翻译源");
     let sourceLanguage = /\p{Script=Han}/u.test(text) ? "zh" : "en";
-    if (browser.LanguageDetector && await browser.LanguageDetector.availability() === "available") {
+    if (language) sourceLanguage = language;
+    else if (browser.LanguageDetector && await browser.LanguageDetector.availability() === "available") {
       const detector = await browser.LanguageDetector.create({ signal });
       try {
         const [guess] = await detector.detect(text, { signal });
@@ -5805,6 +6248,7 @@ function initSmartFilter(cloudRequest) {
 
   const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify });
   const configureFilter = initSmartFilter(cloudRequest);
+  const configureReading = initReadingTranslation({ cloudRequest, localTranslate, protect });
 
   let latestRefresh = 0;
   async function refreshConfig() {
@@ -5822,6 +6266,7 @@ function initSmartFilter(cloudRequest) {
     config = next;
     configureSummary(next.summary);
     configureFilter(next.filter);
+    configureReading(next.reading);
     instances.forEach((item) => changed ? item.cancel() : item.paint());
     scan();
   }

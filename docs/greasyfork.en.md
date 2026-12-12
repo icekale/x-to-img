@@ -8,6 +8,14 @@ It picks up the usual stuff — who posted, the text, photos, quotes, polls, lin
 
 If the timeline collapsed the text, it tries to expand first and tells you to open the post when it can't. Locked posts work if you can already see them.
 
+## Reading
+
+Enable in-place expansion, timeline position recovery or read markers in Settings. Clear up to 1,000 locally stored read post IDs there. Hide trends, suggested accounts, Grok and Premium independently.
+
+Automatic reading translation is off by default. Select bilingual or translation-only display in AI Settings. Reading and drafts share a provider and have separate target languages. Cloud providers receive visible foreign-language post text and may charge for requests.
+
+On a post detail page, click the numbered list icon beside the sparkles to summarize consecutive loaded posts by the same author in one request.
+
 ## AI summaries and translation
 
 Xink's automatic draft translation is off by default. In AI Settings, choose the target language, enable **自动翻译草稿** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.

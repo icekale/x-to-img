@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.11.0
+// @version      0.12.0
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -101,7 +101,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-tools] button:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
     [data-x2img-tools] button[data-busy="1"]{cursor:wait;opacity:.75;}
     [data-x2img-tools] .x2img-spin{transform-origin:center;animation:x2img-rot .7s linear infinite;}
-    html:not([data-x2img-summaries]) [data-x2img-summary]{display:none;}
+    html:not([data-x2img-summaries]) :is([data-x2img-summary],[data-xink-thread]){display:none;}
+    [data-x2img-tools] [data-xink-thread]{order:4;width:auto;padding:0 6px;gap:3px;font:600 13px/1 TwitterChirp,sans-serif;white-space:nowrap;}
     [data-x2img-tools] [data-x2img-summary]{order:3;flex:none;cursor:pointer;}
     [data-x2img-summary]:is([aria-expanded="true"],[aria-busy="true"]){color:#1d9bf0!important;}
     [data-x2img-summary][aria-busy="true"] svg{animation:x2img-rot .85s linear infinite;}
@@ -110,6 +111,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-toast[data-show="1"]{opacity:1;transform:translate(-50%,0);}
     #x2img-toast[data-kind="err"]{background:#9f1239;}
     [data-x2img-hide="1"]{display:none !important;}
+    html[data-xink-trends] [data-testid="sidebarColumn"] :is([data-testid="trend"],section:has([data-testid="trend"])),
+    html[data-xink-suggestions] [data-testid="sidebarColumn"] :is(aside:has([data-testid="UserCell"]),[data-testid="UserCell"]),
+    html[data-xink-grok] :is(nav a[href^="/i/grok"],[data-testid="GrokDrawer"],[data-testid="GrokButton"],[data-testid="GrokDrawerHeader"]),
+    html[data-xink-premium] :is(nav a[href^="/i/premium"],[data-testid="sidebarColumn"] aside:has(a[href*="/i/premium"])){display:none!important;}
+    article[data-xink-read]:not([data-x2img-folded]) [data-x2img-tools]::before{content:"已读";font:12px/1.3 TwitterChirp,-apple-system,sans-serif;white-space:nowrap;color:#788894;margin-right:3px;}
+    @media(max-width:480px){article[data-xink-read] [data-x2img-tools]::before{content:"✓"!important;margin:0;}}
+    [data-xink-full]{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;}
+    [data-xink-replaced],[data-xink-original-hidden]{display:none!important;}
     article[data-x2img-folded] > :not([data-x2img-filter-bar]){display:none!important;}
     [data-x2img-filter-bar]{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 12px;color:#8b98a5;font:14px/1.4 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
     [data-x2img-filter-bar][data-light]{color:#536471;}
@@ -921,7 +930,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function ownedByArticle(el, article) {
-    return Boolean(el && article.contains(el) && !el.closest('[data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
+    return Boolean(el && article.contains(el) && !el.closest('[data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result], [data-xink-translation]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
   }
 
   function ownedElement(article, selector) {
@@ -1645,6 +1654,38 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     tools.append(button);
   }
 
+  function syncThreadButton() {
+    const id = tweetIdFromHref(location.pathname);
+    const previous = document.querySelector("[data-xink-thread]");
+    const rows = id ? [...document.querySelectorAll('article[data-xink-post]')].filter(isRootTweet) : [];
+    const index = rows.findIndex((row) => row.dataset.xinkPost === id);
+    const anchor = rows[index];
+    const author = anchor?.dataset.xinkAuthor;
+    const posts = [];
+    if (author) {
+      const eligible = (row) => row?.dataset.xinkAuthor === author && !row.hasAttribute("data-x2img-folded") &&
+        row.dataset.xinkPost && row.querySelector('[data-x2img-summary]');
+      let start = index;
+      while (start > 0 && eligible(rows[start - 1])) start--;
+      for (let i = start; i < rows.length && eligible(rows[i]); i++) {
+        if (!posts.includes(rows[i].dataset.xinkPost)) posts.push(rows[i].dataset.xinkPost);
+      }
+    }
+    const ids = posts.join(",");
+    if (previous && previous.dataset.xinkThread === ids && anchor?.contains(previous)) return;
+    previous?.remove();
+    if (posts.length < 2 || !posts.includes(id)) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.xinkThread = ids;
+    button.dataset.tweetId = id;
+    button.title = `总结作者线程（${posts.length} 条）`;
+    button.setAttribute("aria-label", button.title);
+    // Lucide list-collapse.
+    button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4 3 3-3 3m0 4 3 3-3 3M11 5h9m-9 4h5m-5 6h9m-9 4h5"/></svg>${posts.length}`;
+    anchor.querySelector("[data-x2img-summary]").after(button);
+  }
+
   function injectAll(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
     applyTimelineExtras(articles);
     document.querySelectorAll("[data-x2img-nav-settings]").forEach((el) => el.remove());
@@ -1663,8 +1704,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
   const foldedPosts = new Set();
   const revealedPosts = new Map();
+  const readingOptions = {
+    autoExpand: "自动展开长帖", markRead: "标记已读贴文", resumeReading: "返回时间线时恢复位置",
+    trends: "隐藏趋势", suggestions: "隐藏推荐关注", grok: "隐藏 Grok", premium: "隐藏 Premium",
+  };
   const MEDIA_FETCH_MAX = 80 * 1024 * 1024;
   const DEFAULT_SETTINGS = {
+    ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, false])),
     hideAdult: true,
     hideAds: true,
     hideDuplicates: false,
@@ -1821,7 +1867,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (previous.hideDuplicates !== settings.hideDuplicates) recentPosts.clear();
     const changed = ["hideAdult", "hideAds", "hideDuplicates", "temporary", "exceptions", "adultLevel", "skipFollowing", "customWords", "whitelist", "blockedHandles", "filterZones", "mediaDownload", "mediaGrid", "unmaskAge"]
       .some((key) => JSON.stringify(previous[key]) !== JSON.stringify(settings[key]));
-    if (changed) injectAll();
+    if (changed || Object.keys(readingOptions).some((key) => previous[key] !== settings[key])) injectAll();
     else if (previous.readingBand !== settings.readingBand) mountNavSpot();
     return settings;
   }
@@ -3038,7 +3084,171 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     cover.after(box);
   }
 
+  const READ_KEY = "xink-read-v1";
+  const readIds = new Set();
+  const readingRows = new Map();
+  const visibleReadingRows = new Set();
+  const expandedControls = new WeakMap();
+
+  function readHistory() {
+    try {
+      const ids = JSON.parse(readStore(READ_KEY, "[]"));
+      if (Array.isArray(ids)) return ids.filter((id) => /^\d+$/.test(id)).slice(-1000);
+    } catch { /* discard damaged history */ }
+    return [];
+  }
+
+  function inReadingArea(article) {
+    if (!article.isConnected || document.hidden || article.hasAttribute("data-x2img-folded")) return false;
+    const rect = article.getBoundingClientRect();
+    const visible = Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 48);
+    return rect.height > 0 && visible >= Math.min(innerHeight * 0.35, rect.height * 0.5);
+  }
+
+  function expandForReading(article, id) {
+    const control = findShowMoreControl(article);
+    if (!control || expandedControls.get(control) === id) return;
+    const source = ownedElement(article, '[data-testid="tweetText"]');
+    if (!source) return;
+    const full = fullTextFromPage(article, id);
+    if (shouldUseFullText(full, source.textContent)) {
+      const body = document.createElement("div");
+      body.dataset.xinkFull = id;
+      body.dir = "auto";
+      body.lang = source.lang;
+      body.textContent = full;
+      body.style.font = getComputedStyle(source).font;
+      body.style.color = getComputedStyle(source).color;
+      source.after(body);
+      source.dataset.xinkReplaced = id;
+      control.dataset.xinkReplaced = id;
+    } else {
+      const target = expandTarget(control);
+      const href = target?.closest("a")?.getAttribute("href");
+      if (!target || (href && href !== "#") || !control.matches('[data-testid="tweet-text-show-more-link"]')) return;
+      expandedControls.set(control, id);
+      target.click();
+    }
+  }
+
+  function updateReading(article) {
+    const row = readingRows.get(article);
+    if (!row) return;
+    if (!inReadingArea(article)) {
+      clearTimeout(row.timer);
+      row.timer = 0;
+      return;
+    }
+    if (settings.autoExpand && row.truncated && !article.querySelector("[data-xink-full]")) expandForReading(article, row.id);
+    if (!settings.markRead || row.timer || readIds.has(row.id)) return;
+    row.timer = setTimeout(() => {
+      row.timer = 0;
+      if (!settings.markRead || !inReadingArea(article) || parseTweet(article).id !== row.id) return;
+      const ids = new Set(readHistory());
+      ids.add(row.id);
+      writeStore(READ_KEY, JSON.stringify([...ids].slice(-1000)));
+      readIds.add(row.id);
+      if (readIds.size > 1000) readIds.delete(readIds.values().next().value);
+      article.dataset.xinkRead = row.id;
+    }, 2000);
+  }
+
+  const readingObserver = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting && readingRows.has(target)) visibleReadingRows.add(target);
+      else visibleReadingRows.delete(target);
+      updateReading(target);
+    }
+  }, { threshold: [0, 0.1, 0.5, 1], rootMargin: "-48px 0px 0px" });
+
+  let readingTick = 0;
+  function checkReadingArea() {
+    if (!visibleReadingRows.size || readingTick) return;
+    readingTick = requestAnimationFrame(() => {
+      readingTick = 0;
+      for (const article of visibleReadingRows) updateReading(article);
+    });
+  }
+
+  function stopReading(article) {
+    clearTimeout(readingRows.get(article)?.timer);
+    readingRows.delete(article);
+    visibleReadingRows.delete(article);
+    readingObserver.unobserve(article);
+  }
+
+  function trackReading(article, tweet) {
+    const row = readingRows.get(article);
+    const folded = article.hasAttribute("data-x2img-folded");
+    if (settings.markRead && readIds.has(tweet.id)) article.dataset.xinkRead = tweet.id;
+    else article.removeAttribute("data-xink-read");
+    const full = article.querySelector("[data-xink-full]");
+    if (!settings.autoExpand || full?.dataset.xinkFull !== tweet.id || !tweet.truncated || folded) {
+      full?.remove();
+      article.querySelectorAll("[data-xink-replaced]").forEach((node) => node.removeAttribute("data-xink-replaced"));
+    }
+    const source = ownedElement(article, '[data-testid="tweetText"]');
+    const text = article.querySelector("[data-xink-full]") || source;
+    if (source && text !== source) source.removeAttribute("data-xink-reading");
+    if (text && !folded && tweet.id && (!tweet.truncated || text !== source)) {
+      if (text.dataset.xinkReading !== tweet.id) text.dataset.xinkReading = tweet.id;
+    } else text?.removeAttribute("data-xink-reading");
+    if (folded || !tweet.id || (!settings.markRead && !(settings.autoExpand && tweet.truncated))) {
+      if (row) stopReading(article);
+      return;
+    }
+    if (row?.id !== tweet.id || row.truncated !== tweet.truncated) {
+      if (row) stopReading(article);
+      readingRows.set(article, { id: tweet.id, truncated: tweet.truncated, timer: 0 });
+      readingObserver.observe(article);
+    } else if (visibleReadingRows.has(article)) updateReading(article);
+  }
+
+  // Keep the anchor in this tab. X may rebuild the timeline after the URL changes.
+  let bookmark = null;
+  let restoring = 0;
+  function rememberPosition(event) {
+    if (!settings.resumeReading || pageZone() === "detail" || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const article = rootTweetFrom(event.target);
+    if (!article || isSpotChrome(event.target) || event.target.closest('button,[role="button"]')) return;
+    const id = parseTweet(article).id;
+    if (id) bookmark = { route: duplicateRoute, id, top: article.getBoundingClientRect().top, y: scrollY, left: false };
+  }
+
+  function cancelRestore() {
+    clearTimeout(restoring);
+    restoring = 0;
+    if (bookmark?.returning) bookmark = null;
+  }
+
+  function restorePosition(route) {
+    if (!settings.resumeReading) bookmark = null;
+    if (!bookmark || restoring) return;
+    if (route !== bookmark.route) {
+      bookmark.left = true;
+      return;
+    }
+    if (!bookmark.left || bookmark.returning) return;
+    bookmark.returning = true;
+    let attempts = 0;
+    const restore = () => {
+      if (!bookmark || !settings.resumeReading || duplicateRoute !== route || ++attempts > 15) return cancelRestore();
+      const article = document.querySelector(`article[data-xink-post="${bookmark.id}"]:not([data-x2img-folded])`);
+      if (article && article.getClientRects().length) {
+        const delta = article.getBoundingClientRect().top - bookmark.top;
+        if (Math.abs(delta) > 2) window.scrollBy(0, delta);
+        if (attempts > 2) return cancelRestore();
+      } else if (attempts === 2) window.scrollTo(0, bookmark.y);
+      restoring = setTimeout(restore, 160);
+    };
+    restoring = setTimeout(restore, 60);
+  }
+
   function applyTimelineExtras(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
+    for (const option of ["trends", "suggestions", "grok", "premium"]) {
+      document.documentElement.toggleAttribute(`data-xink-${option}`, settings[option] === true);
+    }
+    for (const article of readingRows.keys()) if (!article.isConnected) stopReading(article);
     document.documentElement.dataset.x2imgGrid = settings.mediaGrid ? "1" : "0";
     dismissSensitiveProfileGate();
     const zone = pageZone();
@@ -3053,6 +3263,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const tweet = parseTweet(article);
       if (activeFilterMenu?.article === article && activeFilterMenu.key !== postKey(tweet)) activeFilterMenu.close();
       renderPostFilter(article, tweet, postZone(zone, tweet));
+      article.dataset.xinkPost = tweet.id;
+      article.dataset.xinkAuthor = tweet.handle.toLowerCase();
+      trackReading(article, tweet);
       if (article.hasAttribute("data-x2img-folded")) return;
       applyMediaGrid(article);
       applyAgeUnmask(article, tweet);
@@ -3068,6 +3281,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       mountSummary(article, tweet, tools);
       mountQuickFilter(article, tools);
     });
+    restorePosition(route);
+    syncThreadButton();
     if (activeFilterMenu && (!activeFilterMenu.button.isConnected || activeFilterMenu.article.hasAttribute("data-x2img-folded"))) activeFilterMenu.close();
   }
 
@@ -3882,6 +4097,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       showQr: checked("showQr"),
       showStats: checked("showStats"),
       readingBand: checked("readingBand"),
+      ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, checked(key)])),
       spotHeight: read("spotHeight")?.value,
       spotPaperLight: settings.spotPaperLight,
       spotPaperDark: settings.spotPaperDark,
@@ -3952,7 +4168,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       <label class="row">多媒体网格视图 <input type="checkbox" data-k="mediaGrid" ${settings.mediaGrid ? "checked" : ""}></label>
       <label class="row">本地去掉年龄遮罩 <input type="checkbox" data-k="unmaskAge" ${settings.unmaskAge ? "checked" : ""}></label>
       <div class="hint">帖内年龄遮罩，以及个人资料敏感提示。只作用于当前页，不改 X 账号设置。</div>
-      <h3>阅读</h3>
+      <h3>阅读增强</h3>
+      <button type="button" class="link" data-x2img-translate-settings>贴文自动翻译与双语显示</button>
+      ${Object.entries(readingOptions).map(([key, label]) => `<label class="row">${label}<input type="checkbox" data-k="${key}" ${settings[key] ? "checked" : ""}></label>`).join("")}
+      <button type="button" class="link" data-clear-read>清除已读记录</button>
+      <h3>聚光阅读</h3>
       <label class="row">整页聚光 <input type="checkbox" data-k="readingBand" ${settings.readingBand ? "checked" : ""}></label>
       <div class="hint">左侧栏「更多」上面进入。光带跟当前帖走，周围纸色降对比。点赞、进帖都还能用。浅色页和深色页各记一张纸。</div>
       <div class="hint">纸色 · 1–7 换纸，按住 Shift 点色点可叠最多三种</div>
@@ -4008,6 +4228,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
     panel.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeSettingsPanel));
     document.documentElement.appendChild(panel);
+    panel.querySelector("[data-clear-read]").onclick = () => {
+      readIds.clear();
+      writeStore(READ_KEY, "[]");
+      injectAll();
+      toast("已清除已读记录");
+    };
     panel.querySelector("[data-clear-feedback]").onclick = () => {
       saveSettings({ exceptions: [] });
       toast("已清除误判放行记录");
@@ -4019,6 +4245,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function boot() {
     loadSettings();
+    for (const id of readHistory()) readIds.add(id);
+    window.addEventListener("scroll", checkReadingArea, { passive: true });
+    document.addEventListener("visibilitychange", () => readingRows.forEach((_, article) => updateReading(article)));
+    document.addEventListener("click", rememberPosition, true);
+    for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(type, cancelRestore, { passive: true });
     scheduleExpiry();
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();

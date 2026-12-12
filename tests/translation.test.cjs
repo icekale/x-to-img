@@ -44,6 +44,29 @@ function userscriptStorage() {
   return { service, storage, name, requests, translation };
 }
 
+test("reading translations require independent opt-in and recheck the reading target and provider", async () => {
+  const { service, requests } = setup();
+  const saved = { ...config, enabled: false, readingEnabled: true, readingTarget: "zh-Hans" };
+  const job = { ...service.publicConfig(saved).reading, type: "reading", text: "Hello" };
+  const signal = new AbortController().signal;
+  assert.equal(service.publicConfig(config).reading.enabled, false);
+  assert.throws(() => service.run(config, job, signal), /阅读翻译设置已变化/);
+  assert.throws(() => service.run({ ...saved, readingTarget: "en" }, job, signal), /阅读翻译设置已变化/);
+  assert.throws(() => service.run({ ...saved, model: "second" }, job, signal), /翻译设置已变化/);
+  assert.equal(requests.length, 0);
+  await service.run(saved, job, signal);
+  assert.match(requests[0].messages[0].content, /简体中文/);
+});
+
+test("thread summaries send one ordered request with a thread-specific instruction", async () => {
+  const { service, requests, post } = setup();
+  const text = "[1] initial\n\n[2] correction";
+  await service.run(config, { ...post, thread: true, text }, new AbortController().signal);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].messages[0].content, /同一作者/);
+  assert.equal(requests[0].messages[1].content, text);
+});
+
 test("filter jobs recheck opt-in, configuration, daily quota and result shape", async () => {
   const { service, storage, name, requests } = userscriptStorage();
   const saved = await service.load();
