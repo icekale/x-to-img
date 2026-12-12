@@ -37,6 +37,7 @@
 // @connect      api.openai.com
 // @connect      localhost
 // @connect      127.0.0.1
+// @connect      *
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -4965,8 +4966,12 @@ const X2Translation = (() => {
       const req = GM_xmlhttpRequest({
         method, url: url.href, headers, data: body, anonymous: true, redirect: "error",
         onprogress: progress,
-        onload: (res) => { progress(res); resolve({ status: res.status, text: res.responseText }); },
-        onerror: () => reject(new Error("网络请求失败，请检查 API 地址和域名权限")),
+        onload: (res) => {
+          if (!res.status) return reject(res);
+          progress(res);
+          resolve({ status: res.status, text: res.responseText });
+        },
+        onerror: reject,
         ontimeout: () => reject(new DOMException("timeout", "TimeoutError")),
         onabort: () => reject(signal.reason),
       });
@@ -4995,6 +5000,14 @@ const X2Translation = (() => {
     } catch (err) {
       if (signal.aborted) throw signal.reason;
       if (controller.signal.aborted || err?.name === "TimeoutError") throw new Error("请求超时，请重试");
+      // Tampermonkey includes the full request URL in its denial. Only the settings UI needs the hostname.
+      const detail = err?.error || err?.message || err?.statusText || err;
+      const blocked = /@connect\b|(?:URL|domain) is not permitted|request was blocked by the user/i;
+      if (!extension && typeof detail === "string" && blocked.test(detail)) {
+        const denied = new Error("油猴已拦截请求，请检查 Xink 的域名授权");
+        denied.blockedHost = url.hostname;
+        throw denied;
+      }
       throw new Error("请求失败，请检查网络和域名权限");
     } finally {
       clearTimeout(timer);
@@ -5098,11 +5111,13 @@ const X2Translation = (() => {
         if (/超时/.test(message)) reason = "timeout";
         if (/解密/.test(message)) reason = "key";
         if (/未返回|无法解析|暂无可用/.test(message)) reason = "response";
+        if (error.blockedHost) reason = "permission";
         return { ok: false, reason: code || reason, ms: Date.now() - start };
       }
     }
     const list = await check(() => fetchModels(config, url, signal));
     signal.throwIfAborted();
+    if (list.reason === "permission") return { denied: true };
     const model = config.model ? await check(() => probeModel(config, signal)) : null;
     const reachable = [list, model].some(item => item?.ok || item?.reason === "response" || /^\d{3}$/.test(item?.reason));
     return { list, model, authorized: extension || reachable, hasKey: Boolean(config.customKey) };
@@ -5837,6 +5852,13 @@ function initReadingTranslation(options) {
     select.value = selected;
   }
 
+  function userscriptAccessHint(label, host = label("API 域名", "this host")) {
+    return label(
+      `油猴已拦截请求。请重试并允许访问 ${host}。若无弹窗，请检查「Xink → 设置 → XHR 安全」中的域名黑白名单。`,
+      `Tampermonkey blocked the request. Retry and allow access to ${host}. If no prompt appears, check Xink → Settings → XHR Security.`
+    );
+  }
+
   function setupModelPicker(form, readProfile, label) {
     const { model, endpoint, customKey, modelsPath } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
@@ -5960,7 +5982,8 @@ function initReadingTranslation(options) {
         status.textContent = label(`已获取 ${ids.length} 个模型`, `${ids.length} models found`);
       } catch (err) {
         if (!signal.aborted) {
-          status.textContent = err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
+          status.textContent = err.blockedHost ? userscriptAccessHint(label, err.blockedHost)
+            : err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
           status.scrollIntoView({ block: "nearest" });
         }
       } finally {
@@ -5978,11 +6001,15 @@ function initReadingTranslation(options) {
     const access = label("域名访问", "Host access");
     const valid = label("有效", "Valid");
     if (result.invalidAddress) return [[address, result.invalidAddress]];
-    if (result.denied) return [[address, valid], [access, label("请允许扩展访问 API 域名", "Allow the extension to access this API host")]];
+    if (result.denied) {
+      const hint = extension ? label("请允许扩展访问 API 域名", "Allow the extension to access this API host") : userscriptAccessHint(label);
+      return [[address, valid], [access, hint]];
+    }
     const errors = {
       401: label("密钥验证失败", "Authentication failed"), 403: label("无访问权限", "Access denied"),
       404: label("路径或模型不存在", "Path or model not found"), 429: label("触发限流", "Rate limited"),
       network: label("检查网络与域名授权", "Check network and host permissions"),
+      permission: userscriptAccessHint(label),
       response: label("返回格式异常或为空", "Empty or incompatible response"),
       timeout: label("请求超时", "Timed out"), key: label("请重新填写密钥", "Re-enter key"),
     };
@@ -6462,7 +6489,7 @@ function initReadingTranslation(options) {
         };
         report.scrollIntoView({ block: "nearest" });
       } catch (err) {
-        if (!signal.aborted) output.textContent = err.message;
+        if (!signal.aborted) output.textContent = err.blockedHost ? userscriptAccessHint(label, err.blockedHost) : err.message;
       } finally {
         if (testing === request) test.disabled = diagnose.disabled = false;
       }

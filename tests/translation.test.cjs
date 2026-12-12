@@ -66,6 +66,32 @@ test("model discovery accepts base, completion and model URLs independently of d
   assert.equal(seen.at(-1), "https://example.org/models/models");
 });
 
+test("Tampermonkey denials identify only the host and stop diagnostics before a second blocked request", async () => {
+  const api = { ...config, endpoint: "https://api.example.org:8443/private/v1", customKey: "fixture-secret" };
+  const signal = new AbortController().signal;
+  let attempts = 0;
+  let reason = "Request was blocked by the user";
+  const { service } = setup({
+    GM_getValue() {},
+    GM_xmlhttpRequest(request) {
+      attempts++;
+      const error = `Refused to connect to "${request.url}": ${reason}`;
+      request.onerror({ status: 0, error, responseText: "private-response" });
+    },
+  });
+  await assert.rejects(service.testConnection(api, signal), { blockedHost: "api.example.org", message: /油猴已拦截/ });
+  const report = await service.diagnose(api, signal);
+  assert.equal(report.denied, true);
+  assert.doesNotMatch(JSON.stringify(report), /example|private|fixture/);
+  assert.equal(attempts, 2);
+  reason = "URL is not permitted";
+  await assert.rejects(service.listModels(api, signal), { blockedHost: "api.example.org" });
+  reason = "This domain is not a part of the @connect list";
+  await assert.rejects(service.listModels(api, signal), { blockedHost: "api.example.org" });
+  reason = "Failed to fetch";
+  await assert.rejects(service.testConnection(api, signal), { message: "请求失败，请检查网络和域名权限" });
+});
+
 test("diagnostics separate model access from a restricted list and never export credentials or bodies", async () => {
   const seen = [];
   const { service } = setup({
@@ -336,9 +362,11 @@ test("damaged, swapped, missing or redirected stored credentials fail before any
   assert.equal(requests.length, 0);
 });
 
-test("userscript requests only named domains", () => {
+test("userscript lets Tampermonkey prompt for custom API hosts and predeclares built-in services", () => {
   const script = readFileSync(require.resolve("../x-to-img.user.js"), "utf8");
-  assert.doesNotMatch(script, /^\/\/\s*@connect\s+\*\s*$/m);
+  const metadata = script.split("// ==/UserScript==", 1)[0];
+  const hosts = new Set([...metadata.matchAll(/^\/\/\s*@connect\s+(\S+)/gm)].map(match => match[1]));
+  for (const host of ["*", "edge.microsoft.com", "api.siliconflow.cn", "api.openai.com"]) assert.ok(hosts.has(host), host);
 });
 
 test("X prompts keep instructions separate from posts and drafts", async () => {

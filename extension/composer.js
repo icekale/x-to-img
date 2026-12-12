@@ -18,6 +18,13 @@
     select.value = selected;
   }
 
+  function userscriptAccessHint(label, host = label("API 域名", "this host")) {
+    return label(
+      `油猴已拦截请求。请重试并允许访问 ${host}。若无弹窗，请检查「Xink → 设置 → XHR 安全」中的域名黑白名单。`,
+      `Tampermonkey blocked the request. Retry and allow access to ${host}. If no prompt appears, check Xink → Settings → XHR Security.`
+    );
+  }
+
   function setupModelPicker(form, readProfile, label) {
     const { model, endpoint, customKey, modelsPath } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
@@ -141,7 +148,8 @@
         status.textContent = label(`已获取 ${ids.length} 个模型`, `${ids.length} models found`);
       } catch (err) {
         if (!signal.aborted) {
-          status.textContent = err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
+          status.textContent = err.blockedHost ? userscriptAccessHint(label, err.blockedHost)
+            : err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
           status.scrollIntoView({ block: "nearest" });
         }
       } finally {
@@ -159,11 +167,15 @@
     const access = label("域名访问", "Host access");
     const valid = label("有效", "Valid");
     if (result.invalidAddress) return [[address, result.invalidAddress]];
-    if (result.denied) return [[address, valid], [access, label("请允许扩展访问 API 域名", "Allow the extension to access this API host")]];
+    if (result.denied) {
+      const hint = extension ? label("请允许扩展访问 API 域名", "Allow the extension to access this API host") : userscriptAccessHint(label);
+      return [[address, valid], [access, hint]];
+    }
     const errors = {
       401: label("密钥验证失败", "Authentication failed"), 403: label("无访问权限", "Access denied"),
       404: label("路径或模型不存在", "Path or model not found"), 429: label("触发限流", "Rate limited"),
       network: label("检查网络与域名授权", "Check network and host permissions"),
+      permission: userscriptAccessHint(label),
       response: label("返回格式异常或为空", "Empty or incompatible response"),
       timeout: label("请求超时", "Timed out"), key: label("请重新填写密钥", "Re-enter key"),
     };
@@ -643,7 +655,7 @@
         };
         report.scrollIntoView({ block: "nearest" });
       } catch (err) {
-        if (!signal.aborted) output.textContent = err.message;
+        if (!signal.aborted) output.textContent = err.blockedHost ? userscriptAccessHint(label, err.blockedHost) : err.message;
       } finally {
         if (testing === request) test.disabled = diagnose.disabled = false;
       }

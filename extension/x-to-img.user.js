@@ -37,6 +37,7 @@
 // @connect      api.openai.com
 // @connect      localhost
 // @connect      127.0.0.1
+// @connect      *
 // @run-at       document-idle
 // ==/UserScript==
 

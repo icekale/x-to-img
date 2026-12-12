@@ -376,8 +376,12 @@ const X2Translation = (() => {
       const req = GM_xmlhttpRequest({
         method, url: url.href, headers, data: body, anonymous: true, redirect: "error",
         onprogress: progress,
-        onload: (res) => { progress(res); resolve({ status: res.status, text: res.responseText }); },
-        onerror: () => reject(new Error("网络请求失败，请检查 API 地址和域名权限")),
+        onload: (res) => {
+          if (!res.status) return reject(res);
+          progress(res);
+          resolve({ status: res.status, text: res.responseText });
+        },
+        onerror: reject,
         ontimeout: () => reject(new DOMException("timeout", "TimeoutError")),
         onabort: () => reject(signal.reason),
       });
@@ -406,6 +410,14 @@ const X2Translation = (() => {
     } catch (err) {
       if (signal.aborted) throw signal.reason;
       if (controller.signal.aborted || err?.name === "TimeoutError") throw new Error("请求超时，请重试");
+      // Tampermonkey includes the full request URL in its denial. Only the settings UI needs the hostname.
+      const detail = err?.error || err?.message || err?.statusText || err;
+      const blocked = /@connect\b|(?:URL|domain) is not permitted|request was blocked by the user/i;
+      if (!extension && typeof detail === "string" && blocked.test(detail)) {
+        const denied = new Error("油猴已拦截请求，请检查 Xink 的域名授权");
+        denied.blockedHost = url.hostname;
+        throw denied;
+      }
       throw new Error("请求失败，请检查网络和域名权限");
     } finally {
       clearTimeout(timer);
@@ -509,11 +521,13 @@ const X2Translation = (() => {
         if (/超时/.test(message)) reason = "timeout";
         if (/解密/.test(message)) reason = "key";
         if (/未返回|无法解析|暂无可用/.test(message)) reason = "response";
+        if (error.blockedHost) reason = "permission";
         return { ok: false, reason: code || reason, ms: Date.now() - start };
       }
     }
     const list = await check(() => fetchModels(config, url, signal));
     signal.throwIfAborted();
+    if (list.reason === "permission") return { denied: true };
     const model = config.model ? await check(() => probeModel(config, signal)) : null;
     const reachable = [list, model].some(item => item?.ok || item?.reason === "response" || /^\d{3}$/.test(item?.reason));
     return { list, model, authorized: extension || reachable, hasKey: Boolean(config.customKey) };
