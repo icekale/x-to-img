@@ -3,7 +3,7 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.8.1
+// @version      0.8.3
 // @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
 // @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
@@ -1566,11 +1566,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     tools.prepend(wrap);
   }
 
+  function articleBody(article) {
+    return ownedElement(article, '[data-testid="twitterArticleRichTextView"], .x-article-body') ||
+      ownedElement(article, '[data-testid="twitterArticleReadView"] .public-DraftEditor-content[contenteditable="false"]');
+  }
+
+  function readArticleText(article, body) {
+    const title = ownedElement(article, '[data-testid="twitter-article-title"], h1');
+    const copy = body.cloneNode(true);
+    // Keep paragraph breaks across both Draft.js blocks and regular article HTML.
+    copy.querySelectorAll('article, [data-testid="quoteTweet"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-x2img-tools], [role="group"], button, [role="button"], [hidden], [aria-hidden="true"], script, style').forEach((node) => node.remove());
+    copy.querySelectorAll('img[alt]').forEach((image) => image.replaceWith(image.alt));
+    copy.querySelectorAll('br, p, div, li, blockquote, pre, h1, h2, h3, h4, h5, h6').forEach((node) => node.after("\n"));
+    const text = copy.textContent.split(/\n+/).map((line) => line.trim()).filter(Boolean).join("\n\n");
+    const heading = title?.textContent.trim();
+    return text && heading && !body.contains(title) ? `${heading}\n\n${text}` : text;
+  }
+
   function mountSummary(article, tweet) {
     const tools = article.querySelector("[data-x2img-tools]");
     if (!tools) return;
     const previous = tools.querySelector("[data-x2img-summary]");
-    if (!tweet.text.trim() && !tweet.truncated) {
+    if (!tweet.text.trim() && !tweet.truncated && !articleBody(article)) {
       previous?.remove();
       return;
     }
@@ -1589,11 +1606,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     button.addEventListener("x2img-read-post", async () => {
       let result;
       try {
-        const { id, text, truncated } = await completeTweet(article);
-        const source = ownedElement(article, '[data-testid="tweetText"]');
-        if (id === button.dataset.tweetId && source) {
-          source.dataset.x2imgSource = "1";
-          result = { text, truncated };
+        const body = articleBody(article);
+        const post = body ? parseTweet(article) : await completeTweet(article);
+        const source = body || ownedElement(article, '[data-testid="tweetText"]');
+        if (post.id === button.dataset.tweetId && source) {
+          article.querySelector('[data-x2img-source]')?.removeAttribute('data-x2img-source');
+          source.dataset.x2imgSource = body ? "article" : "tweet";
+          result = body ? { text: readArticleText(article, body), truncated: false } : { text: post.text, truncated: post.truncated };
         }
       } catch {
         // The timeline may have replaced this post while it was expanding.

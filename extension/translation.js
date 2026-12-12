@@ -55,14 +55,14 @@ const X2Translation = (() => {
     return { enabled, provider, target, origin: provider === "local" ? "" : endpointFor(config).origin, summary };
   }
 
-  async function authorize(config, test = false) {
+  async function authorize(config, action = "save") {
     const origins = new Set();
-    if (test || config.provider === "custom" || (config.summaryEnabled && (config.endpoint || config.model || config.customKey))) {
-      if (!config.model) throw new Error("请填写模型名");
+    if (action !== "save" || config.provider === "custom" || (config.summaryEnabled && (config.endpoint || config.model || config.customKey))) {
+      if (action !== "models" && !config.model) throw new Error("请填写模型名");
       const url = endpointFor(config, "custom");
       origins.add(`${url.protocol}//${url.hostname}/*`);
     }
-    if (!test && config.provider === "hunyuan") {
+    if (action === "save" && config.provider === "hunyuan") {
       if (!config.hunyuanKey) throw new Error("请填写硅基流动 API Key");
       origins.add(`${endpointFor(config).origin}/*`);
     }
@@ -126,9 +126,10 @@ const X2Translation = (() => {
     return { push, finish };
   }
 
-  async function post(url, headers, body, signal, stream) {
+  async function send(url, headers, body, signal, stream) {
+    const method = body === undefined ? "GET" : "POST";
     if (extension) {
-      const res = await fetch(url, { method: "POST", credentials: "omit", redirect: "error", headers, body, signal });
+      const res = await fetch(url, { method, credentials: "omit", redirect: "error", headers, body, signal });
       if (!stream || !res.ok || !res.body) return { status: res.status, text: await res.text() };
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let text = "";
@@ -148,7 +149,7 @@ const X2Translation = (() => {
         offset = res.responseText.length;
       }
       const req = GM_xmlhttpRequest({
-        method: "POST", url: url.href, headers, data: body, anonymous: true, redirect: "error",
+        method, url: url.href, headers, data: body, anonymous: true, redirect: "error",
         onprogress: progress,
         onload: (res) => { progress(res); resolve({ status: res.status, text: res.responseText }); },
         onerror: () => reject(new Error("网络请求失败，请检查 API 地址和域名权限")),
@@ -159,24 +160,11 @@ const X2Translation = (() => {
     });
   }
 
-  async function request(config, provider, messages, signal, onDelta) {
-    const url = endpointFor(config, provider);
-    const headers = { "Content-Type": "application/json" };
-    const edge = provider === "edge";
-    const stream = onDelta && completionStream(onDelta);
-    let payload;
-    if (edge) {
-      url.search = new URLSearchParams({ from: "", to: messages.target, isEnterpriseClient: "false" });
-      payload = [messages.text];
-    } else {
-      const preset = provider === "hunyuan";
-      const key = preset ? config.hunyuanKey : config.customKey;
-      if (key) headers.Authorization = `Bearer ${key}`;
-      payload = {
-        model: preset ? "tencent/Hunyuan-MT-7B" : config.model,
-        messages, stream: Boolean(stream),
-      };
-    }
+  async function apiRequest(url, key, payload, signal, stream) {
+    const headers = { Accept: "application/json" };
+    if (stream) headers.Accept = "text/event-stream, application/json";
+    if (payload !== undefined) headers["Content-Type"] = "application/json";
+    if (key) headers.Authorization = `Bearer ${key}`;
     signal.throwIfAborted();
     const controller = new AbortController();
     const cancel = () => controller.abort();
@@ -184,7 +172,7 @@ const X2Translation = (() => {
     const timer = setTimeout(cancel, stream ? 90000 : 30000);
     let response;
     try {
-      response = await post(url, headers, JSON.stringify(payload), controller.signal, stream);
+      response = await send(url, headers, JSON.stringify(payload), controller.signal, stream);
       signal.throwIfAborted();
     } catch (err) {
       if (signal.aborted) throw signal.reason;
@@ -197,10 +185,49 @@ const X2Translation = (() => {
     if (response.status === 429) throw new Error("服务限流，请稍后重试");
     if (response.status === 401 || response.status === 403) throw new Error("服务拒绝请求，请检查 API 地址或密钥");
     if (response.status < 200 || response.status >= 300) throw new Error(`服务返回 ${response.status}，请检查设置`);
+    return response.text;
+  }
+
+  function parseResponse(text) {
+    try { return JSON.parse(text); } catch { throw new Error("服务返回的内容无法解析"); }
+  }
+
+  async function listModels(config, signal) {
+    await authorize(config, "models");
+    const url = endpointFor(config, "custom");
+    url.pathname = url.pathname.replace(/\/chat\/completions$/, "/models");
+    const data = parseResponse(await apiRequest(url, config.customKey, undefined, signal));
+    const items = Array.isArray(data) ? data : data?.data ?? data?.models;
+    if (!Array.isArray(items)) throw new Error("服务未返回模型列表");
+    const ids = new Set();
+    for (const item of items) {
+      const id = typeof item === "string" ? item : item?.id ?? item?.name;
+      if (typeof id === "string" && id.trim()) ids.add(id.trim());
+    }
+    if (!ids.size) throw new Error("暂无可用模型");
+    return [...ids].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  }
+
+  async function request(config, provider, messages, signal, onDelta) {
+    const url = endpointFor(config, provider);
+    const edge = provider === "edge";
+    const stream = onDelta && completionStream(onDelta);
+    let payload, key;
+    if (edge) {
+      url.search = new URLSearchParams({ from: "", to: messages.target, isEnterpriseClient: "false" });
+      payload = [messages.text];
+    } else {
+      const preset = provider === "hunyuan";
+      key = preset ? config.hunyuanKey : config.customKey;
+      payload = {
+        model: preset ? "tencent/Hunyuan-MT-7B" : config.model,
+        messages, stream: Boolean(stream),
+      };
+    }
+    const text = await apiRequest(url, key, payload, signal, stream);
     const summary = stream?.finish();
     if (summary) return summary;
-    let data;
-    try { data = JSON.parse(response.text); } catch { throw new Error("服务返回的内容无法解析"); }
+    const data = parseResponse(text);
     const result = edge ? data?.[0]?.translations?.[0]?.text : data?.choices?.[0]?.message?.content;
     if (typeof result !== "string" || !result.trim() || (!edge && data.choices[0].finish_reason === "length")) {
       throw new Error("服务未返回完整内容，请重试");
@@ -209,7 +236,7 @@ const X2Translation = (() => {
   }
 
   async function testConnection(config, signal) {
-    await authorize(config, true);
+    await authorize(config, "test");
     return request(config, "custom", [{ role: "user", content: "Reply only with OK." }], signal);
   }
 
@@ -230,5 +257,5 @@ const X2Translation = (() => {
     return request(config, provider, [{ role: "user", content: `${instruction}\n\n${text}` }], signal);
   }
 
-  return { extension, languages, providers, load, publicConfig, save, remember, testConnection, run };
+  return { extension, languages, providers, load, publicConfig, save, remember, listModels, testConnection, run };
 })();

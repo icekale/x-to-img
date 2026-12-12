@@ -18,6 +18,131 @@
     select.value = selected;
   }
 
+  function setupModelPicker(form, readSettings) {
+    const { model, endpoint, customKey } = form.elements;
+    const fetchButton = form.querySelector("[data-models]");
+    const list = form.querySelector("#model-options");
+    const status = form.querySelector("#model-status");
+    let models = [];
+    let matches = [];
+    let active = -1;
+    let loading;
+
+    function close() {
+      list.hidden = true;
+      model.setAttribute("aria-expanded", "false");
+      model.removeAttribute("aria-activedescendant");
+      active = -1;
+    }
+
+    function highlight(index) {
+      list.children[active]?.setAttribute("aria-selected", "false");
+      active = index;
+      const option = list.children[index];
+      option.setAttribute("aria-selected", "true");
+      model.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({ block: "nearest" });
+    }
+
+    function show(all = false) {
+      if (!models.length) return;
+      const query = model.value.trim().toLowerCase();
+      matches = all ? models : models.filter((id) => id.toLowerCase().includes(query));
+      status.textContent = matches.length ? "" : "列表中没有匹配项，将使用手动输入的模型 ID";
+      close();
+      if (!matches.length) return;
+      list.replaceChildren(...matches.map((id, index) => {
+        const item = document.createElement("div");
+        item.id = `model-${index}`;
+        item.setAttribute("role", "option");
+        item.textContent = id;
+        return item;
+      }));
+      list.hidden = false;
+      model.setAttribute("aria-expanded", "true");
+      const exact = matches.findIndex((id) => id.toLowerCase() === query);
+      if (exact >= 0) highlight(exact);
+      else if (!all && query && matches.length === 1) highlight(0);
+    }
+
+    function choose(id) {
+      if (id && model.value !== id) {
+        model.value = id;
+        model.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      close();
+    }
+
+    model.onfocus = () => show(true);
+    model.onclick = () => { if (list.hidden) show(true); };
+    model.oninput = () => show();
+    model.onblur = () => choose(matches[active]);
+    model.onkeydown = (event) => {
+      if (event.isComposing || !models.length) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (list.hidden) show(true);
+        let next = active + (event.key === "ArrowDown" ? 1 : -1);
+        if (active < 0 && event.key === "ArrowUp") next = matches.length - 1;
+        highlight((next + matches.length) % matches.length);
+      } else if (!list.hidden && (event.key === "Enter" || event.key === "Escape")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") close();
+        else choose(matches[active]);
+      }
+    };
+    list.onmousedown = (event) => event.preventDefault();
+    list.onclick = (event) => {
+      const item = event.target.closest('[role="option"]');
+      if (item) choose(item.textContent);
+    };
+
+    function reset() {
+      loading?.abort();
+      loading = null;
+      models = [];
+      matches = [];
+      list.replaceChildren();
+      status.textContent = "";
+      fetchButton.disabled = false;
+      close();
+    }
+    let previousEndpoint = endpoint.value.trim();
+    endpoint.addEventListener("input", () => {
+      const address = endpoint.value.trim();
+      if (previousEndpoint && address !== previousEndpoint) customKey.value = "";
+      previousEndpoint = address;
+      reset();
+    });
+    customKey.addEventListener("input", reset);
+    fetchButton.onclick = async (event) => {
+      if (!event.isTrusted) return;
+      reset();
+      loading = new AbortController();
+      const { signal } = loading;
+      fetchButton.disabled = true;
+      status.textContent = "正在拉取模型列表…";
+      try {
+        const ids = await service.listModels(readSettings(), signal);
+        if (signal.aborted) return;
+        model.focus();
+        models = ids;
+        const query = model.value.trim().toLowerCase();
+        const filterTyped = query && !models.includes(model.value) && models.some((id) => id.toLowerCase().includes(query));
+        show(!filterTyped);
+      } catch (err) {
+        if (!signal.aborted) status.textContent = `${err.message}，可手动填写模型 ID`;
+      } finally {
+        if (!signal.aborted) {
+          fetchButton.disabled = false;
+          loading = null;
+        }
+      }
+    };
+    return () => { if (loading) reset(); };
+  }
+
   async function openSettings() {
     if (extension && !optionsPage) return chrome.runtime.sendMessage({ type: "x2img-translation-settings" });
     const saved = await service.load();
@@ -38,7 +163,12 @@
         input,select,button{font:inherit;accent-color:#1d9bf0}input:not([type=checkbox]),select{margin-top:6px;width:100%;padding:10px;border:1px solid #87939d;border-radius:8px;background:Canvas;color:CanvasText;font-weight:400}
         input[type=checkbox]{height:18px;width:18px}button{cursor:pointer;border:0;font-weight:650;background:transparent;color:inherit}
         button[type=submit]{color:Canvas;background:CanvasText;padding:9px 22px;border-radius:24px;white-space:nowrap}
-        header button{font-size:22px}button[data-test]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        header button{font-size:22px}button[data-test],button[data-models]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        .model-label{margin-top:8px}.model-label label,#model{margin:0}
+        .picker{position:relative}#model-options{position:absolute;top:calc(100% + 4px);width:100%;max-height:min(210px,30vh);overflow:auto;overscroll-behavior:contain;background:Canvas;color:CanvasText;border:1px solid #87939d;border-radius:8px;box-shadow:0 6px 18px #0002;z-index:2}
+        [role=option]{padding:8px 10px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
+        [role=option]:hover{background:#1d9bf01a}[role=option][aria-selected=true]{background:#1d9bf033;font-weight:600}
+        #model-status:empty{display:none}
         button:disabled{opacity:.55;cursor:wait}
         p,output{margin:8px 0 0;font-size:13px;opacity:.8;overflow-wrap:anywhere}output{margin:0}
         a{color:LinkText}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
@@ -48,8 +178,13 @@
         <section>
           <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
           <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
-          <label>模型名<input type="text" name="model" spellcheck="false" placeholder="服务商提供的模型 ID"></label>
           <label>API Key（可选）<input type="password" name="customKey" autocomplete="new-password"></label>
+          <div class="row model-label"><label for="model">模型名</label><button type="button" data-models>拉取模型列表</button></div>
+          <div class="picker">
+            <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="搜索或输入模型 ID">
+            <div id="model-options" role="listbox" aria-label="可用模型" hidden></div>
+          </div>
+          <p id="model-status" role="status"></p>
           <p>支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。</p>
         </section>
         <section>
@@ -97,9 +232,6 @@
     };
     update();
     fields.provider.onchange = update;
-    fields.endpoint.addEventListener("input", () => {
-      if (fields.customKey.value && fields.customKey.value === saved.customKey) fields.customKey.value = "";
-    });
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       for (const key of ["provider", "target", "endpoint", "model", "customKey", "hunyuanKey", "summaryTarget"]) {
@@ -107,6 +239,7 @@
       }
       return next;
     }
+    const cancelLoading = setupModelPicker(form, readSettings);
     let testing;
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
@@ -124,9 +257,10 @@
         test.disabled = false;
       }
     };
-    form.oninput = () => { testing?.abort(); output.textContent = ""; };
+    form.oninput = form.onchange = () => { testing?.abort(); output.textContent = ""; };
     form.querySelector('header button').onclick = () => {
       testing?.abort();
+      cancelLoading();
       if (optionsPage) window.close();
       else host.remove();
     };
@@ -134,11 +268,11 @@
       event.preventDefault();
       if (!event.isTrusted) return;
       testing?.abort();
+      cancelLoading();
       const next = readSettings();
       save.disabled = true;
       try {
         await service.save(next);
-        Object.assign(saved, next);
         output.textContent = "已保存";
         if (optionsPage) {
           // The isolated script cannot observe changes to trusted storage.

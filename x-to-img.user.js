@@ -3,7 +3,7 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.8.1
+// @version      0.8.3
 // @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
 // @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
@@ -1566,11 +1566,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     tools.prepend(wrap);
   }
 
+  function articleBody(article) {
+    return ownedElement(article, '[data-testid="twitterArticleRichTextView"], .x-article-body') ||
+      ownedElement(article, '[data-testid="twitterArticleReadView"] .public-DraftEditor-content[contenteditable="false"]');
+  }
+
+  function readArticleText(article, body) {
+    const title = ownedElement(article, '[data-testid="twitter-article-title"], h1');
+    const copy = body.cloneNode(true);
+    // Keep paragraph breaks across both Draft.js blocks and regular article HTML.
+    copy.querySelectorAll('article, [data-testid="quoteTweet"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-x2img-tools], [role="group"], button, [role="button"], [hidden], [aria-hidden="true"], script, style').forEach((node) => node.remove());
+    copy.querySelectorAll('img[alt]').forEach((image) => image.replaceWith(image.alt));
+    copy.querySelectorAll('br, p, div, li, blockquote, pre, h1, h2, h3, h4, h5, h6').forEach((node) => node.after("\n"));
+    const text = copy.textContent.split(/\n+/).map((line) => line.trim()).filter(Boolean).join("\n\n");
+    const heading = title?.textContent.trim();
+    return text && heading && !body.contains(title) ? `${heading}\n\n${text}` : text;
+  }
+
   function mountSummary(article, tweet) {
     const tools = article.querySelector("[data-x2img-tools]");
     if (!tools) return;
     const previous = tools.querySelector("[data-x2img-summary]");
-    if (!tweet.text.trim() && !tweet.truncated) {
+    if (!tweet.text.trim() && !tweet.truncated && !articleBody(article)) {
       previous?.remove();
       return;
     }
@@ -1589,11 +1606,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     button.addEventListener("x2img-read-post", async () => {
       let result;
       try {
-        const { id, text, truncated } = await completeTweet(article);
-        const source = ownedElement(article, '[data-testid="tweetText"]');
-        if (id === button.dataset.tweetId && source) {
-          source.dataset.x2imgSource = "1";
-          result = { text, truncated };
+        const body = articleBody(article);
+        const post = body ? parseTweet(article) : await completeTweet(article);
+        const source = body || ownedElement(article, '[data-testid="tweetText"]');
+        if (post.id === button.dataset.tweetId && source) {
+          article.querySelector('[data-x2img-source]')?.removeAttribute('data-x2img-source');
+          source.dataset.x2imgSource = body ? "article" : "tweet";
+          result = body ? { text: readArticleText(article, body), truncated: false } : { text: post.text, truncated: post.truncated };
         }
       } catch {
         // The timeline may have replaced this post while it was expanding.
@@ -3689,14 +3708,14 @@ const X2Translation = (() => {
     return { enabled, provider, target, origin: provider === "local" ? "" : endpointFor(config).origin, summary };
   }
 
-  async function authorize(config, test = false) {
+  async function authorize(config, action = "save") {
     const origins = new Set();
-    if (test || config.provider === "custom" || (config.summaryEnabled && (config.endpoint || config.model || config.customKey))) {
-      if (!config.model) throw new Error("请填写模型名");
+    if (action !== "save" || config.provider === "custom" || (config.summaryEnabled && (config.endpoint || config.model || config.customKey))) {
+      if (action !== "models" && !config.model) throw new Error("请填写模型名");
       const url = endpointFor(config, "custom");
       origins.add(`${url.protocol}//${url.hostname}/*`);
     }
-    if (!test && config.provider === "hunyuan") {
+    if (action === "save" && config.provider === "hunyuan") {
       if (!config.hunyuanKey) throw new Error("请填写硅基流动 API Key");
       origins.add(`${endpointFor(config).origin}/*`);
     }
@@ -3760,9 +3779,10 @@ const X2Translation = (() => {
     return { push, finish };
   }
 
-  async function post(url, headers, body, signal, stream) {
+  async function send(url, headers, body, signal, stream) {
+    const method = body === undefined ? "GET" : "POST";
     if (extension) {
-      const res = await fetch(url, { method: "POST", credentials: "omit", redirect: "error", headers, body, signal });
+      const res = await fetch(url, { method, credentials: "omit", redirect: "error", headers, body, signal });
       if (!stream || !res.ok || !res.body) return { status: res.status, text: await res.text() };
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let text = "";
@@ -3782,7 +3802,7 @@ const X2Translation = (() => {
         offset = res.responseText.length;
       }
       const req = GM_xmlhttpRequest({
-        method: "POST", url: url.href, headers, data: body, anonymous: true, redirect: "error",
+        method, url: url.href, headers, data: body, anonymous: true, redirect: "error",
         onprogress: progress,
         onload: (res) => { progress(res); resolve({ status: res.status, text: res.responseText }); },
         onerror: () => reject(new Error("网络请求失败，请检查 API 地址和域名权限")),
@@ -3793,24 +3813,11 @@ const X2Translation = (() => {
     });
   }
 
-  async function request(config, provider, messages, signal, onDelta) {
-    const url = endpointFor(config, provider);
-    const headers = { "Content-Type": "application/json" };
-    const edge = provider === "edge";
-    const stream = onDelta && completionStream(onDelta);
-    let payload;
-    if (edge) {
-      url.search = new URLSearchParams({ from: "", to: messages.target, isEnterpriseClient: "false" });
-      payload = [messages.text];
-    } else {
-      const preset = provider === "hunyuan";
-      const key = preset ? config.hunyuanKey : config.customKey;
-      if (key) headers.Authorization = `Bearer ${key}`;
-      payload = {
-        model: preset ? "tencent/Hunyuan-MT-7B" : config.model,
-        messages, stream: Boolean(stream),
-      };
-    }
+  async function apiRequest(url, key, payload, signal, stream) {
+    const headers = { Accept: "application/json" };
+    if (stream) headers.Accept = "text/event-stream, application/json";
+    if (payload !== undefined) headers["Content-Type"] = "application/json";
+    if (key) headers.Authorization = `Bearer ${key}`;
     signal.throwIfAborted();
     const controller = new AbortController();
     const cancel = () => controller.abort();
@@ -3818,7 +3825,7 @@ const X2Translation = (() => {
     const timer = setTimeout(cancel, stream ? 90000 : 30000);
     let response;
     try {
-      response = await post(url, headers, JSON.stringify(payload), controller.signal, stream);
+      response = await send(url, headers, JSON.stringify(payload), controller.signal, stream);
       signal.throwIfAborted();
     } catch (err) {
       if (signal.aborted) throw signal.reason;
@@ -3831,10 +3838,49 @@ const X2Translation = (() => {
     if (response.status === 429) throw new Error("服务限流，请稍后重试");
     if (response.status === 401 || response.status === 403) throw new Error("服务拒绝请求，请检查 API 地址或密钥");
     if (response.status < 200 || response.status >= 300) throw new Error(`服务返回 ${response.status}，请检查设置`);
+    return response.text;
+  }
+
+  function parseResponse(text) {
+    try { return JSON.parse(text); } catch { throw new Error("服务返回的内容无法解析"); }
+  }
+
+  async function listModels(config, signal) {
+    await authorize(config, "models");
+    const url = endpointFor(config, "custom");
+    url.pathname = url.pathname.replace(/\/chat\/completions$/, "/models");
+    const data = parseResponse(await apiRequest(url, config.customKey, undefined, signal));
+    const items = Array.isArray(data) ? data : data?.data ?? data?.models;
+    if (!Array.isArray(items)) throw new Error("服务未返回模型列表");
+    const ids = new Set();
+    for (const item of items) {
+      const id = typeof item === "string" ? item : item?.id ?? item?.name;
+      if (typeof id === "string" && id.trim()) ids.add(id.trim());
+    }
+    if (!ids.size) throw new Error("暂无可用模型");
+    return [...ids].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  }
+
+  async function request(config, provider, messages, signal, onDelta) {
+    const url = endpointFor(config, provider);
+    const edge = provider === "edge";
+    const stream = onDelta && completionStream(onDelta);
+    let payload, key;
+    if (edge) {
+      url.search = new URLSearchParams({ from: "", to: messages.target, isEnterpriseClient: "false" });
+      payload = [messages.text];
+    } else {
+      const preset = provider === "hunyuan";
+      key = preset ? config.hunyuanKey : config.customKey;
+      payload = {
+        model: preset ? "tencent/Hunyuan-MT-7B" : config.model,
+        messages, stream: Boolean(stream),
+      };
+    }
+    const text = await apiRequest(url, key, payload, signal, stream);
     const summary = stream?.finish();
     if (summary) return summary;
-    let data;
-    try { data = JSON.parse(response.text); } catch { throw new Error("服务返回的内容无法解析"); }
+    const data = parseResponse(text);
     const result = edge ? data?.[0]?.translations?.[0]?.text : data?.choices?.[0]?.message?.content;
     if (typeof result !== "string" || !result.trim() || (!edge && data.choices[0].finish_reason === "length")) {
       throw new Error("服务未返回完整内容，请重试");
@@ -3843,7 +3889,7 @@ const X2Translation = (() => {
   }
 
   async function testConnection(config, signal) {
-    await authorize(config, true);
+    await authorize(config, "test");
     return request(config, "custom", [{ role: "user", content: "Reply only with OK." }], signal);
   }
 
@@ -3864,7 +3910,7 @@ const X2Translation = (() => {
     return request(config, provider, [{ role: "user", content: `${instruction}\n\n${text}` }], signal);
   }
 
-  return { extension, languages, providers, load, publicConfig, save, remember, testConnection, run };
+  return { extension, languages, providers, load, publicConfig, save, remember, listModels, testConnection, run };
 })();
 
 // Runs in the isolated extension world or the userscript sandbox.
@@ -3969,7 +4015,8 @@ function initSummaries(options) {
       cancel.hidden = !busy;
       paint(button, busy, true);
     }
-    source.after(panel);
+    if (source.dataset.x2imgSource === "article") source.before(panel);
+    else source.after(panel);
     Object.assign(state, { panel, source, original: source.textContent });
     return display;
   }
@@ -4067,6 +4114,131 @@ function initSummaries(options) {
     select.value = selected;
   }
 
+  function setupModelPicker(form, readSettings) {
+    const { model, endpoint, customKey } = form.elements;
+    const fetchButton = form.querySelector("[data-models]");
+    const list = form.querySelector("#model-options");
+    const status = form.querySelector("#model-status");
+    let models = [];
+    let matches = [];
+    let active = -1;
+    let loading;
+
+    function close() {
+      list.hidden = true;
+      model.setAttribute("aria-expanded", "false");
+      model.removeAttribute("aria-activedescendant");
+      active = -1;
+    }
+
+    function highlight(index) {
+      list.children[active]?.setAttribute("aria-selected", "false");
+      active = index;
+      const option = list.children[index];
+      option.setAttribute("aria-selected", "true");
+      model.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({ block: "nearest" });
+    }
+
+    function show(all = false) {
+      if (!models.length) return;
+      const query = model.value.trim().toLowerCase();
+      matches = all ? models : models.filter((id) => id.toLowerCase().includes(query));
+      status.textContent = matches.length ? "" : "列表中没有匹配项，将使用手动输入的模型 ID";
+      close();
+      if (!matches.length) return;
+      list.replaceChildren(...matches.map((id, index) => {
+        const item = document.createElement("div");
+        item.id = `model-${index}`;
+        item.setAttribute("role", "option");
+        item.textContent = id;
+        return item;
+      }));
+      list.hidden = false;
+      model.setAttribute("aria-expanded", "true");
+      const exact = matches.findIndex((id) => id.toLowerCase() === query);
+      if (exact >= 0) highlight(exact);
+      else if (!all && query && matches.length === 1) highlight(0);
+    }
+
+    function choose(id) {
+      if (id && model.value !== id) {
+        model.value = id;
+        model.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      close();
+    }
+
+    model.onfocus = () => show(true);
+    model.onclick = () => { if (list.hidden) show(true); };
+    model.oninput = () => show();
+    model.onblur = () => choose(matches[active]);
+    model.onkeydown = (event) => {
+      if (event.isComposing || !models.length) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (list.hidden) show(true);
+        let next = active + (event.key === "ArrowDown" ? 1 : -1);
+        if (active < 0 && event.key === "ArrowUp") next = matches.length - 1;
+        highlight((next + matches.length) % matches.length);
+      } else if (!list.hidden && (event.key === "Enter" || event.key === "Escape")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") close();
+        else choose(matches[active]);
+      }
+    };
+    list.onmousedown = (event) => event.preventDefault();
+    list.onclick = (event) => {
+      const item = event.target.closest('[role="option"]');
+      if (item) choose(item.textContent);
+    };
+
+    function reset() {
+      loading?.abort();
+      loading = null;
+      models = [];
+      matches = [];
+      list.replaceChildren();
+      status.textContent = "";
+      fetchButton.disabled = false;
+      close();
+    }
+    let previousEndpoint = endpoint.value.trim();
+    endpoint.addEventListener("input", () => {
+      const address = endpoint.value.trim();
+      if (previousEndpoint && address !== previousEndpoint) customKey.value = "";
+      previousEndpoint = address;
+      reset();
+    });
+    customKey.addEventListener("input", reset);
+    fetchButton.onclick = async (event) => {
+      if (!event.isTrusted) return;
+      reset();
+      loading = new AbortController();
+      const { signal } = loading;
+      fetchButton.disabled = true;
+      status.textContent = "正在拉取模型列表…";
+      try {
+        const ids = await service.listModels(readSettings(), signal);
+        if (signal.aborted) return;
+        model.focus();
+        models = ids;
+        const query = model.value.trim().toLowerCase();
+        const filterTyped = query && !models.includes(model.value) && models.some((id) => id.toLowerCase().includes(query));
+        show(!filterTyped);
+      } catch (err) {
+        if (!signal.aborted) status.textContent = `${err.message}，可手动填写模型 ID`;
+      } finally {
+        if (!signal.aborted) {
+          fetchButton.disabled = false;
+          loading = null;
+        }
+      }
+    };
+    return () => { if (loading) reset(); };
+  }
+
   async function openSettings() {
     if (extension && !optionsPage) return chrome.runtime.sendMessage({ type: "x2img-translation-settings" });
     const saved = await service.load();
@@ -4087,7 +4259,12 @@ function initSummaries(options) {
         input,select,button{font:inherit;accent-color:#1d9bf0}input:not([type=checkbox]),select{margin-top:6px;width:100%;padding:10px;border:1px solid #87939d;border-radius:8px;background:Canvas;color:CanvasText;font-weight:400}
         input[type=checkbox]{height:18px;width:18px}button{cursor:pointer;border:0;font-weight:650;background:transparent;color:inherit}
         button[type=submit]{color:Canvas;background:CanvasText;padding:9px 22px;border-radius:24px;white-space:nowrap}
-        header button{font-size:22px}button[data-test]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        header button{font-size:22px}button[data-test],button[data-models]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        .model-label{margin-top:8px}.model-label label,#model{margin:0}
+        .picker{position:relative}#model-options{position:absolute;top:calc(100% + 4px);width:100%;max-height:min(210px,30vh);overflow:auto;overscroll-behavior:contain;background:Canvas;color:CanvasText;border:1px solid #87939d;border-radius:8px;box-shadow:0 6px 18px #0002;z-index:2}
+        [role=option]{padding:8px 10px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
+        [role=option]:hover{background:#1d9bf01a}[role=option][aria-selected=true]{background:#1d9bf033;font-weight:600}
+        #model-status:empty{display:none}
         button:disabled{opacity:.55;cursor:wait}
         p,output{margin:8px 0 0;font-size:13px;opacity:.8;overflow-wrap:anywhere}output{margin:0}
         a{color:LinkText}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
@@ -4097,8 +4274,13 @@ function initSummaries(options) {
         <section>
           <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
           <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
-          <label>模型名<input type="text" name="model" spellcheck="false" placeholder="服务商提供的模型 ID"></label>
           <label>API Key（可选）<input type="password" name="customKey" autocomplete="new-password"></label>
+          <div class="row model-label"><label for="model">模型名</label><button type="button" data-models>拉取模型列表</button></div>
+          <div class="picker">
+            <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="搜索或输入模型 ID">
+            <div id="model-options" role="listbox" aria-label="可用模型" hidden></div>
+          </div>
+          <p id="model-status" role="status"></p>
           <p>支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。</p>
         </section>
         <section>
@@ -4146,9 +4328,6 @@ function initSummaries(options) {
     };
     update();
     fields.provider.onchange = update;
-    fields.endpoint.addEventListener("input", () => {
-      if (fields.customKey.value && fields.customKey.value === saved.customKey) fields.customKey.value = "";
-    });
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       for (const key of ["provider", "target", "endpoint", "model", "customKey", "hunyuanKey", "summaryTarget"]) {
@@ -4156,6 +4335,7 @@ function initSummaries(options) {
       }
       return next;
     }
+    const cancelLoading = setupModelPicker(form, readSettings);
     let testing;
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
@@ -4173,9 +4353,10 @@ function initSummaries(options) {
         test.disabled = false;
       }
     };
-    form.oninput = () => { testing?.abort(); output.textContent = ""; };
+    form.oninput = form.onchange = () => { testing?.abort(); output.textContent = ""; };
     form.querySelector('header button').onclick = () => {
       testing?.abort();
+      cancelLoading();
       if (optionsPage) window.close();
       else host.remove();
     };
@@ -4183,11 +4364,11 @@ function initSummaries(options) {
       event.preventDefault();
       if (!event.isTrusted) return;
       testing?.abort();
+      cancelLoading();
       const next = readSettings();
       save.disabled = true;
       try {
         await service.save(next);
-        Object.assign(saved, next);
         output.textContent = "已保存";
         if (optionsPage) {
           // The isolated script cannot observe changes to trusted storage.

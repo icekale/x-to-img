@@ -100,7 +100,8 @@ function initSummaries(options) {
       cancel.hidden = !busy;
       paint(button, busy, true);
     }
-    source.after(panel);
+    if (source.dataset.x2imgSource === "article") source.before(panel);
+    else source.after(panel);
     Object.assign(state, { panel, source, original: source.textContent });
     return display;
   }
