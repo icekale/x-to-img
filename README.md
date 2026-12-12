@@ -22,6 +22,12 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 图卡包含作者、正文、配图、引用、投票和链接卡片。视频显示封面，扫描右下角的二维码即可打开原帖。
 
+**右键、长按或 Shift + 单击图卡按钮**打开编辑器。可预览经典、X 原生、极简、渐变、阅读、纯文字六种模板，调整字号、边距、圆角和颜色，分别控制头像、作者、时间、配图、互动数据和二维码。单次编辑只用于当前导出。在「图卡与媒体」中设置单击复制时使用的默认模板。
+
+- **译文、双语和摘要**　选择内容后点「生成译文」或「生成摘要」。优先复用当前页面已有结果。缺少译文时，按阅读翻译的目标语言逐条翻译选中正文。摘要会合并选中正文，短文先确认。云端请求可能产生费用。手动生成译文无需开启自动翻译。
+- **线程图卡**　在详情页勾选同一作者连续、已加载的贴文，或点「全选」。遇到其他作者或折叠过滤的贴文时停止。可保留各帖配图与原帖二维码。
+- **导出**　支持 1×、2×、3× 三种清晰度，单页 PNG 可复制或下载，JPEG 可下载。过长的内容会自动分页，按顺序打包下载 ZIP。
+
 时间线上折叠的正文会先试着展开，展不开会提醒你点进帖再出。私密帖只要你自己看得见就能出。图卡从当前页读取内容。
 
 ## AI 贴文总结
@@ -138,7 +144,11 @@ Turn an X post into a shareable image, summarize a long post, translate a reply,
 
 [Install or update](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [Allow a custom API host](#allow-a-custom-api-host)
 
-It picks up who posted, the text, photos, quotes, polls, and link cards. Videos are just the thumbnail on the card. No gradient frame. The corner QR is this post's link.
+The card includes the author, text, photos, video covers, quotes, polls, link cards and an optional QR code linking to the post.
+
+Right-click, hold or Shift-click the card button to preview six templates, edit colors and layout, choose what to show, and export PNG or JPEG at 1×, 2× or 3×. Set your default template under Cards & media. On a detail page, select consecutive loaded posts by the author. Long exports split into numbered images in a ZIP file.
+
+Choose a translation, bilingual card or AI summary and click the generation button. Xink reuses available results before sending selected text to your configured services. Translation uses the reading target language and processes each post separately. Summaries combine the selection in one request. Cloud requests may incur charges.
 
 Collapsed timeline text is expanded when possible. Otherwise it asks you to open the post. Locked posts work if you can already see them.
 
@@ -159,6 +169,8 @@ On a post detail page, the list icon beside the sparkles shows the number of con
 In Settings, independently enable in-place expansion, position recovery on return to the timeline, and read markers after two seconds in view. Clear up to 1,000 locally saved post IDs there. You can also hide trends, suggested accounts, Grok and Premium individually.
 
 ## Allow a custom API host
+
+Set a custom same-host listing path such as `/models` if needed. Diagnose checks the list and, when a model ID is present, sends one short model request that may incur charges. The copyable report omits addresses, credentials, model names and response bodies.
 
 1. On x.com, open the userscript menu and choose **AI 设置** (AI Settings). Enter the full endpoint and your API key if required. For example, an endpoint of `https://api.example.com/v1` has the hostname `api.example.com`.
 2. Click **拉取模型列表** (Fetch models) or enter the model ID manually and click **测试连接** (Test connection). If prompted, verify the script and hostname. Allow that host once for a test or permanently for repeated use.

@@ -88,6 +88,8 @@ function initReadingTranslation(options) {
     try {
       const result = await translateText(text, protectedText, { ...config, type: "reading" }, signal, () => {}, from);
       if (signal.aborted || !valid(node, row)) return;
+      row.text = text;
+      row.result = result;
       if (result.trim() !== text) display(node, row, result);
     } catch (error) {
       if (!signal.aborted && valid(node, row)) display(node, row, "", error);
@@ -110,7 +112,7 @@ function initReadingTranslation(options) {
   function schedule(node, row) {
     clearTimeout(row.timer);
     queue.delete(node);
-    if (row.visible && !document.hidden && !row.panel && !row.controller) {
+    if (row.visible && !document.hidden && !row.panel && !row.controller && !row.result) {
       row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
     }
   }
@@ -153,7 +155,7 @@ function initReadingTranslation(options) {
       schedule(node, row);
     }
   });
-  return (next) => {
+  function configure(next) {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
     changes.disconnect();
     for (const node of rows.keys()) clear(node);
@@ -161,5 +163,10 @@ function initReadingTranslation(options) {
     if (!config?.enabled) return;
     changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-xink-reading", "lang"] });
     document.querySelectorAll(selector).forEach(track);
-  };
+  }
+  function existing(node, text) {
+    const row = rows.get(node);
+    return row && valid(node, row) && row.text === text ? row.result : null;
+  }
+  return { configure, existing, language };
 }

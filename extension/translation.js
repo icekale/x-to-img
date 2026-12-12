@@ -622,8 +622,10 @@ const X2Translation = (() => {
       if (job.thread) instruction += "\n输入为同一作者按页面顺序排列的多条 X 贴文。将整组内容作为一个整体总结，合并重复信息，保留观点演变、补充与修正。不要逐条复述，也不要推测缺失的上下文。";
       return request(selectedProfile(config, "summary"), "custom", [{ role: "system", content: instruction }, { role: "user", content: text }], signal, onDelta);
     }
-    const reading = job.type === "reading";
-    if (reading && (!current.reading.enabled || target !== current.reading.target)) throw new Error("阅读翻译设置已变化");
+    const card = job.type === "card-translation";
+    const reading = job.type === "reading" || card;
+    if (reading && ((!card && !current.reading.enabled) || target !== current.reading.target ||
+        (provider === "custom" && !current.endpoint))) throw new Error("阅读翻译设置已变化");
     if (!reading && job.automatic && (!current.autoTranslate || target !== current.target)) {
       throw new Error("自动翻译设置已变化");
     }

@@ -67,6 +67,16 @@ for (const extension of [false, true]) {
     const json = await readFile(await download.path(), 'utf8');
     assert.deepEqual(JSON.parse(json).settings.customWords, ['fixture']);
     assert.doesNotMatch(json, /customKey|hunyuanKey|endpoint|exceptions|temporary/);
+    const previousBackup = JSON.parse(json);
+    assert.equal(previousBackup.settings.cardTemplate, 'classic');
+    delete previousBackup.settings.cardTemplate;
+    await page.evaluate(() => X2IMG.saveSettings({ cardTemplate: 'reading' }));
+    page.once('dialog', dialog => dialog.accept());
+    await panel.locator('input[type=file]').setInputFiles({
+      name: 'previous.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(previousBackup)),
+    });
+    await panel.getByText('配置已导入').waitFor();
+    assert.equal(await page.evaluate(() => X2IMG.loadSettings().cardTemplate), 'classic');
     await panel.locator('[data-tab=reading]').click();
     await page.waitForTimeout(2150);
     assert.equal(await page.locator('[data-xink-read]').count(), 0);
@@ -114,6 +124,133 @@ for (const extension of [false, true]) {
       assert.equal(await panel.getAttribute('data-theme'), theme);
       assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
       await page.keyboard.press('Escape');
+    }
+    const card = page.locator('[data-x2img-action] button').first();
+    const editorDialog = page.locator('#xink-card-editor');
+    const downloadCard = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'), editorDialog.locator('[data-download]').click(),
+      ]);
+      return readFile(await download.path());
+    };
+    await card.click({ button: 'right' });
+    await editorDialog.locator('.preview .card').waitFor();
+    assert.equal(await editorDialog.locator('[data-template]').count(), 6);
+    for (const template of ['native', 'minimal', 'reading', 'text', 'gradient']) {
+      await editorDialog.locator(`[data-template=${template}]`).click();
+      await editorDialog.locator(`.preview .card.${template === 'text' ? 'text-only' : template}`).waitFor();
+    }
+    await editorDialog.locator('[name=showName]').uncheck();
+    await editorDialog.locator('.preview .name').waitFor({ state: 'detached' });
+    assert.ok(await editorDialog.locator('.workspace').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    await editorDialog.locator('[name=scale]').selectOption('3');
+    const png = await downloadCard();
+    assert.equal(png.readUInt32BE(16), 1800);
+    assert.ok(png.readUInt32BE(20) > 100);
+    await editorDialog.locator('[name=format]').selectOption('JPEG');
+    await editorDialog.locator('[name=scale]').selectOption('1');
+    assert.equal((await downloadCard()).readUInt16BE(0), 0xffd8);
+    await page.keyboard.press('Escape');
+    await editorDialog.waitFor({ state: 'detached' });
+    await page.evaluate(() => {
+      const photo = document.createElement('div');
+      photo.dataset.testid = 'tweetPhoto';
+      const image = new Image();
+      const canvas = document.createElement('canvas');
+      canvas.getContext('2d').fillRect(0, 0, 300, 150);
+      image.src = canvas.toDataURL();
+      photo.append(image);
+      document.querySelector('article').append(photo);
+      X2IMG.saveSettings({ cardTemplate: 'reading' });
+    });
+    await card.click({ modifiers: ['Shift'] });
+    await editorDialog.locator('.preview .reading .media img').waitFor();
+    await editorDialog.locator('[name=showAvatar]').uncheck();
+    await editorDialog.locator('[data-template=native]').click();
+    await editorDialog.locator('.preview .native').waitFor();
+    assert.equal(await editorDialog.locator('.preview .avatar').count(), 0);
+    await editorDialog.locator('[data-template=text]').click();
+    await editorDialog.locator('.preview .text-only').waitFor();
+    assert.equal(await editorDialog.locator('.preview img').count(), 0);
+    await page.keyboard.press('Escape');
+    await editorDialog.waitFor({ state: 'detached' });
+    await page.evaluate(() => {
+      document.querySelector('[data-testid=tweetPhoto]').remove();
+      X2IMG.saveSettings({ cardTemplate: 'classic' });
+    });
+    await page.evaluate(() => {
+      history.pushState({}, '', '/alice/status/456');
+      const article = document.querySelector('article');
+      const post = article.cloneNode(true);
+      post.querySelector('[data-x2img-tools]').remove();
+      post.querySelector('time').parentElement.href = '/alice/status/457';
+      post.querySelector('[data-testid=tweetText]').textContent = '长文测试🌿\n'.repeat(175);
+      article.after(post);
+    });
+    await page.locator('[data-xink-thread="456,457"]').waitFor();
+    await card.hover();
+    await page.mouse.down();
+    await editorDialog.locator('[data-all]').waitFor();
+    await page.mouse.up();
+    await editorDialog.locator('[data-all]').click();
+    await editorDialog.locator('.sheet').nth(1).waitFor();
+    assert.equal((await editorDialog.locator('.preview .text').allTextContents()).join(''), 'New post' + '长文测试🌿\n'.repeat(175));
+    const zip = await downloadCard();
+    assert.equal(zip.readUInt32LE(0), 0x04034b50);
+    assert.ok(zip.readUInt16LE(zip.length - 12) >= 2);
+    await page.keyboard.press('Escape');
+    await editorDialog.waitFor({ state: 'detached' });
+    await page.evaluate(() => {
+      document.querySelector('article[data-xink-post="457"]').remove();
+      history.pushState({}, '', '/home');
+    });
+    if (extension) {
+      const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+      await worker.evaluate(() => {
+        self.testCalls = 0;
+        self.fetch = async url => {
+          if (new URL(url).hostname !== 'edge.microsoft.com') throw new Error('Unexpected provider');
+          self.testCalls++;
+          return Response.json([{ translations: [{ text: '扩展译文' }] }]);
+        };
+      });
+      await card.click({ button: 'right' });
+      await editorDialog.locator('[data-content=translation]').click();
+      await editorDialog.locator('[data-card-generate]').evaluate(button => button.click());
+      assert.equal(await worker.evaluate(() => self.testCalls), 0);
+      await page.locator('[data-testid=tweetText]').evaluate(node => { node.textContent = 'Recycled post'; });
+      await editorDialog.locator('[data-card-generate]').click();
+      await editorDialog.locator('.status').getByText(/正文已变化/).waitFor();
+      assert.equal(await worker.evaluate(() => self.testCalls), 0);
+      await page.locator('[data-testid=tweetText]').evaluate(node => { node.textContent = 'New post'; });
+      await editorDialog.locator('[data-card-generate]').click();
+      await editorDialog.locator('.preview').getByText('扩展译文').waitFor();
+      assert.equal(await worker.evaluate(() => self.testCalls), 1);
+      await page.keyboard.press('Escape');
+      await editorDialog.waitFor({ state: 'detached' });
+      await worker.evaluate(() => {
+        self.fetch = async (_url, options) => new Promise((_, reject) => {
+          self.testCalls++;
+          options.signal.addEventListener('abort', () => {
+            self.cancelledCard = true;
+            reject(options.signal.reason);
+          });
+        });
+      });
+      await page.locator('[data-testid=tweetText]').evaluate(node => { node.textContent = 'Another post'; });
+      await card.click({ button: 'right' });
+      await editorDialog.locator('[data-content=translation]').click();
+      await editorDialog.locator('[data-card-generate]').click();
+      await worker.evaluate(async () => {
+        for (let i = 0; i < 100 && self.testCalls < 2; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      });
+      assert.equal(await worker.evaluate(() => self.testCalls), 2);
+      await page.keyboard.press('Escape');
+      await editorDialog.waitFor({ state: 'detached' });
+      assert.equal(await worker.evaluate(async () => {
+        for (let i = 0; i < 100 && !self.cancelledCard; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        return self.cancelledCard;
+      }), true);
     }
     const openAI = async () => {
       await page.evaluate(() => X2IMG.openSettingsPanel('ai'));
@@ -190,6 +327,27 @@ for (const extension of [false, true]) {
       await editor.pressSequentially('hello');
       await preview.getByText('Translated by model-a').waitFor();
       assert.equal(await page.evaluate(() => window.translationCalls), 2);
+      await card.click({ button: 'right' });
+      await editorDialog.locator('[data-content=bilingual]').click();
+      await editorDialog.locator('[data-card-generate]').click();
+      await editorDialog.locator('.preview').getByText('Translated by model-a').waitFor();
+      assert.equal(await editorDialog.locator('.preview .text').count(), 2);
+      await editorDialog.locator('[data-content=translation]').click();
+      await editorDialog.locator('.preview .caption').getByText('译文').waitFor();
+      assert.equal(await page.evaluate(() => window.translationCalls), 3);
+      await editorDialog.locator('[data-content=summary]').click();
+      page.once('dialog', dialog => dialog.dismiss());
+      await editorDialog.locator('[data-card-generate]').click();
+      await editorDialog.locator('[data-card-generate]:enabled').waitFor();
+      assert.equal(await page.evaluate(() => window.translationCalls), 3);
+      page.once('dialog', dialog => dialog.accept());
+      await editorDialog.locator('[data-card-generate]').click();
+      await editorDialog.locator('.preview').getByText('AI 摘要').waitFor();
+      assert.equal(await page.evaluate(() => window.translationCalls), 4);
+      await page.keyboard.press('Escape');
+      await page.locator('[data-x2img-summary]').click();
+      await page.locator('[data-x2img-result]').getByText('Translated by model-a').waitFor();
+      assert.equal(await page.evaluate(() => window.translationCalls), 4);
     }
     options = await openAI();
     assert.equal(await options.locator('#model').inputValue(), 'model-a');

@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.14.1
+// @version      0.15.0
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -60,6 +60,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const HOST_ID = "x2img-host";
   const CARD_WIDTH = 600;
   const EXPORT_SCALE = 2;
+  const CARD_TEMPLATES = {
+    classic: ["经典", "Classic"], native: ["X 原生", "X style"], minimal: ["极简", "Minimal"],
+    gradient: ["渐变", "Gradient"], reading: ["阅读", "Reading"], text: ["纯文字", "Text only"],
+  };
   const JPEG_QUALITY = 0.95;
   const PHOTO_MAX = 2048;
   const AVATAR_MAX = 400;
@@ -111,6 +115,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     @keyframes x2img-rot{to{transform:rotate(360deg);}}
     #x2img-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);z-index:2147483647;padding:10px 14px;border-radius:999px;background:#0f1419;color:#fff;font:650 13px/1.2 TwitterChirp,-apple-system,"PingFang SC",sans-serif;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;}
     #x2img-toast[data-show="1"]{opacity:1;transform:translate(-50%,0);}
+    #xink-card-editor::backdrop{background:rgba(15,20,25,.55)}
     #x2img-toast[data-kind="err"]{background:#9f1239;}
     [data-x2img-hide="1"]{display:none !important;}
     html[data-xink-trends] [data-testid="sidebarColumn"] :is([data-testid="trend"],section:has([data-testid="trend"])),
@@ -319,6 +324,36 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     .card.is-dark .linkcard-domain,.card.is-dark .poll-foot{color:#8b98a5;}
     .card.is-dark .poll-bar{background:#1e3a4c;}
     .card.is-dark .poll-row.is-win .poll-bar{background:#1d4f6e;}
+    .card{background:var(--paper-color);padding:var(--frame);overflow-wrap:anywhere}
+    .card.is-dark{background:var(--paper-color)}
+    .card .main{padding:var(--inset);border-radius:var(--round);background:var(--paper-color);overflow:hidden}
+    .card .text{font-size:var(--body-size);line-height:1.5;white-space:pre-wrap}
+    .card .handle,.card .time{white-space:normal}
+    .card .name-row:empty,.card .text:empty{display:none}
+    .card .caption{margin-top:18px;color:#1682c6;font-size:14px;font-weight:700}
+    .is-dark .caption{color:#67c4ff}
+    .card .caption+.text{margin-top:6px}
+    .card.native .avatar{border-radius:50%;height:44px;width:44px}
+    .card.native .main{gap:12px}
+    .card.native .name-row,.card.native .name{font:700 16px/22px TwitterChirp,sans-serif}
+    .card.native:not(.is-dark) :is(.name,.xmark){color:#0f1419}
+    .card.native .text{line-height:1.38}
+    .card.minimal .avatar,.card.reading .avatar{width:40px;height:40px;border-radius:50%}
+    .card.minimal .xmark,.card.text-only .xmark,.card.reading .xmark{display:none}
+    .card.minimal .main,.card.reading .main{display:block}
+    .card.minimal .avatar,.card.reading .avatar{float:left;margin-right:12px}
+    .card.minimal .col,.card.reading .col{display:block}
+    .card.minimal .text,.card.reading .text{clear:both;padding-top:12px}
+    .card.reading .text{font-family:Georgia,"Songti SC",serif;line-height:1.85}
+    .card.text-only .main{border-left:5px solid #1d9bf0}
+    .card.gradient{background:linear-gradient(135deg,var(--gradient-start),var(--gradient-end))}
+    .card.framed:not(.gradient){background:#e1e8ef}
+    .card.framed.is-dark:not(.gradient){background:#344453}
+    .card.gradient .main{box-shadow:0 8px 18px #15192a22}
+    .card-page{width:${CARD_WIDTH}px;overflow:hidden}
+    .card-page .card+.card{border-top:1px solid #8997aa55}
+    .media:not(.n1){height:340px;grid-auto-rows:minmax(0,1fr)}
+    .media:not(.n1) img{min-width:0;min-height:0}
   `;
 
   function injectPageStyle(css, id) {
@@ -405,12 +440,24 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return pageIsDark();
   }
 
-  function cardRenderOptions(options) {
+  function cardRenderOptions(options = {}) {
+    const template = options.template || settings.cardTemplate;
+    const darkCard = wantsDarkCard(options);
     return {
       ...OPTIONS,
-      showStats: settings.showStats !== false,
+      template,
+      showName: true,
+      showAvatar: template !== "text",
+      showMedia: template !== "text",
+      showStats: settings.showStats !== false && !["minimal", "text"].includes(template),
       showQr: settings.showQr !== false,
-      darkCard: wantsDarkCard(options),
+      fontSize: template === "reading" ? 20 : template === "text" ? 19 : template === "minimal" ? 18 : 16,
+      inset: template === "native" ? 20 : template === "reading" ? 40 : 32,
+      radius: template === "gradient" ? 18 : 0,
+      paper: darkCard ? "#15202b" : "#ffffff",
+      gradientStart: "#a5caff", gradientEnd: "#e9b5ed",
+      scale: EXPORT_SCALE,
+      darkCard,
       ...options,
     };
   }
@@ -1337,29 +1384,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function renderCard(tweet, options) {
     const opts = { ...cardRenderOptions(options), verified: options?.verified ?? tweet.verified };
+    const frame = opts.template === "gradient" ? 24 : opts.radius ? 12 : 0;
+    const vars = `--paper-color:${opts.paper};--frame:${frame}px;--inset:${opts.inset}px;--round:${opts.radius}px;--body-size:${opts.fontSize}px;--gradient-start:${opts.gradientStart};--gradient-end:${opts.gradientEnd}`;
     const initial = (tweet.name || tweet.handle || "X").slice(0, 1).toUpperCase();
     const avatar = opts.showAvatar
       ? `<div class="avatar">${tweet.avatar ? `<img alt="" src="${escapeHtml(tweet.avatar)}">` : `<div class="avatar-fallback">${escapeHtml(initial)}</div>`}</div>`
       : "";
     const body = cardTextHtml(tweet);
     return `
-      <div class="card${opts.darkCard ? " is-dark" : ""}" data-card-root>
+      <div class="card ${opts.template === "text" ? "text-only" : escapeHtml(opts.template)}${opts.darkCard ? " is-dark" : ""}${frame ? " framed" : ""}" style="${escapeHtml(vars)}" data-card-root>
         <div class="main">
           ${avatar}
           <div class="col">
             <div class="head">
               <div class="who">
-                <div class="name-row">
+                ${opts.showName ? `<div class="name-row">
                   <div class="name">${escapeHtml(tweet.name || "")}</div>
                   ${opts.verified ? `<span class="badge">${ICONS.verified}</span>` : ""}
                   <div class="handle">${tweet.handle ? "@" + escapeHtml(tweet.handle) : ""}</div>
-                </div>
+                </div>` : ""}
                 ${opts.showTime ? `<div class="time">${escapeHtml(formatStamp(tweet.createdAt))}</div>` : ""}
               </div>
               <div class="xmark">${ICONS.xlogo}</div>
             </div>
-            <div class="text">${body}</div>
-            ${mediaHtml(tweet)}
+            ${tweet.caption ? `<div class="caption">${escapeHtml(tweet.caption)}</div>` : ""}
+            <div class="text" dir="auto">${body}</div>
+            ${tweet.translation ? `<div class="caption">${ui("译文", "Translation")}</div><div class="text" dir="auto">${decoratePlainText(tweet.translation)}</div>` : ""}
+            ${opts.showMedia ? mediaHtml(tweet) : ""}
             ${quoteHtml(tweet.quote)}
             ${linkCardHtml(tweet.linkCard)}
             ${pollHtml(tweet.poll)}
@@ -1457,8 +1508,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
   }
 
-  async function renderCanvas(tweet, options) {
-    await ensureLibs();
+  async function prepareCardTweet(original, opts) {
+    const tweet = { ...original };
+    if (!opts.showAvatar) tweet.avatar = "";
+    if (!opts.showMedia) {
+      tweet.photos = [];
+      tweet.videoPoster = "";
+      if (tweet.quote) tweet.quote = { ...tweet.quote, photos: [] };
+      if (tweet.linkCard) tweet.linkCard = { ...tweet.linkCard, image: "" };
+    }
+    if (!hasCardContent(tweet)) throw new Error(ui("当前贴文没有可显示的内容，请开启配图", "No visible content. Enable media."));
     const resolved = await resolveTweet(tweet);
     const missing = (tweet.photos?.length || 0) - resolved.photos.length
       + (tweet.quote?.photos?.length || 0) - (resolved.quote?.photos.length || 0)
@@ -1466,23 +1525,30 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       + Number(Boolean(tweet.linkCard?.image && !resolved.linkCard?.image));
     if (missing) throw new Error(`${missing} 张图片加载失败，请点击图卡重试`);
     if (!hasCardContent(resolved)) throw new Error("没有读到贴文内容");
+    return resolved;
+  }
+
+  async function rasterizeCard(node, opts) {
+    await ensureLibs();
+    await waitForImages(node);
+    const height = Math.ceil(node.getBoundingClientRect().height);
+    if (!height || height * opts.scale > 16000) throw new Error(ui("内容过长，请在编辑器中分页导出", "Open the editor to export this post as multiple pages."));
+    return globalThis.htmlToImage.toCanvas(node, {
+      pixelRatio: opts.scale, skipFonts: true, width: CARD_WIDTH, height,
+      backgroundColor: opts.paper,
+      fetchRequestInit: { mode: "cors", credentials: "omit" },
+    });
+  }
+
+  async function renderCanvas(tweet, options) {
     const opts = cardRenderOptions(options);
-    const darkCard = opts.darkCard;
+    const resolved = await prepareCardTweet(tweet, opts);
     const stage = document.createElement("div");
     stage.className = "stage";
-    stage.innerHTML = renderCard(resolved, { ...opts, verified: resolved.verified, darkCard });
-    const exportOptions = {
-      pixelRatio: EXPORT_SCALE,
-      skipFonts: true,
-      width: CARD_WIDTH,
-      backgroundColor: darkCard ? "#15202b" : "#ffffff",
-      fetchRequestInit: { mode: "cors", credentials: "omit" },
-    };
+    stage.innerHTML = renderCard(resolved, { ...opts, verified: resolved.verified });
     renderer().appendChild(stage);
     try {
-      await waitForImages(stage);
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      return await globalThis.htmlToImage.toCanvas(stage.querySelector("[data-card-root]"), exportOptions);
+      return await rasterizeCard(stage.querySelector("[data-card-root]"), opts);
     } finally {
       stage.remove();
     }
@@ -1536,6 +1602,428 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return blob;
   }
 
+  const EDITOR_CSS = `
+    :host{display:block;--line:#cfd9de;--muted:#536471;--blue:#0678bd;--canvas:#eff3f4;--surface:#fff;--ink:#0f1419;
+      background:var(--surface);color:var(--ink);font:15px/1.45 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
+    :host([data-theme=dim]),:host([data-theme=black]){--ink:#f7f9f9;--muted:#a9b6c1;--line:#38444d;--blue:#59baff;--surface:#15202b;--canvas:#0e1720;color-scheme:dark}
+    :host([data-theme=black]){--surface:#000;--canvas:#15181c}
+    .editor{height:min(850px,92dvh);display:grid;grid-template-rows:auto 1fr auto}
+    .bar,.actions,.control{display:flex;align-items:center;gap:10px}
+    .bar{padding:14px 20px;border-bottom:1px solid var(--line)}
+    .actions{padding:14px 20px;border-top:1px solid var(--line);justify-content:flex-end;flex-wrap:wrap}
+    .editor h2{font-size:20px;margin:0;flex:1}
+    .workspace{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px}
+    .preview,.controls{overflow:auto;overscroll-behavior:contain}
+    .preview{background:var(--canvas);padding:24px;display:flex;flex-direction:column;align-items:center;gap:20px}
+    .sheet{flex:none;position:relative;overflow:hidden;box-shadow:0 3px 18px #0f141915}
+    .sheet .stage{position:absolute;left:0;top:0;transform-origin:top left}
+    .controls{padding:0 20px 16px;border-left:1px solid var(--line)}
+    .editor section{padding:16px 0;border-bottom:1px solid var(--line)}
+    .editor section:last-child{border:0}
+    .editor h3{font-size:16px;margin:0 0 10px}
+    .editor button,.editor select{background:var(--surface);color:inherit;font:inherit;border:1px solid var(--line);padding:7px 12px;border-radius:20px;cursor:pointer}
+    .editor button{font-weight:650}.editor button:hover{background:var(--canvas)}
+    .editor button.primary{background:var(--ink);color:var(--surface);border-color:transparent}
+    .editor button:disabled{opacity:.45;cursor:default}.editor [hidden]{display:none!important}
+    .editor :focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
+    .editor button[data-close]{border:0;font-size:24px;padding:0;width:36px;height:36px;line-height:1}
+    .choices,.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .choices button{border-radius:10px;font-size:14px;padding:9px 4px;font-weight:500}
+    .choices button[aria-pressed=true]{background:#1d9bf015;border-color:#1d9bf0;color:var(--blue);font-weight:700}
+    .editor input{accent-color:#1d9bf0;font:inherit;min-width:0;margin:0;cursor:pointer}
+    .editor input[type=checkbox]{flex:none;width:18px;height:18px}
+    .editor input[type=color]{border:0;background:none;padding:0;width:42px;height:30px}
+    .editor input[type=range]{flex:1}
+    .editor label{display:flex;align-items:center;gap:8px;font-size:14px;min-height:32px}
+    .control{justify-content:space-between;margin-top:8px}.control span{min-width:54px}
+    .control output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+    .editor .post-list{max-height:160px;overflow:auto}
+    .post-list span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    .editor p,.editor output,.editor .size{font-size:13px;color:var(--muted);margin:0}
+    .editor p{margin:10px 0 6px}.editor .status{flex:1;overflow-wrap:anywhere}
+    .editor [data-card-generate]{width:100%;color:var(--blue);border-color:var(--blue)}
+    @media(max-width:760px){
+      .editor{height:96dvh}.workspace{grid-template-columns:1fr;grid-template-rows:40% 1fr}
+      .controls{border:0;border-top:1px solid var(--line)}.preview{padding:14px}
+      .actions,.bar{padding:10px 14px;gap:6px}.actions .status:not(:empty){flex-basis:100%}
+      .actions select,.actions button{padding:7px 10px;font-size:14px}.editor h2{font-size:18px}
+    }
+  `;
+
+  function editorMarkup(posts, selectedId) {
+    const choices = (key, items) => `<div class="choices">${Object.entries(items).map(([id, names]) =>
+      `<button type="button" data-${key}="${id}">${ui(...names)}</button>`).join("")}</div>`;
+    const range = (name, title, min, max) => `<label class="control"><span>${title}</span><input type="range" name="${name}" min="${min}" max="${max}"><output></output></label>`;
+    const colors = (name, title) => `<label class="control"><span>${title}</span><input type="color" name="${name}"></label>`;
+    const checks = {
+      showAvatar: ["头像", "Avatar"], showName: ["作者与账号", "Author & @ID"], showTime: ["发布时间", "Time"],
+      showMedia: ["配图", "Media"], showStats: ["互动数据", "Engagement"], showQr: ["原帖二维码", "Post QR"],
+    };
+    return `<div class="editor">
+      <div class="bar"><button type="button" data-close aria-label="${ui("关闭", "Close")}">×</button>
+        <h2>${ui("编辑图卡", "Edit card")}</h2><span class="size"></span></div>
+      <div class="workspace">
+        <div class="preview" aria-label="${ui("图卡预览", "Card preview")}"></div>
+        <div class="controls">
+          <section ${posts.length < 2 ? "hidden" : ""}>
+            <div class="control"><h3>${ui("作者线程", "Author thread")}</h3><button type="button" data-all>${ui("全选", "Select all")}</button></div>
+            <div class="post-list">${posts.map(post => `<label><input type="checkbox" data-card-post value="${escapeHtml(post.id)}" ${post.id === selectedId ? "checked" : ""}>
+              <span>${escapeHtml(post.text.slice(0, 90) || ui("媒体贴文", "Media post"))}</span></label>`).join("")}</div>
+          </section>
+          <section><h3>${ui("内容", "Content")}</h3>
+            ${choices("content", { original: ["原文", "Original"], translation: ["译文", "Translation"], bilingual: ["双语对照", "Bilingual"], summary: ["AI 摘要", "AI summary"] })}
+            <div data-generate-panel hidden><p></p><button type="button" data-card-generate></button></div>
+          </section>
+          <section><h3>${ui("模板", "Template")}</h3>${choices("template", CARD_TEMPLATES)}</section>
+          <section><h3>${ui("排版", "Layout")}</h3>
+            ${range("fontSize", ui("字号", "Text"), 14, 30)}${range("inset", ui("边距", "Padding"), 12, 56)}${range("radius", ui("圆角", "Radius"), 0, 40)}
+            ${colors("paper", ui("背景颜色", "Background"))}
+            <div data-gradient>${colors("gradientStart", ui("渐变起点", "Start color"))}${colors("gradientEnd", ui("渐变终点", "End color"))}</div>
+          </section>
+          <section><h3>${ui("显示", "Show")}</h3><div class="checks">${Object.entries(checks).map(([key, names]) =>
+            `<label><input type="checkbox" name="${key}">${ui(...names)}</label>`).join("")}</div></section>
+        </div>
+      </div>
+      <div class="actions"><output class="status" role="status"></output>
+        <select name="format" aria-label="${ui("图片格式", "Format")}"><option>PNG</option><option>JPEG</option></select>
+        <select name="scale" aria-label="${ui("清晰度", "Scale")}"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option></select>
+        <button type="button" data-copy>${ui("复制", "Copy")}</button>
+        <button type="button" class="primary" data-download>${ui("下载", "Download")}</button>
+      </div>
+    </div>`;
+  }
+
+  // Measure at export width, before any preview scaling. Split unusually tall
+  // posts at grapheme boundaries, keeping media and the permalink on the last part.
+  async function cardPages(posts, opts, signal) {
+    const stage = document.createElement("div");
+    stage.className = "stage";
+    renderer().append(stage);
+    const limit = 3600;
+    const pages = [];
+    let height = 0;
+    function append(html, size) {
+      if (!height || height + size > limit) {
+        pages.push([]);
+        height = 0;
+      }
+      pages.at(-1).push(html);
+      height += size + 1;
+    }
+    function draw(post, last = true) {
+      stage.innerHTML = renderCard(post, {
+        ...opts, verified: post.verified, showStats: last && opts.showStats, showQr: last && opts.showQr,
+      });
+      return stage.offsetHeight;
+    }
+    try {
+      for (const post of posts) {
+        signal.throwIfAborted();
+        draw(post);
+        await waitForImages(stage);
+        if (stage.offsetHeight <= limit) {
+          append(stage.innerHTML, stage.offsetHeight);
+          continue;
+        }
+        const sections = [{ text: post.text, caption: post.caption }];
+        if (post.translation) sections.push({ text: post.translation, caption: ui("译文", "Translation") });
+        const tail = { ...post, text: "", textHtml: "", translation: "", caption: "" };
+        const plain = { ...tail, photos: [], videoPoster: "", quote: null, poll: null, linkCard: null };
+        if (post.quote?.text) {
+          const name = post.quote.name || post.quote.handle;
+          sections.push({ text: post.quote.text, caption: `${ui("引用", "Quoted post")} · ${name || "X"}` });
+          tail.quote = post.quote.photos?.length ? { ...post.quote, text: "" } : null;
+        }
+        if (!sections.some(section => section.text)) throw new Error(ui("配图或投票过长，请调整图卡内容", "Media or poll is too tall. Adjust card content."));
+        for (const section of sections) {
+          const segments = typeof Intl.Segmenter === "function"
+            ? Array.from(new Intl.Segmenter().segment(section.text), item => item.segment) : Array.from(section.text);
+          let offset = 0;
+          while (offset < segments.length) {
+            signal.throwIfAborted();
+            let low = 1, high = Math.min(segments.length - offset, 14000);
+            const part = count => ({ ...plain, caption: section.caption, text: segments.slice(offset, offset + count).join("") });
+            while (low < high) {
+              const mid = Math.ceil((low + high) / 2);
+              if (draw(part(mid), false) <= limit - 120) low = mid;
+              else high = mid - 1;
+            }
+            const last = section === sections.at(-1) && offset + low === segments.length;
+            const current = part(low);
+            if (last) {
+              draw({ ...tail, text: current.text, caption: current.caption });
+              await waitForImages(stage);
+              if (stage.offsetHeight > limit && low > 1) {
+                low = Math.ceil(low / 2);
+                draw(part(low), false);
+              }
+            } else draw(current, false);
+            if (stage.offsetHeight > limit) throw new Error(ui("引用内容过长，请减小字号", "Quote too long. Reduce text size."));
+            append(stage.innerHTML, stage.offsetHeight);
+            offset += low;
+            if (offset < segments.length) await new Promise(resolve => requestAnimationFrame(resolve));
+          }
+        }
+      }
+      return pages.map(parts => `<div class="card-page">${parts.join("")}</div>`);
+    } finally { stage.remove(); }
+  }
+
+  function openCardEditor(article) {
+    if (document.getElementById("xink-card-editor")) return;
+    const dialog = document.createElement("dialog");
+    dialog.id = "xink-card-editor";
+    dialog.setAttribute("aria-label", ui("编辑图卡", "Edit card"));
+    dialog.style.cssText = "width:min(1040px,96vw);max-width:none;max-height:98dvh;border:0;border-radius:18px;padding:0;margin:auto;overflow:hidden;background:transparent";
+    const host = document.createElement("div");
+    host.dataset.theme = panelTheme();
+    const root = host.attachShadow({ mode: "open" });
+    dialog.append(host);
+    document.documentElement.append(dialog);
+    dialog.addEventListener("keydown", event => event.stopPropagation());
+    dialog.addEventListener("close", () => { dialog.remove(); checkReadingArea(); }, { once: true });
+    dialog.showModal();
+    checkReadingArea();
+    const selectedId = article.dataset.xinkPost;
+    const rows = [...document.querySelectorAll("article[data-xink-post]")].filter(isRootTweet);
+    const mainId = tweetIdFromHref(location.pathname);
+    const thread = mainId ? threadRows(rows, rows.find(row => row.dataset.xinkPost === mainId), false) : [];
+    const sources = thread.includes(article) ? thread : [article];
+    const posts = sources.map(row => parseTweet(row));
+    root.innerHTML = `<style>${CARD_CSS}${EDITOR_CSS}</style>${editorMarkup(posts, selectedId)}`;
+    const find = selector => root.querySelector(selector);
+    const all = selector => [...root.querySelectorAll(selector)];
+    const preview = find(".preview");
+    const status = find(".status");
+    const copy = find("[data-copy]");
+    const download = find("[data-download]");
+    const generate = find("[data-card-generate]");
+    const checks = all("[data-card-post]");
+    const selection = () => posts.filter((_, i) => checks[i].checked);
+    let options = cardRenderOptions();
+    let mode = "original";
+    let result, task, pages = [], generating = false, exporting = false;
+    const prepared = new Map();
+    const complete = new Set();
+    const customVisibility = {};
+    let contentError = "";
+    function fitPreview() {
+      const width = Math.min(CARD_WIDTH, Math.max(1, preview.clientWidth - (innerWidth <= 760 ? 28 : 48)));
+      const scale = width / CARD_WIDTH;
+      for (const sheet of preview.children) {
+        const stage = sheet.firstElementChild;
+        sheet.style.width = `${width}px`;
+        sheet.style.height = `${Math.ceil(stage.offsetHeight * scale)}px`;
+        stage.style.transform = `scale(${scale})`;
+      }
+    }
+    const resize = new ResizeObserver(fitPreview);
+    resize.observe(preview);
+    dialog.addEventListener("close", () => {
+      resize.disconnect();
+      task?.abort();
+      prepared.clear();
+    }, { once: true });
+    find("[data-close]").onclick = () => dialog.close();
+    function controls() {
+      for (const button of all("[data-template]")) button.setAttribute("aria-pressed", String(button.dataset.template === options.template));
+      for (const field of all("input[name]")) {
+        if (field.type === "checkbox") field.checked = options[field.name];
+        else field.value = options[field.name];
+        if (field.type === "range") field.nextElementSibling.textContent = `${field.value}px`;
+      }
+      find("[data-gradient]").hidden = options.template !== "gradient";
+    }
+    function updateActions() {
+      const jpeg = find("[name=format]").value === "JPEG";
+      copy.hidden = jpeg || pages.length > 1;
+      copy.disabled = download.disabled = !pages.length || exporting || generating;
+      download.textContent = pages.length > 1 ? ui("下载 ZIP", "Save ZIP") : ui("下载", "Download");
+      find(".size").textContent = pages.length ? `${CARD_WIDTH * options.scale}px · ${pages.length} ${ui("页", "pages")}` : "";
+    }
+    async function prepare(post, signal, includeMedia) {
+      if (!complete.has(post)) {
+        const source = sources[posts.indexOf(post)];
+        if (source.dataset.xinkPost !== post.id) throw new Error("贴文已更新，请重新打开图卡");
+        const full = await cardPost(source);
+        signal.throwIfAborted();
+        if (full.id !== post.id) throw new Error("贴文已更新，请重新打开图卡");
+        Object.assign(post, full);
+        complete.add(post);
+      }
+      const showMedia = includeMedia && options.showMedia;
+      const key = JSON.stringify([post.id, options.showAvatar, showMedia]);
+      if (!prepared.has(key)) prepared.set(key, prepareCardTweet(post, { ...options, showMedia }).catch(error => {
+        prepared.delete(key);
+        throw error;
+      }));
+      return prepared.get(key);
+    }
+    async function refresh() {
+      task?.abort();
+      task = new AbortController();
+      const { signal } = task;
+      const chosen = selection();
+      const kind = mode === "bilingual" ? "translation" : mode;
+      const ready = mode === "original" || result?.mode === kind;
+      pages = [];
+      updateActions();
+      for (const button of all("[data-content]")) button.setAttribute("aria-pressed", String(button.dataset.content === mode));
+      find("[data-generate-panel]").hidden = ready || !chosen.length;
+      generate.dataset.cardGenerate = kind;
+      generate.disabled = true;
+      generate.textContent = generating ? ui("生成中…", "Generating…") : kind === "summary" ? ui("生成摘要", "Summarize") : ui("生成译文", "Translate");
+      find("[data-generate-panel] p").textContent = kind === "summary"
+        ? ui("复用已有摘要，缺失时合并发送选中正文。", "Reuse a summary or send the selected texts together.")
+        : ui("复用已有译文，缺失时按阅读语言逐条翻译。", "Reuse translations or translate each post into your reading language.");
+      status.textContent = chosen.length ? "" : ui("请选择贴文", "Select a post");
+      if (!chosen.length) return preview.replaceChildren();
+      try {
+        const cards = [];
+        for (const post of chosen) {
+          signal.throwIfAborted();
+          cards.push(await prepare(post, signal, kind !== "summary"));
+        }
+        signal.throwIfAborted();
+        if (ready && mode !== "original") {
+          if (chosen.some((post, i) => result.ids[i] !== post.id || result.texts[i] !== post.text.trim())) throw new Error("正文已变化，请重新打开编辑器");
+          if (kind === "summary") {
+            cards.splice(0, cards.length, { ...cards[0], text: result.results[0], textHtml: "", caption: ui("AI 摘要", "AI summary"),
+              quote: null, poll: null, linkCard: null, videoPoster: "", photos: [] });
+          } else {
+            cards.forEach((card, i) => {
+              cards[i] = mode === "translation" ? { ...card, text: result.results[i], textHtml: "", caption: ui("译文", "Translation") }
+                : { ...card, translation: result.results[i] };
+            });
+          }
+        }
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        signal.throwIfAborted();
+        const rendered = await cardPages(cards, options, signal);
+        signal.throwIfAborted();
+        preview.innerHTML = rendered.map(html => `<div class="sheet"><div class="stage">${html}</div></div>`).join("");
+        await waitForImages(preview);
+        signal.throwIfAborted();
+        fitPreview();
+        if (ready) pages = rendered;
+        else {
+          const valid = chosen.every(post => post.id && post.text.trim());
+          generate.disabled = generating || !valid;
+          status.textContent = !valid ? ui("请选择含正文的贴文", "Select posts with text") : contentError || ui("正在预览原文", "Previewing original");
+        }
+        updateActions();
+      } catch (error) {
+        if (signal.aborted) return;
+        preview.replaceChildren();
+        status.textContent = error.message;
+      }
+    }
+    function resetContent() {
+      dialog.dispatchEvent(new Event("xink-cancel-card"));
+      result = null;
+      contentError = "";
+      generating = false;
+      refresh();
+    }
+    generate.addEventListener("xink-check-selection", event => {
+      const texts = JSON.parse(event.detail);
+      const chosen = selection();
+      if (!generating || !dialog.open || chosen.length !== texts.length ||
+          chosen.some((post, index) => post.id !== texts[index].id || post.text.trim() !== texts[index].text)) return;
+      event.preventDefault();
+    });
+    dialog.addEventListener("xink-card-config", resetContent);
+    generate.addEventListener("xink-card-result", event => {
+      const data = JSON.parse(event.detail);
+      generating = Boolean(data.busy);
+      contentError = data.error || "";
+      if (data.results) result = data;
+      refresh();
+    });
+    for (const check of checks) check.onchange = resetContent;
+    find("[data-all]").onclick = () => {
+      for (const check of checks) check.checked = true;
+      resetContent();
+    };
+    for (const button of all("[data-content]")) button.onclick = () => {
+      if (mode === button.dataset.content) return;
+      dialog.dispatchEvent(new Event("xink-cancel-card"));
+      contentError = "";
+      mode = button.dataset.content;
+      refresh();
+    };
+    for (const button of all("[data-template]")) button.onclick = () => {
+      const template = button.dataset.template;
+      options = cardRenderOptions({ template, scale: options.scale, ...customVisibility });
+      if (template === "text") options.showMedia = false;
+      controls();
+      refresh();
+    };
+    for (const input of all("input[name]")) input.oninput = () => {
+      options[input.name] = input.type === "checkbox" ? input.checked : input.type === "range" ? input.valueAsNumber : input.value;
+      if (input.type === "checkbox") customVisibility[input.name] = input.checked;
+      if (input.name === "paper") {
+        const [r, g, b] = input.value.slice(1).match(/../g).map(hex => parseInt(hex, 16));
+        options.darkCard = r * 299 + g * 587 + b * 114 < 145000;
+      }
+      controls();
+      refresh();
+    };
+    find("[name=format]").onchange = updateActions;
+    find("[name=scale]").onchange = event => {
+      options.scale = Number(event.target.value);
+      updateActions();
+    };
+    async function saveImage(toClipboard) {
+      if (!pages.length || exporting) return;
+      exporting = true;
+      updateActions();
+      const snapshot = pages;
+      const opts = { ...options };
+      const jpeg = find("[name=format]").value === "JPEG";
+      const format = jpeg ? "jpg" : "png";
+      const filename = `xink-${selection()[0].id || "card"}`;
+      const stage = document.createElement("div");
+      stage.className = "stage";
+      renderer().append(stage);
+      async function render(html) {
+        stage.innerHTML = html;
+        const canvas = await rasterizeCard(stage.firstElementChild, opts);
+        const blob = await canvasToBlob(canvas, jpeg ? "image/jpeg" : "image/png", JPEG_QUALITY);
+        canvas.width = canvas.height = 0;
+        return blob;
+      }
+      try {
+        if (snapshot.length === 1) {
+          const image = render(snapshot[0]);
+          const [blob, copied] = await Promise.allSettled([image, toClipboard && copyPng(image)]);
+          if (blob.status === "rejected") throw blob.reason;
+          if (dialog.open && (!toClipboard || copied.status === "rejected")) downloadBlob(blob.value, `${filename}.${format}`);
+          status.textContent = toClipboard && copied.status === "fulfilled" ? ui("已复制", "Copied") : ui("已下载", "Downloaded");
+        } else {
+          const files = [];
+          for (const [index, html] of snapshot.entries()) {
+            if (!dialog.open) return;
+            status.textContent = `${index + 1} / ${snapshot.length}`;
+            const blob = await render(html);
+            files.push({ name: `${filename}-${String(index + 1).padStart(3, "0")}.${format}`, data: new Uint8Array(await blob.arrayBuffer()) });
+          }
+          if (dialog.open) downloadBlob(zipStore(files), `${filename}.zip`);
+          status.textContent = ui("已下载", "Downloaded");
+        }
+      } catch (error) { status.textContent = error.message || ui("导出失败", "Export failed"); }
+      finally {
+        stage.remove();
+        exporting = false;
+        updateActions();
+      }
+    }
+    download.onclick = () => saveImage(false);
+    copy.onclick = () => saveImage(true);
+    controls();
+    refresh();
+  }
+
   function findShareButton(article) {
     const byId = ownedElement(article, '[data-testid="share"]');
     if (byId) return byId;
@@ -1587,6 +2075,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return tools;
   }
 
+  async function cardPost(article) {
+    const id = article.dataset.xinkPost;
+    const body = articleBody(article);
+    const tweet = body ? parseTweet(article) : await completeTweet(article);
+    if (!article.isConnected || (id && tweet.id !== id) || article.hasAttribute("data-x2img-folded")) throw new Error("贴文已更新，请重试");
+    if (body) {
+      tweet.text = readArticleText(article, body);
+      tweet.textHtml = "";
+      tweet.truncated = false;
+    }
+    if (tweet.truncated) throw new Error("正文折叠了，点进帖再出");
+    if (!hasCardContent(tweet)) throw new Error("没有读到贴文内容");
+    return tweet;
+  }
+
   async function startCopyFromClick(article, button) {
     if (button?.dataset.busy === "1") return;
     const request = ++latestCopy;
@@ -1595,9 +2098,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       button.innerHTML = ICONS.spin;
     }
     try {
-      const tweet = await completeTweet(article);
-      if (tweet.truncated) throw new Error("正文折叠了，点进帖再出");
-      if (!hasCardContent(tweet)) throw new Error("没有读到贴文内容");
+      const tweet = await cardPost(article);
       await generateCard(tweet, undefined, request);
     } catch (err) {
       if (request === latestCopy) toast(err.message || "生成失败，请再试一次", "err");
@@ -1619,12 +2120,31 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     wrap.dataset.tweetId = id;
     const colorSource = (findShareButton(article) || ownedElement(article, '[data-testid="bookmark"], [data-testid="reply"]'))?.querySelector("svg");
     if (colorSource) wrap.style.color = getComputedStyle(colorSource).color;
-    wrap.innerHTML = `<button type="button" aria-label="复制图卡" title="复制图卡">${ICONS.card}</button>`;
+    const hint = ui("复制图卡 · 右键或长按编辑", "Copy card · Right-click or hold to edit");
+    wrap.innerHTML = `<button type="button" aria-label="${hint}" title="${hint}">${ICONS.card}</button>`;
+    let hold, pressed = false;
+    function edit() {
+      clearTimeout(hold);
+      if (wrap.isConnected && wrap.dataset.tweetId === id) openCardEditor(article);
+    }
+    wrap.oncontextmenu = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!pressed) edit();
+    };
+    wrap.onpointerdown = event => {
+      pressed = false;
+      if (event.button !== 0) return;
+      hold = setTimeout(() => { pressed = true; edit(); }, 550);
+    };
+    wrap.onpointerleave = wrap.onpointerup = wrap.onpointercancel = () => clearTimeout(hold);
     wrap.addEventListener(
       "click",
       (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (pressed && e.detail) return;
+        if (e.shiftKey) return edit();
         startCopyFromClick(article, wrap.querySelector("button"));
       },
       true
@@ -1688,23 +2208,28 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     tools.append(button);
   }
 
+  function threadRows(rows, anchor, requireText) {
+    const index = rows.indexOf(anchor);
+    const author = anchor?.dataset.xinkAuthor;
+    const posts = new Map();
+    if (author) {
+      const eligible = (row) => row?.dataset.xinkAuthor === author && !row.hasAttribute("data-x2img-folded") &&
+        row.dataset.xinkPost && (!requireText || row.querySelector('[data-x2img-summary]'));
+      let start = index;
+      while (start > 0 && eligible(rows[start - 1])) start--;
+      for (let i = start; i < rows.length && eligible(rows[i]); i++) {
+        posts.set(rows[i].dataset.xinkPost, rows[i]);
+      }
+    }
+    return [...posts.values()];
+  }
+
   function syncThreadButton() {
     const id = tweetIdFromHref(location.pathname);
     const previous = document.querySelector("[data-xink-thread]");
     const rows = id ? [...document.querySelectorAll('article[data-xink-post]')].filter(isRootTweet) : [];
-    const index = rows.findIndex((row) => row.dataset.xinkPost === id);
-    const anchor = rows[index];
-    const author = anchor?.dataset.xinkAuthor;
-    const posts = [];
-    if (author) {
-      const eligible = (row) => row?.dataset.xinkAuthor === author && !row.hasAttribute("data-x2img-folded") &&
-        row.dataset.xinkPost && row.querySelector('[data-x2img-summary]');
-      let start = index;
-      while (start > 0 && eligible(rows[start - 1])) start--;
-      for (let i = start; i < rows.length && eligible(rows[i]); i++) {
-        if (!posts.includes(rows[i].dataset.xinkPost)) posts.push(rows[i].dataset.xinkPost);
-      }
-    }
+    const anchor = rows.find(row => row.dataset.xinkPost === id);
+    const posts = threadRows(rows, anchor, true).map(row => row.dataset.xinkPost);
     const ids = posts.join(",");
     if (previous && previous.dataset.xinkThread === ids && anchor?.contains(previous)) return;
     previous?.remove();
@@ -1763,6 +2288,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     mediaGrid: true,
     unmaskAge: true,
     cardTheme: "auto",
+    cardTemplate: "classic",
     showQr: true,
     showStats: true,
     readingBand: true,
@@ -1783,6 +2309,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   ];
   const SPOT_PAPER_IDS = SPOT_PAPERS.map((item) => item.id);
   const settingChoices = {
+    cardTemplate: Object.keys(CARD_TEMPLATES),
     uiLanguage: ["zh", "en"], panelTheme: ["auto", "light", "dim", "black"],
     adultLevel: ["balanced", "conservative"], cardTheme: ["auto", "light", "dark"],
     spotPaperLight: SPOT_PAPER_IDS, spotPaperDark: SPOT_PAPER_IDS,
@@ -1804,6 +2331,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function parseBackup(text) {
     const backup = JSON.parse(text);
     const values = backup?.settings;
+    if (values && typeof values === "object" && !Object.hasOwn(values, "cardTemplate")) values.cardTemplate = "classic";
     if (backup?.format !== "xink-settings" || backup.version !== 1 || !values ||
         Object.keys(values).length !== backupKeys.length || !backupKeys.every(key => validPreference(key, values[key])) ||
         (values.settingsShortcut && values.settingsShortcut === values.spotShortcut)) throw new Error("Invalid Xink backup");
@@ -1899,6 +2427,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       ...filterSettings(parsed),
       fileName: String(parsed.fileName || DEFAULT_SETTINGS.fileName).slice(0, 180) || DEFAULT_SETTINGS.fileName,
       cardTheme: normalizeCardTheme(parsed.cardTheme),
+      cardTemplate: validPreference("cardTemplate", parsed.cardTemplate) ? parsed.cardTemplate : "classic",
       showQr: parsed.showQr !== false,
       showStats: parsed.showStats !== false,
       spotPaperLight: SPOT_PAPER_IDS.includes(parsed.spotPaperLight) ? parsed.spotPaperLight : DEFAULT_SETTINGS.spotPaperLight,
@@ -1922,6 +2451,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const merged = { ...loadSettings(), ...next };
     settings = { ...merged, ...filterSettings(merged) };
     settings.cardTheme = normalizeCardTheme(settings.cardTheme);
+    if (!validPreference("cardTemplate", settings.cardTemplate)) settings.cardTemplate = "classic";
     settings.showQr = settings.showQr !== false;
     settings.showStats = settings.showStats !== false;
     settings.spotPaperLight = SPOT_PAPER_IDS.includes(settings.spotPaperLight) ? settings.spotPaperLight : DEFAULT_SETTINGS.spotPaperLight;
@@ -3166,7 +3696,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function inReadingArea(article) {
-    if (!article.isConnected || document.hidden || document.getElementById("x2img-panel") || article.hasAttribute("data-x2img-folded")) return false;
+    if (!article.isConnected || document.hidden || document.querySelector("#x2img-panel, #xink-card-editor") || article.hasAttribute("data-x2img-folded")) return false;
     const rect = article.getBoundingClientRect();
     const visible = Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 48);
     return rect.height > 0 && visible >= Math.min(innerHeight * 0.35, rect.height * 0.5);
@@ -3965,7 +4495,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function editingText() {
-    return document.activeElement?.isContentEditable ||
+    return document.getElementById("xink-card-editor") || document.activeElement?.isContentEditable ||
       document.activeElement?.matches("input, textarea, select, [data-x2img-ai-settings], [data-x2img-composer]");
   }
 
@@ -4198,7 +4728,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.14.1</small></div>
+      <div class="brand">Xink <small>v0.15.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -4231,6 +4761,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <section data-page="media">
           <h3>${ui("图卡", "Image cards")}</h3>
           ${select("cardTheme", ui("图卡外观", "Card theme"), { auto: themes.auto[0], light: themes.light[0], dark: themes.dim[0] })}
+          ${select("cardTemplate", ui("默认模板", "Default template"), Object.fromEntries(Object.entries(CARD_TEMPLATES).map(([id, names]) => [id, ui(...names)])))}
+          <p>${ui("单击图卡按钮复制，右键或长按可预览、编辑及合并线程。", "Click to copy. Right-click or hold to edit a card or combine a thread.")}</p>
           ${toggle("showQr", ui("显示二维码", "Show QR code"))}${toggle("showStats", ui("显示互动数", "Show engagement counts"))}
           <h3>${ui("媒体下载", "Media downloads")}</h3>
           ${toggle("mediaDownload", ui("下载图片、视频和 GIF", "Download photos, videos and GIFs"))}${toggle("zipMulti", ui("多个媒体打包为 ZIP", "Bundle multiple files as ZIP"))}

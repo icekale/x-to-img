@@ -145,6 +145,31 @@ function initSummaries(options) {
     return display;
   }
 
+  async function getSummary(posts, signal, retry = false, begin, progress) {
+    if (!config?.enabled || !config.endpoint) throw new Error("请先在 AI 助手中启用并配置贴文总结");
+    const thread = posts.length > 1;
+    const text = posts.map((post, index) => (thread ? `[${index + 1}] ` : "") + post.text.trim()).join("\n\n");
+    const short = weightedLength(text) <= config.threshold;
+    const key = JSON.stringify([thread, text, config.endpoint, config.model, config.target, short, config.revision]);
+    if (!retry) {
+      const cached = cache.get(key);
+      if (cached) return cached;
+      for (const state of active.values()) {
+        if (state.key === key && state.result) return state.result;
+      }
+    }
+    if (short && !window.confirm(thread ? "这组贴文较短，仍要总结吗？" : "这条贴文较短，仍要总结吗？")) return null;
+    begin?.(key);
+    const job = { ...config, type: "summary", text, short, thread };
+    return cache.run(key, signal, (shared, report) => {
+      let partial = "";
+      return cloudRequest(job, shared, delta => {
+        partial += delta;
+        report(partial);
+      });
+    }, retry, progress);
+  }
+
   async function summarize(button, retry = false) {
     if (!config?.enabled) return;
     if (!config.endpoint) return openSettings();
@@ -186,26 +211,21 @@ function initSummaries(options) {
           return { node, text: node.textContent };
         });
       }
-      const text = posts.map((post, index) => (ids ? `[${index + 1}] ` : "") + post.text.trim()).join("\n\n");
-      const short = weightedLength(text) <= config.threshold;
-      const key = JSON.stringify([Boolean(ids), text, config.endpoint, config.model, config.target, short, config.revision]);
-      const cached = !retry && cache.get(key);
-      if (!cached && short && !window.confirm(ids ? "这组贴文较短，仍要总结吗？" : "这条贴文较短，仍要总结吗？")) {
+      const result = await getSummary(posts, signal, retry, key => {
+        previous?.panel.remove();
+        state.key = key;
+        state.result = "";
+        display = showPanel(button, state, source);
+        display("正在总结…", true);
+      }, progress => display(progress, true));
+      signal.throwIfAborted();
+      if (!result) {
         if (previous) paint(button, false, true);
         else close(button);
         return;
       }
-      previous?.panel.remove();
-      display = showPanel(button, state, source);
-      if (cached) return display(cached, false);
-      display("正在总结…", true);
-      let partial = "";
-      const job = { ...config, type: "summary", text, short, thread: Boolean(ids) };
-      const result = await cache.run(key, signal, (shared, report) => cloudRequest(job, shared, (delta) => {
-        partial += delta;
-        report(partial);
-      }), retry, progress => display(progress, true));
-      signal.throwIfAborted();
+      state.result = result;
+      if (!display) display = showPanel(button, state, source);
       display(result, false);
     } catch (err) {
       if (signal.aborted) return;
@@ -225,10 +245,11 @@ function initSummaries(options) {
     summarize(button);
   }, true);
 
-  return (next) => {
+  function configure(next) {
     if (JSON.stringify(next) === JSON.stringify(config)) return;
     for (const button of active.keys()) close(button);
     config = next;
     document.documentElement.toggleAttribute("data-x2img-summaries", config.enabled);
-  };
+  }
+  return { configure, readPost, getSummary };
 }

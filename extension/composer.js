@@ -1275,9 +1275,75 @@
   const summaryCache = createResultCache(50);
   const filterCache = new Map();
   const translationCache = createResultCache(150);
-  const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify, cache: summaryCache });
+  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, cache: summaryCache });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
-  const configureReading = initReadingTranslation({ translateText, protect });
+  const reading = initReadingTranslation({ translateText, protect });
+  // Only a physical click starts a card request. Re-read the posts from X rather
+  // than accepting text, API settings or credentials from a page message.
+  let cardRequest;
+  document.addEventListener("click", async event => {
+    const button = event.composedPath()[0]?.closest?.("button[data-card-generate]");
+    const root = button?.getRootNode();
+    const dialog = root?.host?.closest("#xink-card-editor");
+    if (!event.isTrusted || !dialog?.matches("#xink-card-editor[open]") || button.disabled || !config) return;
+    const mode = button.dataset.cardGenerate;
+    if (!["translation", "summary"].includes(mode)) return;
+    const ids = [...root.querySelectorAll("[data-card-post]:checked")].map(input => input.value);
+    if (!ids.length || ids.some(id => !/^\d+$/.test(id))) return;
+    cardRequest?.abort();
+    const controller = new AbortController();
+    cardRequest = controller;
+    const { signal } = controller;
+    const cancel = () => controller.abort();
+    dialog.addEventListener("close", cancel, { once: true, signal });
+    dialog.addEventListener("xink-cancel-card", cancel, { once: true, signal });
+    const send = detail => button.dispatchEvent(new CustomEvent("xink-card-result", { detail: JSON.stringify(detail) }));
+    const onAbort = () => send({ cancelled: true });
+    signal.addEventListener("abort", onAbort, { once: true });
+    send({ busy: true });
+    try {
+      const posts = [];
+      let author;
+      for (const id of ids) {
+        signal.throwIfAborted();
+        const row = document.querySelector(`article[data-xink-post="${id}"]:not([data-x2img-folded])`);
+        const control = row?.querySelector("[data-x2img-summary]");
+        if (!control || control.dataset.tweetId !== id || (author && author !== row.dataset.xinkAuthor)) throw new Error("线程已更新，请重新打开图卡");
+        author = row.dataset.xinkAuthor;
+        const post = await summaries.readPost(control, signal);
+        if (post.truncated || !post.text?.trim() || !row.isConnected || row.dataset.xinkPost !== id) throw new Error("请先打开贴文详情，确认正文完整");
+        posts.push({ id, text: post.text.trim(), row });
+      }
+      signal.throwIfAborted();
+      const selection = posts.map(({ id, text }) => ({ id, text }));
+      const check = new CustomEvent("xink-check-selection", { detail: JSON.stringify(selection), cancelable: true });
+      if (button.dispatchEvent(check)) throw new Error("正文已变化，请重新打开图卡");
+      const results = [];
+      if (mode === "summary") {
+        const result = await summaries.getSummary(posts, signal);
+        if (!result) return send({ cancelled: true });
+        results.push(result);
+      } else {
+        for (const { row, text, id } of posts) {
+          signal.throwIfAborted();
+          if (!row.isConnected || row.dataset.xinkPost !== id || row.hasAttribute("data-x2img-folded")) throw new Error("线程已更新，请重新打开图卡");
+          const source = row.querySelector("[data-xink-reading]") || row.querySelector("[data-x2img-source]");
+          const existing = source && reading.existing(source, text);
+          const from = source && reading.language(source, text);
+          const masked = protect(text);
+          const job = { ...config.reading, type: "card-translation" };
+          results.push(existing || (!masked.hasWords ? text : await translateText(text, masked, job, signal, null, from)));
+        }
+      }
+      if (!signal.aborted && dialog.open) send({ ids, texts: posts.map(post => post.text), mode, results });
+    } catch (error) {
+      if (!signal.aborted) send({ error: error.message });
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+      controller.abort();
+      if (cardRequest === controller) cardRequest = null;
+    }
+  }, true);
   document.addEventListener("click", event => {
     if (!event.isTrusted || !event.target.closest?.("dialog#x2img-panel[open] [data-clear-cache]")) return;
     summaryCache.clear();
@@ -1309,11 +1375,17 @@
     if (!config || config.revision !== next.revision || config.cacheEnabled !== next.cacheEnabled) {
       translationCache.clear(next.cacheEnabled);
     }
+    const configChangedForCard = config && (JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
+      JSON.stringify(config.summary) !== JSON.stringify(next.summary));
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
-    configureSummary(next.summary);
+    if (configChangedForCard) {
+      cardRequest?.abort();
+      document.querySelector("#xink-card-editor")?.dispatchEvent(new Event("xink-card-config"));
+    }
+    summaries.configure(next.summary);
     configureFilter(next.filter);
-    configureReading(next.reading);
+    reading.configure(next.reading);
     instances.forEach((item) => changed ? item.cancel() : item.paint());
     scan();
   }
