@@ -4,7 +4,11 @@
   const service = X2Translation;
   const { extension, providers, languages } = service;
   const optionsPage = extension && location.protocol === "chrome-extension:";
-  const editorSelector = '[data-testid^="tweetTextarea_"][contenteditable="true"], [data-testid^="tweetTextarea_"] [contenteditable="true"]';
+  const tweetField = '[data-testid^="tweetTextarea"]';
+  const editable = ':is([contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""])';
+  const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content)`;
+  const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
+  const toolbarSelector = '[data-testid="toolBar" i]';
   const instances = new Map();
   let config;
   let settingsHost;
@@ -237,15 +241,38 @@
     return editor.isConnected && readDraft(editor) === text;
   }
 
-  function toolbarFor(editor) {
-    const dialog = editor.closest('[role="dialog"]');
-    for (let root = editor.parentElement; root && root !== document.body; root = root.parentElement) {
-      const tools = [...root.querySelectorAll('[data-testid="toolBar"]')]
-        .filter((bar) => bar.closest('[role="dialog"]') === dialog);
-      if (tools.length === 1 && root.querySelectorAll(editorSelector).length === 1) return tools[0];
-      if (root === dialog || root.matches('main, [data-testid="primaryColumn"]')) break;
+  function submitSlot(post, scope) {
+    // The media strip can be a separate, clipped toolbar. Use the action row
+    // that contains Reply, outside any nested counter and button wrappers.
+    let slot = { parent: post.parentElement, before: post };
+    for (let child = post; child.parentElement !== scope; child = child.parentElement) {
+      const parent = child.parentElement;
+      if (parent.matches(toolbarSelector)) return { parent, before: child };
+      const style = getComputedStyle(parent);
+      if (style.display.includes("flex") && style.flexDirection === "row") slot = { parent, before: child };
     }
-    return null;
+    return slot;
+  }
+
+  function composerSlot(editor) {
+    const field = editor.closest(tweetField);
+    const dialog = editor.closest('[role="dialog"]');
+    const local = (root, selector) => [...root.querySelectorAll(selector)]
+      .filter((node) => node.closest('[role="dialog"]') === dialog);
+    let toolbar;
+    for (let root = editor.parentElement; root && root !== document.body; root = root.parentElement) {
+      if (root.matches('main, [data-testid="primaryColumn"]')) break;
+      if (local(root, editorSelector).length > 1) break;
+      const posts = local(root, submitSelector).filter((post) => post.getClientRects().length);
+      if (posts.length === 1) return submitSlot(posts[0], root);
+      if (field && !toolbar) toolbar = local(root, toolbarSelector).find((bar) => bar.getClientRects().length);
+      if (root === dialog || root.matches('form, [data-testid="cellInnerDiv"]')) break;
+    }
+    if (toolbar) return { parent: toolbar, before: null };
+    // A confirmed tweet field can appear before either set of controls.
+    if (!field) return null;
+    const wrapper = field.closest('.DraftEditor-root') || field;
+    return { parent: wrapper.parentElement, before: wrapper.nextSibling };
   }
 
   function notify(message, preview) {
@@ -282,7 +309,7 @@
 
   const consented = new Set();
 
-  function mount(editor, toolbar) {
+  function mount(editor) {
     const host = document.createElement("div");
     host.dataset.x2imgComposer = "1";
     host.style.cssText = "display:inline-flex;flex:none;align-self:center;align-items:center";
@@ -307,12 +334,14 @@
     const path = root.querySelector("button path");
     addChoices(select, languages, config.target);
     select.add(new Option("翻译设置…", "settings"));
-    const post = toolbar.querySelector('[data-testid="tweetButton"], [data-testid="tweetButtonInline"]');
-    let anchor = post;
-    while (anchor && anchor.parentElement !== toolbar) anchor = anchor.parentElement;
-    toolbar.insertBefore(host, anchor);
-    const resize = new ResizeObserver(() => host.toggleAttribute("data-compact", toolbar.clientWidth < 540));
-    resize.observe(toolbar);
+    const resize = new ResizeObserver(([entry]) => host.toggleAttribute("data-compact", entry.contentRect.width < 460));
+    function place({ parent, before }) {
+      if (parent !== host.parentElement) {
+        resize.disconnect();
+        resize.observe(parent);
+      } else if (before === host || before === host.nextSibling) return;
+      parent.insertBefore(host, before);
+    }
     let undo = null;
     let pending = null;
     let composing = false;
@@ -433,8 +462,9 @@
     editor.addEventListener("compositionend", () => { composing = false; sync(); paint(); }, opts);
     const watch = new MutationObserver(sync);
     watch.observe(editor, { subtree: true, childList: true, characterData: true });
-    instances.set(editor, {
-      host, toolbar, paint, cancel,
+    paint();
+    return {
+      place, paint, cancel,
       remove() {
         lifetime.abort();
         pending?.abort();
@@ -443,19 +473,25 @@
         host.remove();
         instances.delete(editor);
       },
-    });
-    paint();
+    };
   }
 
   function scan() {
-    for (const [editor, item] of instances) {
-      if (!config?.enabled || !editor.isConnected || !item.host.isConnected || toolbarFor(editor) !== item.toolbar) item.remove();
+    const editors = config?.enabled ? document.querySelectorAll(editorSelector) : [];
+    const active = new Set();
+    for (const editor of editors) {
+      if (editor.parentElement.isContentEditable) continue;
+      const slot = composerSlot(editor);
+      if (!slot) continue;
+      if (!instances.has(editor)) {
+        if (slot.parent.querySelector(':scope > [data-x2img-composer]')) continue;
+        instances.set(editor, mount(editor));
+      }
+      active.add(editor);
+      instances.get(editor).place(slot);
     }
-    if (!config?.enabled) return;
-    for (const editor of document.querySelectorAll(editorSelector)) {
-      if (instances.has(editor)) continue;
-      const bar = toolbarFor(editor);
-      if (bar && !bar.querySelector("[data-x2img-composer]")) mount(editor, bar);
+    for (const [editor, item] of instances) {
+      if (!active.has(editor)) item.remove();
     }
   }
 
@@ -479,18 +515,21 @@
   }
   window.addEventListener("focus", refreshConfig);
   document.addEventListener("focusin", (event) => {
-    if (config?.enabled && event.target.matches?.(editorSelector) && !instances.has(event.target)) scan();
+    if (config?.enabled && event.target.matches?.(editorSelector)) scan();
   });
+  const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer]`;
   let scheduled = false;
   new MutationObserver((records) => {
     if (scheduled || !config?.enabled) return;
-    const relevant = `${editorSelector}, [data-testid="toolBar"], [data-x2img-composer]`;
-    const changed = records.some((record) => [...record.addedNodes, ...record.removedNodes].some(
-      (node) => node.matches?.(relevant) || node.querySelector?.(relevant)
-    ));
+    const changed = records.some((record) => {
+      if (record.type === "attributes") return instances.has(record.target) || record.target.matches(relevant);
+      return [...record.addedNodes, ...record.removedNodes].some(
+        (node) => node.matches?.(relevant) || node.querySelector?.(relevant)
+      );
+    });
     if (!changed) return;
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; scan(); });
-  }).observe(document.body, { childList: true, subtree: true });
+  }).observe(document.body, { childList: true, subtree: true, attributeFilter: ["contenteditable", "data-testid", "role"] });
   refreshConfig();
 })();
