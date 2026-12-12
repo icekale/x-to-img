@@ -150,10 +150,8 @@ function initReadingTranslation(options) {
     if (removed) for (const node of rows.keys()) if (!node.isConnected) clear(node);
   });
   document.addEventListener("visibilitychange", () => {
-    for (const [node, row] of rows) {
-      if (document.hidden) row.controller?.abort();
-      schedule(node, row);
-    }
+    // Pause queued work. Discarding an already sent request could bill it twice.
+    for (const [node, row] of rows) schedule(node, row);
   });
   function configure(next) {
     if (JSON.stringify(config) === JSON.stringify(next)) return;

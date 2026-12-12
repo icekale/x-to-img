@@ -142,6 +142,14 @@ for (const extension of [false, true]) {
     }
     await editorDialog.locator('[name=showName]').uncheck();
     await editorDialog.locator('.preview .name').waitFor({ state: 'detached' });
+    await editorDialog.locator('[name=fontSize]').evaluate(input => {
+      for (let i = 16; i <= 24; i++) {
+        input.value = String(i);
+        input.dispatchEvent(new Event('input'));
+      }
+    });
+    await editorDialog.locator('[data-download]:enabled').waitFor();
+    assert.equal(await editorDialog.locator('.preview .text').evaluate(node => getComputedStyle(node).fontSize), '24px');
     assert.ok(await editorDialog.locator('.workspace').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
     await editorDialog.locator('[name=scale]').selectOption('3');
     const png = await downloadCard();
@@ -174,6 +182,32 @@ for (const extension of [false, true]) {
     assert.equal(await editorDialog.locator('.preview img').count(), 0);
     await page.keyboard.press('Escape');
     await editorDialog.waitFor({ state: 'detached' });
+    if (!extension) {
+      await page.evaluate(() => {
+        const request = window.GM_xmlhttpRequest;
+        window.imageCalls = 0;
+        window.GM_xmlhttpRequest = options => {
+          if (!options.url.startsWith('https://pbs.twimg.com/')) return request(options);
+          window.imageCalls++;
+          if (!window.retryImages) return options.onerror();
+          document.createElement('canvas').toBlob(response => options.onload({ status: 200, response }));
+        };
+        document.querySelector('[data-testid=tweetPhoto] img').src = 'https://pbs.twimg.com/media/test.png';
+      });
+      await card.click({ button: 'right' });
+      const retry = editorDialog.locator('[data-retry-images]');
+      await retry.waitFor();
+      const attempts = await page.evaluate(() => window.imageCalls);
+      assert.ok(attempts > 0);
+      await editorDialog.locator('[name=fontSize]').press('ArrowRight');
+      await page.waitForTimeout(220);
+      assert.equal(await page.evaluate(() => window.imageCalls), attempts);
+      await page.evaluate(() => { window.retryImages = true; });
+      await retry.click();
+      await editorDialog.locator('.preview .media img').waitFor();
+      await page.keyboard.press('Escape');
+      await editorDialog.waitFor({ state: 'detached' });
+    }
     await page.evaluate(() => {
       document.querySelector('[data-testid=tweetPhoto]').remove();
       X2IMG.saveSettings({ cardTemplate: 'classic' });
@@ -270,6 +304,7 @@ for (const extension of [false, true]) {
     await options.locator('[name=endpoint]').pressSequentially('https://edge.microsoft.com/v1/models');
     await options.locator('[data-diagnose]').click();
     await options.locator('[data-report]').getByText(/16 个模型/).waitFor();
+    assert.match(await options.locator('[data-report]').textContent(), /API Key待验证/);
     assert.doesNotMatch(await options.locator('[data-report]').textContent(), /fixture|microsoft/);
     await options.locator('[data-models]').click();
     const items = options.locator('#model-options [role=option]');
@@ -327,6 +362,22 @@ for (const extension of [false, true]) {
       await editor.pressSequentially('hello');
       await preview.getByText('Translated by model-a').waitFor();
       assert.equal(await page.evaluate(() => window.translationCalls), 2);
+      await page.locator('[data-testid=tweetText]').evaluate(node => {
+        node.lang = 'zh-CN';
+        node.textContent = '这条贴文已经是中文';
+      });
+      await card.click({ button: 'right' });
+      await editorDialog.locator('[data-content=translation]').click();
+      await editorDialog.locator('[data-card-generate]').click();
+      await editorDialog.locator('.preview .caption').waitFor();
+      assert.equal(await editorDialog.locator('.preview .text').textContent(), '这条贴文已经是中文');
+      assert.equal(await page.evaluate(() => window.translationCalls), 2);
+      await page.keyboard.press('Escape');
+      await editorDialog.waitFor({ state: 'detached' });
+      await page.locator('[data-testid=tweetText]').evaluate(node => {
+        node.lang = 'en';
+        node.textContent = 'New post';
+      });
       await card.click({ button: 'right' });
       await editorDialog.locator('[data-content=bilingual]').click();
       await editorDialog.locator('[data-card-generate]').click();
@@ -343,6 +394,9 @@ for (const extension of [false, true]) {
       page.once('dialog', dialog => dialog.accept());
       await editorDialog.locator('[data-card-generate]').click();
       await editorDialog.locator('.preview').getByText('AI 摘要').waitFor();
+      const previewHeight = await editorDialog.locator('.preview .card-page').evaluate(node => node.offsetHeight);
+      const summaryPng = await downloadCard();
+      assert.ok(Math.abs(summaryPng.readUInt32BE(20) / 2 - previewHeight) <= 1);
       assert.equal(await page.evaluate(() => window.translationCalls), 4);
       await page.keyboard.press('Escape');
       await page.locator('[data-x2img-summary]').click();

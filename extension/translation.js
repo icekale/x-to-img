@@ -624,6 +624,9 @@ const X2Translation = (() => {
     }
     const card = job.type === "card-translation";
     const reading = job.type === "reading" || card;
+    if (card && current.provider === "custom" && !current.endpoint) {
+      throw new Error("请在「AI 助手 → 模型分配」中为翻译选择已配置的模型");
+    }
     if (reading && ((!card && !current.reading.enabled) || target !== current.reading.target ||
         (provider === "custom" && !current.endpoint))) throw new Error("阅读翻译设置已变化");
     if (!reading && job.automatic && (!current.autoTranslate || target !== current.target)) {

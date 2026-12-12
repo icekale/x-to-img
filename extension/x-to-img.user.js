@@ -251,7 +251,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const CARD_CSS = `
     :host{all:initial;}
     *{box-sizing:border-box;}
-    .stage{width:${CARD_WIDTH}px;font-family:Outfit,TwitterChirp,Chirp,-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;}
+    .stage{width:${CARD_WIDTH}px;font:16px/normal Outfit,TwitterChirp,Chirp,-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;color:initial;}
     .card{width:${CARD_WIDTH}px;background:#fff;color:#0e1c71;overflow:hidden;}
     .card.is-dark{background:#15202b;color:#e7e9ea;}
     .main{display:flex;gap:16px;padding:32px;}
@@ -1508,7 +1508,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
   }
 
-  async function prepareCardTweet(original, opts) {
+  async function prepareCardTweet(original, opts, editing = false) {
     const tweet = { ...original };
     if (!opts.showAvatar) tweet.avatar = "";
     if (!opts.showMedia) {
@@ -1517,13 +1517,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (tweet.quote) tweet.quote = { ...tweet.quote, photos: [] };
       if (tweet.linkCard) tweet.linkCard = { ...tweet.linkCard, image: "" };
     }
-    if (!hasCardContent(tweet)) throw new Error(ui("当前贴文没有可显示的内容，请开启配图", "No visible content. Enable media."));
+    if (!hasCardContent(tweet)) {
+      throw new Error(editing ? ui("当前贴文仅含媒体，请勾选「配图」", "Enable Media to show this post.")
+        : ui("当前贴文仅含媒体，请右键或长按图卡按钮，在编辑器中开启配图", "Right-click or hold the card button and enable Media in the editor."));
+    }
     const resolved = await resolveTweet(tweet);
     const missing = (tweet.photos?.length || 0) - resolved.photos.length
       + (tweet.quote?.photos?.length || 0) - (resolved.quote?.photos.length || 0)
       + Number(Boolean(tweet.videoPoster && !resolved.videoPoster && !tweet.photos?.length))
       + Number(Boolean(tweet.linkCard?.image && !resolved.linkCard?.image));
-    if (missing) throw new Error(`${missing} 张图片加载失败，请点击图卡重试`);
+    if (missing) {
+      const error = new Error(editing ? ui(`${missing} 张图片加载失败`, `${missing} images failed to load`)
+        : ui(`${missing} 张图片加载失败，请点击图卡重试`, "Unable to load images. Click the card button to retry."));
+      error.retryImages = true;
+      throw error;
+    }
     if (!hasCardContent(resolved)) throw new Error("没有读到贴文内容");
     return resolved;
   }
@@ -1685,6 +1693,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         </div>
       </div>
       <div class="actions"><output class="status" role="status"></output>
+        <button type="button" data-retry-images hidden>${ui("重试图片", "Retry images")}</button>
         <select name="format" aria-label="${ui("图片格式", "Format")}"><option>PNG</option><option>JPEG</option></select>
         <select name="scale" aria-label="${ui("清晰度", "Scale")}"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option></select>
         <button type="button" data-copy>${ui("复制", "Copy")}</button>
@@ -1798,12 +1807,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const copy = find("[data-copy]");
     const download = find("[data-download]");
     const generate = find("[data-card-generate]");
+    const retryImages = find("[data-retry-images]");
     const checks = all("[data-card-post]");
     const selection = () => posts.filter((_, i) => checks[i].checked);
     let options = cardRenderOptions();
     let mode = "original";
     let result, task, pages = [], generating = false, exporting = false;
     const prepared = new Map();
+    const failedImages = new Map();
+    let refreshTimer;
     const complete = new Set();
     const customVisibility = {};
     let contentError = "";
@@ -1821,8 +1833,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     resize.observe(preview);
     dialog.addEventListener("close", () => {
       resize.disconnect();
+      clearTimeout(refreshTimer);
       task?.abort();
       prepared.clear();
+      failedImages.clear();
     }, { once: true });
     find("[data-close]").onclick = () => dialog.close();
     function controls() {
@@ -1853,13 +1867,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       const showMedia = includeMedia && options.showMedia;
       const key = JSON.stringify([post.id, options.showAvatar, showMedia]);
-      if (!prepared.has(key)) prepared.set(key, prepareCardTweet(post, { ...options, showMedia }).catch(error => {
-        prepared.delete(key);
-        throw error;
-      }));
+      if (showMedia && failedImages.has(post)) throw failedImages.get(post);
+      if (!prepared.has(key)) {
+        prepared.set(key, prepareCardTweet(post, { ...options, showMedia }, true).catch(error => {
+          prepared.delete(key);
+          if (error.retryImages) failedImages.set(post, error);
+          throw error;
+        }));
+      }
       return prepared.get(key);
     }
     async function refresh() {
+      clearTimeout(refreshTimer);
+      if (!dialog.open) return;
+      retryImages.hidden = true;
       task?.abort();
       task = new AbortController();
       const { signal } = task;
@@ -1915,9 +1936,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       } catch (error) {
         if (signal.aborted) return;
         preview.replaceChildren();
+        retryImages.hidden = !error.retryImages;
         status.textContent = error.message;
       }
     }
+    retryImages.onclick = () => {
+      failedImages.clear();
+      refresh();
+    };
     function resetContent() {
       dialog.dispatchEvent(new Event("xink-cancel-card"));
       result = null;
@@ -1967,7 +1993,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         options.darkCard = r * 299 + g * 587 + b * 114 < 145000;
       }
       controls();
-      refresh();
+      if (input.type === "checkbox") return refresh();
+      clearTimeout(refreshTimer);
+      task?.abort();
+      pages = [];
+      generate.disabled = true;
+      updateActions();
+      refreshTimer = setTimeout(refresh, 140);
     };
     find("[name=format]").onchange = updateActions;
     find("[name=scale]").onchange = event => {

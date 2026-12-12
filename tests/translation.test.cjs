@@ -177,7 +177,10 @@ test("missing assignments disable only the affected task and can be repaired wit
     assert.equal(view.filter.enabled, task !== "filter");
     assert.equal(view.enabled, task !== "translation");
     assert.equal(view.reading.enabled, task !== "translation");
-    if (task === "translation") assert.throws(() => service.run(broken, { ...view, text: "draft" }, signal), /已变化/);
+    if (task === "translation") {
+      assert.throws(() => service.run(broken, { ...view, text: "draft" }, signal), /已变化/);
+      assert.throws(() => service.run(broken, { ...view.reading, type: "card-translation", text: "post" }, signal), /模型分配/);
+    }
     await assert.rejects(service.save(broken), /模型分配/);
     storage.set(name, broken);
   }

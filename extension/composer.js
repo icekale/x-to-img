@@ -191,8 +191,8 @@
     const { list, model } = result;
     let key = label("未填写", "Omitted");
     if (result.hasKey) {
-      key = model?.ok || list.ok ? label("携带密钥的请求成功", "Request with key succeeded") : label("待验证", "Unverified");
-      if (model?.reason === "401" || list.reason === "401") key = label("存在认证失败的请求", "Authentication failed for a request");
+      key = model?.ok ? label("携带密钥的模型调用成功", "Model request with key succeeded") : label("待验证", "Unverified");
+      if ((model || list).reason === "401") key = label("密钥验证失败", "Authentication failed");
     }
     return [
       [address, valid],
@@ -1330,9 +1330,13 @@
           const source = row.querySelector("[data-xink-reading]") || row.querySelector("[data-x2img-source]");
           const existing = source && reading.existing(source, text);
           const from = source && reading.language(source, text);
+          if (existing || from === config.reading.target.split("-")[0]) {
+            results.push(existing || text);
+            continue;
+          }
           const masked = protect(text);
           const job = { ...config.reading, type: "card-translation" };
-          results.push(existing || (!masked.hasWords ? text : await translateText(text, masked, job, signal, null, from)));
+          results.push(masked.hasWords ? await translateText(text, masked, job, signal, null, from) : text);
         }
       }
       if (!signal.aborted && dialog.open) send({ ids, texts: posts.map(post => post.text), mode, results });
