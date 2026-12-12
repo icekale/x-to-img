@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.10.0
+// @version      0.10.1
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -93,6 +93,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-action],[data-x2img-download]{display:flex;align-items:center;justify-content:center;width:34.75px;height:34.75px;margin:0;line-height:0;flex:0 0 auto;}
     [data-x2img-tools] button{width:34.75px;height:34.75px;border:0;padding:0;background:transparent;border-radius:999px;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;}
     [data-x2img-tools] button svg{width:18.75px;height:18.75px;display:block;}
+    @media(max-width:480px){
+      [data-x2img-tools] :is([data-x2img-action],[data-x2img-download],button){width:28px;height:32px;}
+      [data-x2img-tools] button svg{width:17px;height:17px;}
+    }
     [data-x2img-tools] button:hover{background:rgba(29,155,240,.1);color:rgb(29,155,240);}
     [data-x2img-tools] button:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
     [data-x2img-tools] button[data-busy="1"]{cursor:wait;opacity:.75;}
@@ -749,7 +753,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const href = (nameRoot?.querySelector('a[href^="/"]')?.getAttribute("href") || "")
       .replace(/^\//, "")
       .split("/")[0];
-    const handleMatch = (nameRoot?.innerText || "").match(/@([A-Za-z0-9_]+)/);
+    const handleMatch = (nameRoot?.textContent || "").match(/@([A-Za-z0-9_]+)/);
     const handle = href || (handleMatch ? handleMatch[1] : "");
     return { name: displayNameFrom(nameRoot, handle), handle };
   }
@@ -1853,7 +1857,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function adultCorpus(article, tweet) {
     const ownedText = [...article.querySelectorAll('[data-testid="tweetText"]')].find((el) => ownedByArticle(el, article));
     const ownedName = [...article.querySelectorAll('[data-testid="User-Name"]')].find((el) => ownedByArticle(el, article));
-    return [tweet.name, tweet.handle, tweet.text, ownedText?.innerText, ownedName?.innerText].filter(Boolean).join("\n");
+    return [tweet.name, tweet.handle, tweet.text || ownedText?.textContent, ownedName?.textContent].filter(Boolean).join("\n");
   }
 
   function isWhitelistedHandle(handle) {
@@ -1928,9 +1932,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function pageZone() {
     const path = location.pathname.replace(/\/+$/, "");
     if (!path || path === "/home") {
-      const selected = document.querySelector('main [role="tab"][aria-selected="true"]');
+      const selected = document.querySelector('main [role="tab"][aria-selected="true"], [data-testid="primaryColumn"] [role="tab"][aria-selected="true"]');
       const tabs = selected?.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]');
-      if (tabs?.[1] === selected || /^(Following|正在关注|正在關注|已关注|已關注|關注中|フォロー中)$/i.test(selected?.textContent.trim())) return "following";
+      if (selected && (tabs?.[1] === selected || /^(Following|正在关注|正在關注|已关注|已關注|關注中|フォロー中)$/i.test(selected.textContent.trim()))) return "following";
       return tabs && tabs[0] !== selected ? "other" : "home";
     }
     if (tweetIdFromHref(path)) return "detail";
@@ -1945,7 +1949,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function postKey(tweet) {
-    return tweet.id || JSON.stringify([tweet.handle, tweet.createdAt, tweet.text, tweet.photos[0]]);
+    return tweet.id || JSON.stringify([tweet.handle, tweet.createdAt, tweet.text, tweet.photos[0], tweet.videoPoster]);
   }
 
   function postFilter(article, tweet, zone) {
@@ -2111,7 +2115,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     menu.style.top = `${above ? rect.top - menu.offsetHeight - 4 : rect.bottom + 4}px`;
     menu.style.left = `${Math.max(8, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
     button.setAttribute("aria-expanded", "true");
-    activeFilterMenu = { button, close };
+    activeFilterMenu = { button, close, key, article };
     const outside = (event) => {
       if (!menu.contains(event.target) && !button.contains(event.target)) close();
     };
@@ -2130,7 +2134,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function mountQuickFilter(article, tools) {
     const caret = ownedElement(article, '[data-testid="caret"]');
-    const anchor = wrappingCell(caret?.closest('button, [role="button"]') || caret);
+    const control = caret?.closest('button, [role="button"]') || caret;
+    const anchor = control && control !== article && article.contains(control) ? wrappingCell(control) : null;
     let button = ownedElement(article, '[data-x2img-filter]');
     if (!anchor && !tools) {
       button?.remove();
@@ -2881,6 +2886,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     articles.forEach((article) => {
       if (!article.isConnected || !isRootTweet(article)) return;
       const tweet = parseTweet(article);
+      if (activeFilterMenu?.article === article && activeFilterMenu.key !== postKey(tweet)) activeFilterMenu.close();
       renderPostFilter(article, tweet, postZone(zone, tweet));
       if (article.hasAttribute("data-x2img-folded")) return;
       applyMediaGrid(article);
@@ -2897,7 +2903,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       mountSummary(article, tweet, tools);
       mountQuickFilter(article, tools);
     });
-    if (activeFilterMenu && !activeFilterMenu.button.isConnected) activeFilterMenu.close();
+    if (activeFilterMenu && (!activeFilterMenu.button.isConnected || activeFilterMenu.article.hasAttribute("data-x2img-folded"))) activeFilterMenu.close();
   }
 
   const spot = {
@@ -3851,15 +3857,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         }
         const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
         if (!target || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
+        if (record.type === "characterData" && !target.closest('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="twitterArticleRichTextView"]')) continue;
         const article = rootTweetFrom(target);
-        if (record.type === "characterData" && !target.closest('[data-testid="tweetText"], [data-testid="User-Name"]')) continue;
         if (record.type !== "childList" && article) pending.add(article);
         for (const node of [...record.addedNodes, ...record.removedNodes]) {
           if (node.matches?.(chrome)) continue;
           if (article) pending.add(article);
           if (node.nodeType !== Node.ELEMENT_NODE) continue;
-          if (node.matches(tweetSelector)) pending.add(node);
-          node.querySelectorAll(tweetSelector).forEach((item) => pending.add(item));
+          if (!article && node.isConnected) {
+            if (node.matches(tweetSelector)) pending.add(node);
+            else node.querySelectorAll(tweetSelector).forEach((item) => pending.add(item));
+          }
           refresh = true;
         }
       }

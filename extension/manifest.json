@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Xink · X 增强助手",
   "short_name": "Xink",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。",
   "options_page": "translation.html",
   "homepage_url": "https://github.com/icekale/x-to-img",
