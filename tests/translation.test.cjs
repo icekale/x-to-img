@@ -66,6 +66,35 @@ test("model discovery accepts base, completion and model URLs independently of d
   assert.equal(seen.at(-1), "https://example.org/models/models");
 });
 
+test("diagnostics separate model access from a restricted list and never export credentials or bodies", async () => {
+  const seen = [];
+  const { service } = setup({
+    GM_getValue: () => null,
+    GM_xmlhttpRequest(request) {
+      seen.push(request.url);
+      const blocked = request.url.endsWith("/restricted");
+      const data = { data: [], items: [{ model_id: "fast" }], choices: [{ message: { content: "private-response" } }] };
+      request.onload({ status: blocked ? 403 : 200, responseText: JSON.stringify(data) });
+    },
+  });
+  const signal = new AbortController().signal;
+  const api = { ...config, customKey: "fixture-secret", modelsPath: "/catalog/list" };
+  assert.deepEqual([...await service.listModels(api, signal)], ["fast"]);
+  assert.equal(seen[0], "https://example.org/catalog/list");
+  for (const modelsPath of ["//other.org/models", "/\\other.org", "/models?key=secret", "https://other.org"]) {
+    await assert.rejects(service.listModels({ ...api, modelsPath }, signal), /同域路径/);
+  }
+  const report = await service.diagnose({ ...api, modelsPath: "/restricted" }, signal);
+  assert.equal(report.list.reason, "403");
+  assert.equal(report.model.ok, true);
+  assert.doesNotMatch(JSON.stringify(report), /fixture|private|example|restricted/);
+  assert.equal(seen.length, 3);
+  const empty = await service.diagnose({ ...api, model: "" }, signal);
+  assert.equal(empty.list.count, 1);
+  assert.equal(empty.model, null);
+  assert.equal(seen.length, 4);
+});
+
 test("extension requests only assigned origins and stops before fetch or save on denial", async () => {
   const storage = {};
   const permissions = [];
@@ -100,6 +129,7 @@ test("extension requests only assigned origins and stops before fetch or save on
   assert.deepEqual([...await service.listModels(profile, signal)], ["first"]);
   assert.deepEqual(permissions[1], ["http://localhost/*"]);
   allowed = false;
+  assert.equal((await service.diagnose(profile, signal)).denied, true);
   await assert.rejects(service.listModels(profile, signal), /允许访问/);
   await assert.rejects(service.save({ ...saved, threshold: 500 }), /允许访问/);
   assert.deepEqual(requests, [["http://localhost:11434/v1/models", "GET"]]);

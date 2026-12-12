@@ -19,7 +19,7 @@
   }
 
   function setupModelPicker(form, readProfile, label) {
-    const { model, endpoint, customKey } = form.elements;
+    const { model, endpoint, customKey, modelsPath } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
     const list = form.querySelector("#model-options");
     const status = form.querySelector("#model-status");
@@ -112,6 +112,7 @@
       loading?.abort();
       loading = null;
       models = [];
+      fetchButton.textContent = label("拉取模型列表", "Fetch models");
       matches = [];
       list.replaceChildren();
       status.textContent = "";
@@ -120,6 +121,7 @@
     }
     endpoint.addEventListener("input", reset);
     customKey.addEventListener("input", reset);
+    modelsPath.addEventListener("input", reset);
     fetchButton.onclick = async (event) => {
       if (!event.isTrusted) return;
       reset();
@@ -132,6 +134,7 @@
         if (signal.aborted) return;
         model.focus();
         models = ids;
+        fetchButton.textContent = label("刷新模型列表", "Refresh models");
         const query = model.value.trim().toLowerCase();
         const filterTyped = query && !models.includes(model.value) && models.some((id) => id.toLowerCase().includes(query));
         show(!filterTyped);
@@ -149,6 +152,41 @@
       }
     };
     return reset;
+  }
+
+  function diagnosisLines(result, label) {
+    const address = label("地址格式", "Address");
+    const access = label("域名访问", "Host access");
+    const valid = label("有效", "Valid");
+    if (result.invalidAddress) return [[address, result.invalidAddress]];
+    if (result.denied) return [[address, valid], [access, label("请允许扩展访问 API 域名", "Allow the extension to access this API host")]];
+    const errors = {
+      401: label("密钥验证失败", "Authentication failed"), 403: label("无访问权限", "Access denied"),
+      404: label("路径或模型不存在", "Path or model not found"), 429: label("触发限流", "Rate limited"),
+      network: label("检查网络与域名授权", "Check network and host permissions"),
+      response: label("返回格式异常或为空", "Empty or incompatible response"),
+      timeout: label("请求超时", "Timed out"), key: label("请重新填写密钥", "Re-enter key"),
+    };
+    function describe(item) {
+      if (!item) return label("填写模型名后可测试", "Enter a model ID to test");
+      let text = item.count ? label(`${item.count} 个模型`, `${item.count} models`) : label("调用成功", "Success");
+      if (!item.ok) {
+        const code = /^\d{3}$/.test(item.reason) ? `HTTP ${item.reason} ` : "";
+        text = code + (errors[item.reason] || label("服务异常", "Service error"));
+      }
+      return `${text} · ${item.ms} ms`;
+    }
+    const { list, model } = result;
+    let key = label("未填写", "Omitted");
+    if (result.hasKey) {
+      key = model?.ok || list.ok ? label("携带密钥的请求成功", "Request with key succeeded") : label("待验证", "Unverified");
+      if (model?.reason === "401" || list.reason === "401") key = label("存在认证失败的请求", "Authentication failed for a request");
+    }
+    return [
+      [address, valid],
+      [access, result.authorized ? label("已获授权或收到响应", "Allowed or response received") : label("待验证，请检查脚本管理器授权", "Check userscript manager permissions")],
+      ["API Key", key], [label("模型列表", "Model list"), describe(list)], [label("当前模型", "Selected model"), describe(model)],
+    ];
   }
 
   const englishProviders = { edge: "Microsoft Edge", local: "On-device translation", hunyuan: "Hunyuan · SiliconFlow", custom: "Custom LLM" };
@@ -228,6 +266,10 @@
         textarea{resize:vertical;width:100%;min-height:150px;color:inherit;background:var(--bg);font:inherit;padding:10px;border:1px solid #87939d;border-radius:8px}
         .profile select,.route select{min-width:0;flex:1;margin:0}.route select{max-width:65%}
         .profile{margin-top:10px;gap:6px}.profile button,[data-reset-prompt]{color:var(--blue,#1d9bf0);padding:8px 4px}
+        [data-recent],.diagnose{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:14px}
+        [data-recent]:empty{display:none}[data-recent] button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+        [data-recent] button,.diagnose button{padding:6px 10px;background:#1d9bf014;color:var(--blue,#1d9bf0);border-radius:18px}
+        [data-report]:not(:empty){margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px;padding:12px;background:#87939d13;border-radius:12px;overflow-wrap:anywhere}
         details{margin-top:16px}summary{cursor:pointer;font-weight:650}summary:hover{color:#1d9bf0}
         @media(max-width:440px){.pair{grid-template-columns:1fr;gap:0}form{padding:0 12px}h2{font-size:18px}}
       </style>
@@ -251,7 +293,13 @@
             <div id="model-options" role="listbox" aria-label="${label("可用模型", "Available models")}" hidden></div>
           </div>
           <p id="model-status" role="status"></p>
-          <p>${label("支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。", "Summaries send post text to this OpenAI Chat Completions compatible endpoint.")}</p>
+          <div data-recent></div>
+          <details><summary>${label("自定义模型列表路径", "Custom model list path")}</summary>
+          <label>${label("同域路径（留空自动识别）", "Same-host path (blank for auto)") }<input name="modelsPath" placeholder="/v1/models" spellcheck="false"></label></details>
+          <div class="diagnose"><button type="button" data-diagnose>${label("连接诊断", "Diagnose")}</button>
+          <button type="button" data-copy-report hidden>${label("复制脱敏报告", "Copy redacted report")}</button></div>
+          <div data-report role="status"></div>
+          <p>${label("支持 OpenAI Chat Completions 兼容接口。诊断会拉取列表，填写模型名后还会发送一次简短测试，可能计费。", "Supports Chat Completions. Diagnostics fetch the model list and, if a model is set, send one short test that may incur charges.")}</p>
         </section>
         <section data-group="ai">
           <h3>${label("模型分配", "Model assignments")}</h3>
@@ -438,17 +486,42 @@
       if (clearStaleKey()) throw new Error(label("地址已变化，请重新填写密钥", "Endpoint changed. Re-enter the API key."));
       if (fields.customKey.value.trim()) keyEndpoint = endpoint;
       const stored = typeof current.customKey === "object" && endpoint === current.endpoint ? current.customKey : "";
-      return { id: current.id, name: fields.profileName.value.trim(), endpoint, model: fields.model.value.trim(), customKey: fields.customKey.value.trim() || stored };
+      return { id: current.id, name: fields.profileName.value.trim(), endpoint, modelsPath: fields.modelsPath.value.trim(),
+        model: fields.model.value.trim(), customKey: fields.customKey.value.trim() || stored };
     }
     const cancelLoading = setupModelPicker(form, readProfile, label);
+    const recent = form.querySelector("[data-recent]");
+    const report = form.querySelector("[data-report]");
+    const copyReport = form.querySelector("[data-copy-report]");
+    const diagnose = form.querySelector("[data-diagnose]");
     let testing;
-    function selectProfile(profile) {
+    function resetReport() {
       testing?.abort();
+      report.replaceChildren();
+      copyReport.hidden = true;
+      copyReport.onclick = null;
+    }
+    function selectProfile(profile) {
+      resetReport();
       cancelLoading();
       current = profile;
       fields.profileName.value = profile.name;
       fields.endpoint.value = profile.endpoint;
+      fields.modelsPath.value = profile.modelsPath || "";
+      fields.modelsPath.closest("details").open = Boolean(profile.modelsPath);
       fields.model.value = profile.model;
+      recent.replaceChildren();
+      for (const id of profile.recent || []) {
+        if (!recent.childNodes.length) recent.append(label("最近使用", "Recent"));
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = button.title = id;
+        button.onclick = () => {
+          fields.model.value = id;
+          fields.model.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        recent.append(button);
+      }
       keyEndpoint = profile.customKey ? profile.endpoint : "";
       showCredential("customKey", profile.customKey);
       updateChoices();
@@ -457,7 +530,11 @@
     fields.customKey.addEventListener("input", () => {
       keyEndpoint = fields.customKey.value.trim() ? fields.endpoint.value.trim() : current.customKey ? current.endpoint : "";
     });
-    fields.endpoint.addEventListener("input", clearStaleKey);
+    fields.endpoint.addEventListener("input", () => {
+      recent.replaceChildren();
+      current.recent = [];
+      clearStaleKey();
+    });
     fields.profileName.oninput = () => {
       current.name = fields.profileName.value.trim();
       updateChoices();
@@ -531,23 +608,49 @@
     }
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
-    test.onclick = async (event) => {
+    test.onclick = diagnose.onclick = async (event) => {
       if (!event.isTrusted) return;
-      testing = new AbortController();
-      test.disabled = true;
+      resetReport();
+      cancelLoading();
+      const diagnostic = event.currentTarget === diagnose;
+      const request = new AbortController();
+      testing = request;
+      const { signal } = request;
+      test.disabled = diagnose.disabled = true;
       output.textContent = label("正在测试连接…", "Testing connection…");
       try {
-        await service.testConnection(readProfile(), testing.signal);
-        if (!testing.signal.aborted) output.textContent = label("连接成功", "Connected");
+        if (!diagnostic) {
+          await service.testConnection(readProfile(), signal);
+          if (!signal.aborted) output.textContent = label("连接成功", "Connected");
+          return;
+        }
+        const results = await service.diagnose(readProfile(), signal);
+        if (signal.aborted) return;
+        const lines = diagnosisLines(results, label);
+        for (const text of lines.flat()) {
+          const cell = document.createElement("span");
+          cell.textContent = text;
+          report.append(cell);
+        }
+        output.textContent = label("诊断完成", "Diagnostics complete");
+        copyReport.hidden = false;
+        copyReport.onclick = async event => {
+          if (!event.isTrusted) return;
+          try {
+            await navigator.clipboard.writeText(lines.map(line => line.join(" · ")).join("\n"));
+            output.textContent = label("已复制脱敏报告", "Redacted report copied");
+          } catch { output.textContent = label("请手动复制诊断结果", "Select and copy the report manually"); }
+        };
+        report.scrollIntoView({ block: "nearest" });
       } catch (err) {
-        if (!testing.signal.aborted) output.textContent = err.message;
+        if (!signal.aborted) output.textContent = err.message;
       } finally {
-        test.disabled = false;
+        if (testing === request) test.disabled = diagnose.disabled = false;
       }
     };
     form.oninput = form.onchange = (event) => {
       if (event.target === fields.profile) return;
-      testing?.abort();
+      resetReport();
       dirty = true;
       output.textContent = label("尚未保存", "Unsaved changes");
     };
@@ -1268,6 +1371,12 @@
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.type === "x2img-refresh-translation") refreshConfig();
     });
+  } else if (typeof GM_addValueChangeListener === "function") {
+    for (const key of ["x2img-translation-v1", "x2img-language"]) {
+      GM_addValueChangeListener(key, (_key, _old, _next, remote) => {
+        if (remote) refreshConfig();
+      });
+    }
   }
   window.addEventListener("focus", refreshConfig);
   document.addEventListener("focusin", (event) => {

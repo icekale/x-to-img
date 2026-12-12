@@ -107,16 +107,20 @@ function initReadingTranslation(options) {
       translate(node, row).finally(() => { running--; drain(); });
     }
   }
+  function schedule(node, row) {
+    clearTimeout(row.timer);
+    queue.delete(node);
+    if (row.visible && !document.hidden && !row.panel && !row.controller) {
+      row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
+    }
+  }
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const node = entry.target;
       const row = rows.get(node);
       if (!row) continue;
       row.visible = entry.isIntersecting && entry.intersectionRect.height > 0;
-      clearTimeout(row.timer);
-      if (row.visible && !row.panel && !row.controller) {
-        row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
-      } else queue.delete(node);
+      schedule(node, row);
     }
   });
 
@@ -143,7 +147,12 @@ function initReadingTranslation(options) {
     }
     if (removed) for (const node of rows.keys()) if (!node.isConnected) clear(node);
   });
-  document.addEventListener("visibilitychange", drain);
+  document.addEventListener("visibilitychange", () => {
+    for (const [node, row] of rows) {
+      if (document.hidden) row.controller?.abort();
+      schedule(node, row);
+    }
+  });
   return (next) => {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
     changes.disconnect();

@@ -166,6 +166,16 @@ const X2Translation = (() => {
     return url;
   }
 
+  function modelListUrl(config) {
+    const url = endpointFor(config, "custom");
+    const path = config.modelsPath?.trim();
+    if (path && (!/^\/[^/]/.test(path) || /[\\?#\s\x00-\x1f]/.test(path))) {
+      throw new Error("模型列表路径请填写以 / 开头的同域路径，如 /v1/models");
+    }
+    url.pathname = path || url.pathname.replace(/\/chat\/completions$/, "/models");
+    return url;
+  }
+
   const tasks = ["summary", "translation", "filter"];
 
   function profilesFor(config) {
@@ -263,6 +273,7 @@ const X2Translation = (() => {
       if (!ids.size || ids.size !== config.profiles.length || tasks.some(task => !ids.has(config.routes?.[task]))) throw new Error("请检查模型分配");
       for (const profile of config.profiles) {
         if (profile.endpoint) endpointFor(profile, "custom");
+        if (profile.modelsPath) modelListUrl(profile);
         if (!profile.endpoint && (profile.customKey || profile.model)) throw new Error("请填写完整的 API 地址");
       }
     }
@@ -278,6 +289,14 @@ const X2Translation = (() => {
         if (prompt && prompt !== promptDefaults[task]) prompts[task] = prompt;
       }
       const next = { ...config, prompts, revision, taskRevisions };
+      if (config.profiles) {
+        const previous = profilesFor(latest);
+        next.profiles = config.profiles.map(profile => {
+          const old = previous.find(item => item.id === profile.id && item.endpoint === profile.endpoint);
+          const recent = [profile.model, old?.model, ...(old?.recent || [])].filter(Boolean);
+          return { ...profile, recent: [...new Set(recent)].slice(0, 5) };
+        });
+      }
       for (const task of tasks) {
         const same = JSON.stringify(taskInputs(latest, task)) === JSON.stringify(taskInputs(next, task));
         taskRevisions[task] = same ? taskRevision(latest, task) : revision;
@@ -392,35 +411,41 @@ const X2Translation = (() => {
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
     }
-    if (response.status === 429) throw new Error("服务限流，请稍后重试");
-    if (response.status === 401 || response.status === 403) throw new Error(`HTTP ${response.status}，请检查 API Key 及访问权限`);
-    if (response.status < 200 || response.status >= 300) throw new Error(`服务返回 ${response.status}，请检查设置`);
+    if (!response.status) throw new Error("请求失败，请检查网络和域名权限");
+    if (response.status < 200 || response.status >= 300) {
+      const reason = {
+        401: "请检查 API Key", 403: "请检查账号或接口访问权限", 404: "请检查接口路径或模型名",
+        408: "请求超时，请重试", 429: "服务限流，请稍后重试",
+      }[response.status] || "请检查设置或服务状态";
+      throw new Error(`HTTP ${response.status}，${reason}`);
+    }
     return response.text;
   }
 
   function parseResponse(text) {
-    try { return JSON.parse(text); } catch { throw new Error("服务返回的内容无法解析"); }
+    try { return JSON.parse(text.trim()); } catch { throw new Error("服务返回的内容无法解析"); }
   }
 
   async function listModels(config, signal) {
+    const url = modelListUrl(config);
     await authorize(config, "models");
-    const url = endpointFor(config, "custom");
-    url.pathname = url.pathname.replace(/\/chat\/completions$/, "/models");
+    return fetchModels(config, url, signal);
+  }
+
+  async function fetchModels(config, url, signal) {
     const key = await decryptCredential(config, "custom");
-    let data;
-    try {
-      const text = await apiRequest(url, key, undefined, signal);
-      data = parseResponse(text.replace(/^\uFEFF/, ""));
-    } catch (error) {
-      signal.throwIfAborted();
-      throw new Error(`GET ${url.pathname} · ${error.message}`);
-    }
-    const items = [data, data?.data, data?.models, data?.data?.models, data?.data?.list].find(Array.isArray);
-    if (!items) throw new Error(`GET ${url.pathname} · 服务未返回模型列表`);
+    const data = parseResponse(await apiRequest(url, key, undefined, signal));
+    const lists = [data, data?.data, data?.models, data?.data?.models, data?.data?.list,
+      data?.list, data?.result?.models, data?.result?.data, data?.data?.items, data?.items];
+    if (!lists.some(Array.isArray)) throw new Error("服务未返回模型列表，请检查路径或手动填写模型名");
     const ids = new Set();
-    for (const item of items) {
-      const id = typeof item === "string" ? item : item?.id ?? item?.model ?? item?.name;
-      if (typeof id === "string" && id.trim()) ids.add(id.trim());
+    for (const items of lists) {
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        const id = typeof item === "string" ? item : item?.id || item?.model || item?.model_id || item?.name;
+        if (typeof id === "string" && id.trim()) ids.add(id.trim());
+      }
+      if (ids.size) break;
     }
     if (!ids.size) throw new Error("暂无可用模型");
     return [...ids].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
@@ -457,7 +482,41 @@ const X2Translation = (() => {
 
   async function testConnection(config, signal) {
     await authorize(config, "test");
+    return probeModel(config, signal);
+  }
+
+  function probeModel(config, signal) {
     return request(config, "custom", [{ role: "user", content: "Reply only with OK." }], signal);
+  }
+
+  async function diagnose(config, signal) {
+    let url;
+    try { url = modelListUrl(config); }
+    catch (error) { return { invalidAddress: error.message }; }
+    try { await authorize(config, "models"); }
+    catch { return { denied: true }; }
+    // Never include arbitrary exceptions, response bodies, paths or credentials in a report.
+    async function check(probe) {
+      const start = Date.now();
+      try {
+        const value = await probe();
+        return { ok: true, count: Array.isArray(value) ? value.length : undefined, ms: Date.now() - start };
+      } catch (error) {
+        signal.throwIfAborted();
+        const message = String(error.message);
+        const code = message.match(/^HTTP (\d{3})/)?.[1];
+        let reason = "network";
+        if (/超时/.test(message)) reason = "timeout";
+        if (/解密/.test(message)) reason = "key";
+        if (/未返回|无法解析|暂无可用/.test(message)) reason = "response";
+        return { ok: false, reason: code || reason, ms: Date.now() - start };
+      }
+    }
+    const list = await check(() => fetchModels(config, url, signal));
+    signal.throwIfAborted();
+    const model = config.model ? await check(() => probeModel(config, signal)) : null;
+    const reachable = [list, model].some(item => item?.ok || item?.reason === "response" || /^\d{3}$/.test(item?.reason));
+    return { list, model, authorized: extension || reachable, hasKey: Boolean(config.customKey) };
   }
 
   function summaryPrompt(language, short) {
@@ -571,5 +630,5 @@ const X2Translation = (() => {
     ], signal);
   }
 
-  return { extension, languages, providers, categories, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, run };
+  return { extension, languages, providers, categories, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
 })();

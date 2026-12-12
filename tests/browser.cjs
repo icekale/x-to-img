@@ -86,6 +86,35 @@ for (const extension of [false, true]) {
     });
     await page.locator('[data-x2img-summary][data-tweet-id="456"]').waitFor();
     assert.equal(await page.locator('[data-x2img-tools]').count(), 1);
+    await page.locator('[data-x2img-tools]').evaluate(node => node.remove());
+    await page.locator('[data-x2img-action] button').waitFor();
+    assert.equal(await page.locator('[data-x2img-tools]').count(), 1);
+    await page.evaluate(async () => {
+      const list = document.createElement('section');
+      document.body.append(list);
+      const template = document.querySelector('article').cloneNode(true);
+      template.querySelector('[data-x2img-tools]').remove();
+      for (let round = 0; round < 8; round++) {
+        const batch = Array.from({ length: 25 }, (_, i) => {
+          const row = template.cloneNode(true);
+          row.querySelector('time').parentElement.href = `/alice/status/${1000 + round * 25 + i}`;
+          return row;
+        });
+        list.replaceChildren(...batch);
+        await new Promise(resolve => setTimeout(resolve, 160));
+      }
+      list.remove();
+    });
+    assert.equal(await page.locator('[data-x2img-tools]').count(), 1);
+    for (const theme of ['dim', 'black', 'light']) {
+      await page.evaluate(theme => {
+        X2IMG.saveSettings({ panelTheme: theme });
+        X2IMG.openSettingsPanel('ai');
+      }, theme);
+      assert.equal(await panel.getAttribute('data-theme'), theme);
+      assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+      await page.keyboard.press('Escape');
+    }
     const openAI = async () => {
       await page.evaluate(() => X2IMG.openSettingsPanel('ai'));
       if (!extension) return page;
@@ -102,6 +131,9 @@ for (const extension of [false, true]) {
     let options = await openAI();
     await options.locator('[name=customKey]').fill('fixture');
     await options.locator('[name=endpoint]').pressSequentially('https://edge.microsoft.com/v1/models');
+    await options.locator('[data-diagnose]').click();
+    await options.locator('[data-report]').getByText(/16 个模型/).waitFor();
+    assert.doesNotMatch(await options.locator('[data-report]').textContent(), /fixture|microsoft/);
     await options.locator('[data-models]').click();
     const items = options.locator('#model-options [role=option]');
     await items.last().click();
@@ -162,6 +194,7 @@ for (const extension of [false, true]) {
     options = await openAI();
     assert.equal(await options.locator('#model').inputValue(), 'model-a');
     assert.equal(await options.locator('[name=customKey]').inputValue(), '');
+    assert.equal(await options.locator('[data-recent] button').first().textContent(), 'model-a');
     assert.equal(await options.locator('[name=route-translation] option:checked').textContent(), extension ? 'Fast' : 'Default');
     await options.locator('[data-models]').click();
     await options.locator('#model-options [role=option]').first().waitFor();

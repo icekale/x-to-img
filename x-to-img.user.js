@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.14.0
+// @version      0.14.1
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -21,6 +21,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=x.com
 // @grant        GM_addStyle
 // @grant        GM_getValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -1565,7 +1566,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function ensureToolsWrap(article, anchor) {
-    let tools = article.querySelector("[data-x2img-tools]");
+    const existing = [...article.querySelectorAll("[data-x2img-tools]")].filter(node => ownedByArticle(node, article));
+    let tools = existing.shift();
+    for (const duplicate of existing) duplicate.remove();
     const inside = anchor.matches('[role="group"]') && !findShareButton(article);
     if (tools && (inside ? tools.parentElement === anchor : tools.previousElementSibling === anchor)) return tools;
     const card = tools?.querySelector("[data-x2img-action]");
@@ -1578,11 +1581,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (card) tools.appendChild(card);
     if (download) tools.appendChild(download);
     if (summary) tools.appendChild(summary);
-    const shareCell = wrappingCell(findShareButton(article));
-    if (shareCell) {
-      const height = getComputedStyle(shareCell).height;
-      if (height && height !== "auto") tools.style.height = height;
-    }
     if (inside) anchor.appendChild(tools);
     else anchor.after(tools);
     return tools;
@@ -2141,6 +2139,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (day !== seenDay) { seenToday.clear(); seenDay = day; }
     if (reason !== "feedback" && seenToday.has(id)) return;
     seenToday.add(id);
+    if (seenToday.size > 2000) seenToday.delete(seenToday.values().next().value);
     const update = async () => {
       const bytes = new TextEncoder().encode(`${day}:${id}`);
       const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -4198,7 +4197,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.14.0</small></div>
+      <div class="brand">Xink <small>v0.14.1</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -4494,6 +4493,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (!target || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
         if (record.type === "characterData" && !target.closest('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="twitterArticleRichTextView"]')) continue;
         const article = rootTweetFrom(target);
+        if (article && [...record.removedNodes].some(node => node.matches?.("[data-x2img-tools]"))) pending.add(article);
         if (record.type !== "childList" && article) pending.add(article);
         for (const node of [...record.addedNodes, ...record.removedNodes]) {
           if (node.matches?.(chrome)) continue;
@@ -4755,6 +4755,16 @@ const X2Translation = (() => {
     return url;
   }
 
+  function modelListUrl(config) {
+    const url = endpointFor(config, "custom");
+    const path = config.modelsPath?.trim();
+    if (path && (!/^\/[^/]/.test(path) || /[\\?#\s\x00-\x1f]/.test(path))) {
+      throw new Error("模型列表路径请填写以 / 开头的同域路径，如 /v1/models");
+    }
+    url.pathname = path || url.pathname.replace(/\/chat\/completions$/, "/models");
+    return url;
+  }
+
   const tasks = ["summary", "translation", "filter"];
 
   function profilesFor(config) {
@@ -4852,6 +4862,7 @@ const X2Translation = (() => {
       if (!ids.size || ids.size !== config.profiles.length || tasks.some(task => !ids.has(config.routes?.[task]))) throw new Error("请检查模型分配");
       for (const profile of config.profiles) {
         if (profile.endpoint) endpointFor(profile, "custom");
+        if (profile.modelsPath) modelListUrl(profile);
         if (!profile.endpoint && (profile.customKey || profile.model)) throw new Error("请填写完整的 API 地址");
       }
     }
@@ -4867,6 +4878,14 @@ const X2Translation = (() => {
         if (prompt && prompt !== promptDefaults[task]) prompts[task] = prompt;
       }
       const next = { ...config, prompts, revision, taskRevisions };
+      if (config.profiles) {
+        const previous = profilesFor(latest);
+        next.profiles = config.profiles.map(profile => {
+          const old = previous.find(item => item.id === profile.id && item.endpoint === profile.endpoint);
+          const recent = [profile.model, old?.model, ...(old?.recent || [])].filter(Boolean);
+          return { ...profile, recent: [...new Set(recent)].slice(0, 5) };
+        });
+      }
       for (const task of tasks) {
         const same = JSON.stringify(taskInputs(latest, task)) === JSON.stringify(taskInputs(next, task));
         taskRevisions[task] = same ? taskRevision(latest, task) : revision;
@@ -4981,35 +5000,41 @@ const X2Translation = (() => {
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
     }
-    if (response.status === 429) throw new Error("服务限流，请稍后重试");
-    if (response.status === 401 || response.status === 403) throw new Error(`HTTP ${response.status}，请检查 API Key 及访问权限`);
-    if (response.status < 200 || response.status >= 300) throw new Error(`服务返回 ${response.status}，请检查设置`);
+    if (!response.status) throw new Error("请求失败，请检查网络和域名权限");
+    if (response.status < 200 || response.status >= 300) {
+      const reason = {
+        401: "请检查 API Key", 403: "请检查账号或接口访问权限", 404: "请检查接口路径或模型名",
+        408: "请求超时，请重试", 429: "服务限流，请稍后重试",
+      }[response.status] || "请检查设置或服务状态";
+      throw new Error(`HTTP ${response.status}，${reason}`);
+    }
     return response.text;
   }
 
   function parseResponse(text) {
-    try { return JSON.parse(text); } catch { throw new Error("服务返回的内容无法解析"); }
+    try { return JSON.parse(text.trim()); } catch { throw new Error("服务返回的内容无法解析"); }
   }
 
   async function listModels(config, signal) {
+    const url = modelListUrl(config);
     await authorize(config, "models");
-    const url = endpointFor(config, "custom");
-    url.pathname = url.pathname.replace(/\/chat\/completions$/, "/models");
+    return fetchModels(config, url, signal);
+  }
+
+  async function fetchModels(config, url, signal) {
     const key = await decryptCredential(config, "custom");
-    let data;
-    try {
-      const text = await apiRequest(url, key, undefined, signal);
-      data = parseResponse(text.replace(/^\uFEFF/, ""));
-    } catch (error) {
-      signal.throwIfAborted();
-      throw new Error(`GET ${url.pathname} · ${error.message}`);
-    }
-    const items = [data, data?.data, data?.models, data?.data?.models, data?.data?.list].find(Array.isArray);
-    if (!items) throw new Error(`GET ${url.pathname} · 服务未返回模型列表`);
+    const data = parseResponse(await apiRequest(url, key, undefined, signal));
+    const lists = [data, data?.data, data?.models, data?.data?.models, data?.data?.list,
+      data?.list, data?.result?.models, data?.result?.data, data?.data?.items, data?.items];
+    if (!lists.some(Array.isArray)) throw new Error("服务未返回模型列表，请检查路径或手动填写模型名");
     const ids = new Set();
-    for (const item of items) {
-      const id = typeof item === "string" ? item : item?.id ?? item?.model ?? item?.name;
-      if (typeof id === "string" && id.trim()) ids.add(id.trim());
+    for (const items of lists) {
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        const id = typeof item === "string" ? item : item?.id || item?.model || item?.model_id || item?.name;
+        if (typeof id === "string" && id.trim()) ids.add(id.trim());
+      }
+      if (ids.size) break;
     }
     if (!ids.size) throw new Error("暂无可用模型");
     return [...ids].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
@@ -5046,7 +5071,41 @@ const X2Translation = (() => {
 
   async function testConnection(config, signal) {
     await authorize(config, "test");
+    return probeModel(config, signal);
+  }
+
+  function probeModel(config, signal) {
     return request(config, "custom", [{ role: "user", content: "Reply only with OK." }], signal);
+  }
+
+  async function diagnose(config, signal) {
+    let url;
+    try { url = modelListUrl(config); }
+    catch (error) { return { invalidAddress: error.message }; }
+    try { await authorize(config, "models"); }
+    catch { return { denied: true }; }
+    // Never include arbitrary exceptions, response bodies, paths or credentials in a report.
+    async function check(probe) {
+      const start = Date.now();
+      try {
+        const value = await probe();
+        return { ok: true, count: Array.isArray(value) ? value.length : undefined, ms: Date.now() - start };
+      } catch (error) {
+        signal.throwIfAborted();
+        const message = String(error.message);
+        const code = message.match(/^HTTP (\d{3})/)?.[1];
+        let reason = "network";
+        if (/超时/.test(message)) reason = "timeout";
+        if (/解密/.test(message)) reason = "key";
+        if (/未返回|无法解析|暂无可用/.test(message)) reason = "response";
+        return { ok: false, reason: code || reason, ms: Date.now() - start };
+      }
+    }
+    const list = await check(() => fetchModels(config, url, signal));
+    signal.throwIfAborted();
+    const model = config.model ? await check(() => probeModel(config, signal)) : null;
+    const reachable = [list, model].some(item => item?.ok || item?.reason === "response" || /^\d{3}$/.test(item?.reason));
+    return { list, model, authorized: extension || reachable, hasKey: Boolean(config.customKey) };
   }
 
   function summaryPrompt(language, short) {
@@ -5160,7 +5219,7 @@ const X2Translation = (() => {
     ], signal);
   }
 
-  return { extension, languages, providers, categories, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, run };
+  return { extension, languages, providers, categories, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
 })();
 
 // Page-local only. Each caller owns its cancellation, even for a shared request.
@@ -5701,16 +5760,20 @@ function initReadingTranslation(options) {
       translate(node, row).finally(() => { running--; drain(); });
     }
   }
+  function schedule(node, row) {
+    clearTimeout(row.timer);
+    queue.delete(node);
+    if (row.visible && !document.hidden && !row.panel && !row.controller) {
+      row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
+    }
+  }
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const node = entry.target;
       const row = rows.get(node);
       if (!row) continue;
       row.visible = entry.isIntersecting && entry.intersectionRect.height > 0;
-      clearTimeout(row.timer);
-      if (row.visible && !row.panel && !row.controller) {
-        row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
-      } else queue.delete(node);
+      schedule(node, row);
     }
   });
 
@@ -5737,7 +5800,12 @@ function initReadingTranslation(options) {
     }
     if (removed) for (const node of rows.keys()) if (!node.isConnected) clear(node);
   });
-  document.addEventListener("visibilitychange", drain);
+  document.addEventListener("visibilitychange", () => {
+    for (const [node, row] of rows) {
+      if (document.hidden) row.controller?.abort();
+      schedule(node, row);
+    }
+  });
   return (next) => {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
     changes.disconnect();
@@ -5770,7 +5838,7 @@ function initReadingTranslation(options) {
   }
 
   function setupModelPicker(form, readProfile, label) {
-    const { model, endpoint, customKey } = form.elements;
+    const { model, endpoint, customKey, modelsPath } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
     const list = form.querySelector("#model-options");
     const status = form.querySelector("#model-status");
@@ -5863,6 +5931,7 @@ function initReadingTranslation(options) {
       loading?.abort();
       loading = null;
       models = [];
+      fetchButton.textContent = label("拉取模型列表", "Fetch models");
       matches = [];
       list.replaceChildren();
       status.textContent = "";
@@ -5871,6 +5940,7 @@ function initReadingTranslation(options) {
     }
     endpoint.addEventListener("input", reset);
     customKey.addEventListener("input", reset);
+    modelsPath.addEventListener("input", reset);
     fetchButton.onclick = async (event) => {
       if (!event.isTrusted) return;
       reset();
@@ -5883,6 +5953,7 @@ function initReadingTranslation(options) {
         if (signal.aborted) return;
         model.focus();
         models = ids;
+        fetchButton.textContent = label("刷新模型列表", "Refresh models");
         const query = model.value.trim().toLowerCase();
         const filterTyped = query && !models.includes(model.value) && models.some((id) => id.toLowerCase().includes(query));
         show(!filterTyped);
@@ -5900,6 +5971,41 @@ function initReadingTranslation(options) {
       }
     };
     return reset;
+  }
+
+  function diagnosisLines(result, label) {
+    const address = label("地址格式", "Address");
+    const access = label("域名访问", "Host access");
+    const valid = label("有效", "Valid");
+    if (result.invalidAddress) return [[address, result.invalidAddress]];
+    if (result.denied) return [[address, valid], [access, label("请允许扩展访问 API 域名", "Allow the extension to access this API host")]];
+    const errors = {
+      401: label("密钥验证失败", "Authentication failed"), 403: label("无访问权限", "Access denied"),
+      404: label("路径或模型不存在", "Path or model not found"), 429: label("触发限流", "Rate limited"),
+      network: label("检查网络与域名授权", "Check network and host permissions"),
+      response: label("返回格式异常或为空", "Empty or incompatible response"),
+      timeout: label("请求超时", "Timed out"), key: label("请重新填写密钥", "Re-enter key"),
+    };
+    function describe(item) {
+      if (!item) return label("填写模型名后可测试", "Enter a model ID to test");
+      let text = item.count ? label(`${item.count} 个模型`, `${item.count} models`) : label("调用成功", "Success");
+      if (!item.ok) {
+        const code = /^\d{3}$/.test(item.reason) ? `HTTP ${item.reason} ` : "";
+        text = code + (errors[item.reason] || label("服务异常", "Service error"));
+      }
+      return `${text} · ${item.ms} ms`;
+    }
+    const { list, model } = result;
+    let key = label("未填写", "Omitted");
+    if (result.hasKey) {
+      key = model?.ok || list.ok ? label("携带密钥的请求成功", "Request with key succeeded") : label("待验证", "Unverified");
+      if (model?.reason === "401" || list.reason === "401") key = label("存在认证失败的请求", "Authentication failed for a request");
+    }
+    return [
+      [address, valid],
+      [access, result.authorized ? label("已获授权或收到响应", "Allowed or response received") : label("待验证，请检查脚本管理器授权", "Check userscript manager permissions")],
+      ["API Key", key], [label("模型列表", "Model list"), describe(list)], [label("当前模型", "Selected model"), describe(model)],
+    ];
   }
 
   const englishProviders = { edge: "Microsoft Edge", local: "On-device translation", hunyuan: "Hunyuan · SiliconFlow", custom: "Custom LLM" };
@@ -5979,6 +6085,10 @@ function initReadingTranslation(options) {
         textarea{resize:vertical;width:100%;min-height:150px;color:inherit;background:var(--bg);font:inherit;padding:10px;border:1px solid #87939d;border-radius:8px}
         .profile select,.route select{min-width:0;flex:1;margin:0}.route select{max-width:65%}
         .profile{margin-top:10px;gap:6px}.profile button,[data-reset-prompt]{color:var(--blue,#1d9bf0);padding:8px 4px}
+        [data-recent],.diagnose{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:14px}
+        [data-recent]:empty{display:none}[data-recent] button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+        [data-recent] button,.diagnose button{padding:6px 10px;background:#1d9bf014;color:var(--blue,#1d9bf0);border-radius:18px}
+        [data-report]:not(:empty){margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px;padding:12px;background:#87939d13;border-radius:12px;overflow-wrap:anywhere}
         details{margin-top:16px}summary{cursor:pointer;font-weight:650}summary:hover{color:#1d9bf0}
         @media(max-width:440px){.pair{grid-template-columns:1fr;gap:0}form{padding:0 12px}h2{font-size:18px}}
       </style>
@@ -6002,7 +6112,13 @@ function initReadingTranslation(options) {
             <div id="model-options" role="listbox" aria-label="${label("可用模型", "Available models")}" hidden></div>
           </div>
           <p id="model-status" role="status"></p>
-          <p>${label("支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。", "Summaries send post text to this OpenAI Chat Completions compatible endpoint.")}</p>
+          <div data-recent></div>
+          <details><summary>${label("自定义模型列表路径", "Custom model list path")}</summary>
+          <label>${label("同域路径（留空自动识别）", "Same-host path (blank for auto)") }<input name="modelsPath" placeholder="/v1/models" spellcheck="false"></label></details>
+          <div class="diagnose"><button type="button" data-diagnose>${label("连接诊断", "Diagnose")}</button>
+          <button type="button" data-copy-report hidden>${label("复制脱敏报告", "Copy redacted report")}</button></div>
+          <div data-report role="status"></div>
+          <p>${label("支持 OpenAI Chat Completions 兼容接口。诊断会拉取列表，填写模型名后还会发送一次简短测试，可能计费。", "Supports Chat Completions. Diagnostics fetch the model list and, if a model is set, send one short test that may incur charges.")}</p>
         </section>
         <section data-group="ai">
           <h3>${label("模型分配", "Model assignments")}</h3>
@@ -6189,17 +6305,42 @@ function initReadingTranslation(options) {
       if (clearStaleKey()) throw new Error(label("地址已变化，请重新填写密钥", "Endpoint changed. Re-enter the API key."));
       if (fields.customKey.value.trim()) keyEndpoint = endpoint;
       const stored = typeof current.customKey === "object" && endpoint === current.endpoint ? current.customKey : "";
-      return { id: current.id, name: fields.profileName.value.trim(), endpoint, model: fields.model.value.trim(), customKey: fields.customKey.value.trim() || stored };
+      return { id: current.id, name: fields.profileName.value.trim(), endpoint, modelsPath: fields.modelsPath.value.trim(),
+        model: fields.model.value.trim(), customKey: fields.customKey.value.trim() || stored };
     }
     const cancelLoading = setupModelPicker(form, readProfile, label);
+    const recent = form.querySelector("[data-recent]");
+    const report = form.querySelector("[data-report]");
+    const copyReport = form.querySelector("[data-copy-report]");
+    const diagnose = form.querySelector("[data-diagnose]");
     let testing;
-    function selectProfile(profile) {
+    function resetReport() {
       testing?.abort();
+      report.replaceChildren();
+      copyReport.hidden = true;
+      copyReport.onclick = null;
+    }
+    function selectProfile(profile) {
+      resetReport();
       cancelLoading();
       current = profile;
       fields.profileName.value = profile.name;
       fields.endpoint.value = profile.endpoint;
+      fields.modelsPath.value = profile.modelsPath || "";
+      fields.modelsPath.closest("details").open = Boolean(profile.modelsPath);
       fields.model.value = profile.model;
+      recent.replaceChildren();
+      for (const id of profile.recent || []) {
+        if (!recent.childNodes.length) recent.append(label("最近使用", "Recent"));
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = button.title = id;
+        button.onclick = () => {
+          fields.model.value = id;
+          fields.model.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        recent.append(button);
+      }
       keyEndpoint = profile.customKey ? profile.endpoint : "";
       showCredential("customKey", profile.customKey);
       updateChoices();
@@ -6208,7 +6349,11 @@ function initReadingTranslation(options) {
     fields.customKey.addEventListener("input", () => {
       keyEndpoint = fields.customKey.value.trim() ? fields.endpoint.value.trim() : current.customKey ? current.endpoint : "";
     });
-    fields.endpoint.addEventListener("input", clearStaleKey);
+    fields.endpoint.addEventListener("input", () => {
+      recent.replaceChildren();
+      current.recent = [];
+      clearStaleKey();
+    });
     fields.profileName.oninput = () => {
       current.name = fields.profileName.value.trim();
       updateChoices();
@@ -6282,23 +6427,49 @@ function initReadingTranslation(options) {
     }
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
-    test.onclick = async (event) => {
+    test.onclick = diagnose.onclick = async (event) => {
       if (!event.isTrusted) return;
-      testing = new AbortController();
-      test.disabled = true;
+      resetReport();
+      cancelLoading();
+      const diagnostic = event.currentTarget === diagnose;
+      const request = new AbortController();
+      testing = request;
+      const { signal } = request;
+      test.disabled = diagnose.disabled = true;
       output.textContent = label("正在测试连接…", "Testing connection…");
       try {
-        await service.testConnection(readProfile(), testing.signal);
-        if (!testing.signal.aborted) output.textContent = label("连接成功", "Connected");
+        if (!diagnostic) {
+          await service.testConnection(readProfile(), signal);
+          if (!signal.aborted) output.textContent = label("连接成功", "Connected");
+          return;
+        }
+        const results = await service.diagnose(readProfile(), signal);
+        if (signal.aborted) return;
+        const lines = diagnosisLines(results, label);
+        for (const text of lines.flat()) {
+          const cell = document.createElement("span");
+          cell.textContent = text;
+          report.append(cell);
+        }
+        output.textContent = label("诊断完成", "Diagnostics complete");
+        copyReport.hidden = false;
+        copyReport.onclick = async event => {
+          if (!event.isTrusted) return;
+          try {
+            await navigator.clipboard.writeText(lines.map(line => line.join(" · ")).join("\n"));
+            output.textContent = label("已复制脱敏报告", "Redacted report copied");
+          } catch { output.textContent = label("请手动复制诊断结果", "Select and copy the report manually"); }
+        };
+        report.scrollIntoView({ block: "nearest" });
       } catch (err) {
-        if (!testing.signal.aborted) output.textContent = err.message;
+        if (!signal.aborted) output.textContent = err.message;
       } finally {
-        test.disabled = false;
+        if (testing === request) test.disabled = diagnose.disabled = false;
       }
     };
     form.oninput = form.onchange = (event) => {
       if (event.target === fields.profile) return;
-      testing?.abort();
+      resetReport();
       dirty = true;
       output.textContent = label("尚未保存", "Unsaved changes");
     };
@@ -7019,6 +7190,12 @@ function initReadingTranslation(options) {
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.type === "x2img-refresh-translation") refreshConfig();
     });
+  } else if (typeof GM_addValueChangeListener === "function") {
+    for (const key of ["x2img-translation-v1", "x2img-language"]) {
+      GM_addValueChangeListener(key, (_key, _old, _next, remote) => {
+        if (remote) refreshConfig();
+      });
+    }
   }
   window.addEventListener("focus", refreshConfig);
   document.addEventListener("focusin", (event) => {

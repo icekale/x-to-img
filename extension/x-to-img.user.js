@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.14.0
+// @version      0.14.1
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -21,6 +21,7 @@
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=x.com
 // @grant        GM_addStyle
 // @grant        GM_getValue
+// @grant        GM_addValueChangeListener
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_registerMenuCommand
@@ -1565,7 +1566,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function ensureToolsWrap(article, anchor) {
-    let tools = article.querySelector("[data-x2img-tools]");
+    const existing = [...article.querySelectorAll("[data-x2img-tools]")].filter(node => ownedByArticle(node, article));
+    let tools = existing.shift();
+    for (const duplicate of existing) duplicate.remove();
     const inside = anchor.matches('[role="group"]') && !findShareButton(article);
     if (tools && (inside ? tools.parentElement === anchor : tools.previousElementSibling === anchor)) return tools;
     const card = tools?.querySelector("[data-x2img-action]");
@@ -1578,11 +1581,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (card) tools.appendChild(card);
     if (download) tools.appendChild(download);
     if (summary) tools.appendChild(summary);
-    const shareCell = wrappingCell(findShareButton(article));
-    if (shareCell) {
-      const height = getComputedStyle(shareCell).height;
-      if (height && height !== "auto") tools.style.height = height;
-    }
     if (inside) anchor.appendChild(tools);
     else anchor.after(tools);
     return tools;
@@ -2141,6 +2139,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (day !== seenDay) { seenToday.clear(); seenDay = day; }
     if (reason !== "feedback" && seenToday.has(id)) return;
     seenToday.add(id);
+    if (seenToday.size > 2000) seenToday.delete(seenToday.values().next().value);
     const update = async () => {
       const bytes = new TextEncoder().encode(`${day}:${id}`);
       const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -4198,7 +4197,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.14.0</small></div>
+      <div class="brand">Xink <small>v0.14.1</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -4494,6 +4493,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (!target || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
         if (record.type === "characterData" && !target.closest('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="twitterArticleRichTextView"]')) continue;
         const article = rootTweetFrom(target);
+        if (article && [...record.removedNodes].some(node => node.matches?.("[data-x2img-tools]"))) pending.add(article);
         if (record.type !== "childList" && article) pending.add(article);
         for (const node of [...record.addedNodes, ...record.removedNodes]) {
           if (node.matches?.(chrome)) continue;
