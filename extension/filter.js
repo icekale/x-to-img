@@ -83,10 +83,12 @@ function initSmartFilter(cloudRequest, cache) {
     schedule();
   });
   const changes = new MutationObserver((records) => {
+    let changed = false;
     for (const record of records) {
       const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
       const source = target?.closest('[data-testid="tweetText"]');
-      if (source) {
+      if (source && (source.matches(selector) || visible.has(source) || source.hasAttribute("data-x2img-verdict"))) {
+        changed = true;
         source.removeAttribute("data-x2img-verdict");
         if (source.matches(selector)) observer.observe(source);
         else observer.unobserve(source);
@@ -97,8 +99,13 @@ function initSmartFilter(cloudRequest, cache) {
         node.querySelectorAll(selector).forEach((item) => observer.observe(item));
       }
     }
-    for (const node of visible) if (!node.isConnected || !node.matches(selector)) visible.delete(node);
-    schedule();
+    for (const node of visible) {
+      if (!node.isConnected || !node.matches(selector)) {
+        visible.delete(node);
+        observer.unobserve(node);
+      }
+    }
+    if (changed) schedule();
   });
   document.addEventListener("visibilitychange", schedule);
   return (next) => {

@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.13.0
+// @version      0.13.1
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -91,14 +91,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const PAGE_CSS = `
     [data-x2img-tools]{display:inline-flex;align-items:center;align-self:center;vertical-align:middle;flex:0 0 auto;line-height:0;}
     [data-x2img-action],[data-x2img-download]{display:flex;align-items:center;justify-content:center;width:34.75px;height:34.75px;margin:0;line-height:0;flex:0 0 auto;}
-    [data-x2img-tools] button{width:34.75px;height:34.75px;border:0;padding:0;background:transparent;border-radius:999px;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+    [data-x2img-tools] button,button[data-x2img-filter]{box-sizing:border-box;flex:none;width:34.75px;height:34.75px;margin:0;border:0;padding:0;background:transparent;border-radius:999px;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;}
     [data-x2img-tools] button svg{width:18.75px;height:18.75px;display:block;}
     @media(max-width:480px){
-      [data-x2img-tools] :is([data-x2img-action],[data-x2img-download],button){width:28px;height:32px;}
+      [data-x2img-tools] :is([data-x2img-action],[data-x2img-download],button),button[data-x2img-filter]{width:28px;height:32px;}
       [data-x2img-tools] button svg{width:17px;height:17px;}
     }
     [data-x2img-tools] button:hover{background:rgba(29,155,240,.1);color:rgb(29,155,240);}
-    [data-x2img-tools] button:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
+    [data-x2img-tools] button:focus-visible,button[data-x2img-filter]:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
     [data-x2img-tools] button[data-busy="1"]{cursor:wait;opacity:.75;}
     [data-x2img-tools] .x2img-spin{transform-origin:center;animation:x2img-rot .7s linear infinite;}
     html:not([data-x2img-summaries]) :is([data-x2img-summary],[data-xink-thread]){display:none;}
@@ -126,7 +126,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-filter-bar] button{border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-weight:600;padding:8px 4px;flex:none;}
     [data-x2img-filter-bar] button:last-child{color:#1d9bf0;}
     [data-x2img-filter-bar] button:hover{text-decoration:underline;}
-    button[data-x2img-filter]{display:flex;align-items:center;justify-content:center;align-self:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;cursor:pointer;background:transparent;color:#8b98a5;}
+    button[data-x2img-filter]{align-self:center;color:#8b98a5;}
     button[data-x2img-filter] svg{width:18px;height:18px;}
     button[data-x2img-filter]:is(:hover,[aria-expanded="true"]){background:rgba(29,155,240,.1);color:#1d9bf0;}
     #x2img-filter-menu{position:fixed;z-index:2147483647;box-sizing:border-box;width:min(288px,calc(100vw - 16px));overflow:auto;border-radius:16px;padding:6px 0;background:#15202b;color:#e7e9ea;box-shadow:0 2px 14px #0005,0 0 3px #8b98a580;font:15px/1.35 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
@@ -3166,7 +3166,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function inReadingArea(article) {
-    if (!article.isConnected || document.hidden || article.hasAttribute("data-x2img-folded")) return false;
+    if (!article.isConnected || document.hidden || document.getElementById("x2img-panel") || article.hasAttribute("data-x2img-folded")) return false;
     const rect = article.getBoundingClientRect();
     const visible = Math.min(rect.bottom, innerHeight) - Math.max(rect.top, 48);
     return rect.height > 0 && visible >= Math.min(innerHeight * 0.35, rect.height * 0.5);
@@ -4143,6 +4143,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     panel?.dispatchEvent(new Event("x2img-flush"));
     panel?.close();
     panel?.remove();
+    if (panel) checkReadingArea();
     return true;
   }
 
@@ -4197,7 +4198,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.13.0</small></div>
+      <div class="brand">Xink <small>v0.13.1</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -4384,6 +4385,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     panel.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeSettingsPanel));
     document.documentElement.appendChild(panel);
     panel.showModal();
+    checkReadingArea();
     selectTab(tabs.find((tab) => tab.dataset.tab === initial) || tabs[0]);
     const fileInput = panel.querySelector('[type="file"]');
     panel.querySelector("[data-export]").onclick = (event) => {
@@ -4409,12 +4411,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (!panel.open || !confirm(ui("用备份覆盖通用设置、长期过滤规则、图卡与阅读偏好？", "Replace general settings, permanent filters, cards and reading preferences with this backup?"))) return;
       if (!closeSettingsPanel()) return;
       saveSettings(values);
-      if (!settings.readingBand) closeSpot();
-      else if (spot.root) {
-        if (spot.windowed) spot.bandH = settings.spotHeight;
-        paintSpot();
-        syncSpotChrome();
-      }
+      refreshSpotPreferences();
       openSettingsPanel("data");
       document.querySelector("#x2img-panel output").textContent = ui("配置已导入", "Settings imported");
     };
@@ -4439,8 +4436,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     renderTemporary();
   }
 
+  function refreshSpotPreferences() {
+    if (!settings.readingBand) closeSpot();
+    else if (spot.root) {
+      if (spot.windowed) spot.bandH = settings.spotHeight;
+      paintSpot();
+      syncSpotChrome();
+    }
+  }
+
   function boot() {
     loadSettings();
+    window.addEventListener("storage", event => {
+      if (event.key === READ_KEY) {
+        readIds.clear();
+        for (const id of readHistory()) readIds.add(id);
+        if (settings.markRead) injectAll();
+      } else if (event.key === SETTINGS_KEY) {
+        const before = settings;
+        loadSettings();
+        if (before.hideDuplicates !== settings.hideDuplicates) recentPosts.clear();
+        refreshSpotPreferences();
+        scheduleExpiry();
+        injectAll();
+        const output = document.querySelector("#x2img-panel output");
+        if (output) output.textContent = ui("其他标签页已更新，请重新打开设置", "Changes in another tab. Reopen settings.");
+      }
+    });
     document.addEventListener("xink-open-service", event => {
       if (event.detail !== "ai" && event.detail !== "translate") return;
       event.preventDefault();
@@ -4457,7 +4479,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
     const tweetSelector = 'article[data-testid="tweet"]';
-    const chrome = '[data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked]';
+    const chrome = '[data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
     const route = () => `${location.pathname}${location.search}:${pageZone()}`;
     let lastRoute = route();
     let timer = 0;
@@ -5352,10 +5374,12 @@ function initSmartFilter(cloudRequest, cache) {
     schedule();
   });
   const changes = new MutationObserver((records) => {
+    let changed = false;
     for (const record of records) {
       const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
       const source = target?.closest('[data-testid="tweetText"]');
-      if (source) {
+      if (source && (source.matches(selector) || visible.has(source) || source.hasAttribute("data-x2img-verdict"))) {
+        changed = true;
         source.removeAttribute("data-x2img-verdict");
         if (source.matches(selector)) observer.observe(source);
         else observer.unobserve(source);
@@ -5366,8 +5390,13 @@ function initSmartFilter(cloudRequest, cache) {
         node.querySelectorAll(selector).forEach((item) => observer.observe(item));
       }
     }
-    for (const node of visible) if (!node.isConnected || !node.matches(selector)) visible.delete(node);
-    schedule();
+    for (const node of visible) {
+      if (!node.isConnected || !node.matches(selector)) {
+        visible.delete(node);
+        observer.unobserve(node);
+      }
+    }
+    if (changed) schedule();
   });
   document.addEventListener("visibilitychange", schedule);
   return (next) => {
@@ -5527,7 +5556,9 @@ function initReadingTranslation(options) {
     observer.observe(node);
   }
   const changes = new MutationObserver((records) => {
+    let removed = false;
     for (const record of records) {
+      if (record.removedNodes.length) removed = true;
       const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
       const source = target?.closest('[data-testid="tweetText"], [data-xink-full]');
       if (source) track(source);
@@ -5537,7 +5568,7 @@ function initReadingTranslation(options) {
         node.querySelectorAll(selector).forEach(track);
       }
     }
-    for (const node of rows.keys()) if (!node.isConnected) clear(node);
+    if (removed) for (const node of rows.keys()) if (!node.isConnected) clear(node);
   });
   document.addEventListener("visibilitychange", drain);
   return (next) => {

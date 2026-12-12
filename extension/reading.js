@@ -137,7 +137,9 @@ function initReadingTranslation(options) {
     observer.observe(node);
   }
   const changes = new MutationObserver((records) => {
+    let removed = false;
     for (const record of records) {
+      if (record.removedNodes.length) removed = true;
       const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
       const source = target?.closest('[data-testid="tweetText"], [data-xink-full]');
       if (source) track(source);
@@ -147,7 +149,7 @@ function initReadingTranslation(options) {
         node.querySelectorAll(selector).forEach(track);
       }
     }
-    for (const node of rows.keys()) if (!node.isConnected) clear(node);
+    if (removed) for (const node of rows.keys()) if (!node.isConnected) clear(node);
   });
   document.addEventListener("visibilitychange", drain);
   return (next) => {
