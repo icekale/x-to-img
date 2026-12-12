@@ -29,7 +29,8 @@ API keys are encrypted locally. Keep full userscript backups private because the
 
 - **Review filtered posts.** Spam, ads and posts matching your rules collapse in place with a reason. Expand or collapse a post, unblock its author, or remove the matching keyword directly from the notice.
 - **Choose where to filter.** In Settings, toggle For You, Following, search, profiles, main posts, replies and other pages independently. Followed accounts skip spam detection by default. Allowlisted accounts bypass account, keyword and spam rules and have adult-content warnings lifted.
-- **Quick filters.** Open the funnel beside More or Share to collapse one post until reload, block or allow an account locally, or add selected post text as a keyword. Filtering makes no model requests.
+- **Quick filters.** Use the funnel to mute accounts or keywords for 1 hour, 24 hours, 7 days or indefinitely. Enable duplicate detection, check daily counts or remove temporary rules in Settings. Mark false positives to exempt individual posts.
+- **AI review is off by default.** When enabled, local rules flag visible posts for your custom model. Each request sends up to 5 excerpts of 600 characters each. Excerpts may contain personal information and incur charges. The daily cap defaults to 20 requests. Posts stay visible on failure or when the cap is reached.
 - **Download photos, videos, and GIFs.** Same toolbar as Share, only when the post has media. Several files go into a ZIP. Name them with `{handle} {id} {name} {date} {n}`.
 - **Photo grid** when a post has more than one image.
 - **Lift age covers** on the post and the sensitive-profile prompt. This page only; it doesn't change your X account settings. The video stays put.

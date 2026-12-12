@@ -94,7 +94,10 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 - **可恢复过滤。** 引流、广告和命中屏蔽规则的贴文原位折叠，显示原因。点「展开」查看原帖，点「收起」再次折叠。也可以直接取消账号屏蔽或移除屏蔽词。
 - **分区过滤。** 在「设置 → 内容净化」分别控制首页推荐、正在关注、搜索、个人主页、详情主帖、回复区和其他页面。各分区默认开启，共用本地规则。已关注账号默认跳过引流检测。白名单优先于账号、屏蔽词和引流规则，也会揭开成人内容提示。
-- **快捷过滤。** 点贴文「更多」旁的漏斗，部分布局下入口在分享旁。可以临时折叠单条贴文（刷新后失效）、本地屏蔽账号、加入白名单，或选中正文后点漏斗添加屏蔽词。账号和关键词规则保存在本地，过滤不调用模型。
+- **快捷过滤。** 点贴文「更多」或分享旁的漏斗。可折叠单条贴文至刷新、将账号加入白名单，或选择屏蔽时长后屏蔽账号和关键词。支持永久、1 小时、24 小时和 7 天。在「内容净化」可提前解除临时屏蔽。
+- **重复贴文。** 在「内容净化」中按需开启。比较当前页面最近 150 条符合条件的贴文，折叠不同账号的相同或高度相似正文。跳过短句、截断贴文及引用贴文。
+- **统计与反馈。** 「内容净化」显示当天各类过滤和误判数量。点折叠条上的「误判」可持续放行此贴文，本地保留最近 500 条放行记录，可清除。
+- **AI 智能过滤。** 默认关闭。在「AI 设置」选择类别、填写可选的复核规则并设置每日请求上限（默认 20 次）。本地规则先筛选，只有进入视口的疑似贴文才会发送到自定义模型，每批最多 5 条，每条最多 600 个字符。会尝试替换链接、账号、邮箱和长号码，正文仍可能包含个人信息。相同正文的结果在当前页缓存，服务失败或超额时放行。请求可能产生费用，已发出的失败请求也占用额度。
 - **一键下原图、视频、GIF。** 分享旁边那个下载按钮，没媒体的帖不出现。多个文件打成 ZIP，文件名能写 `{handle} {id} {name} {date} {n}`。
 - **多图排成网格。**
 - **揭开年龄遮罩。** 帖里的成人内容提示、个人资料敏感页，只在当前页拿掉，不改你的 X 账号设置。片子还在。
@@ -136,7 +139,9 @@ Existing API keys migrate to local AES-256-GCM encryption on first use. The exte
 
 - **Review filtered posts.** Spam, ads and posts matching your rules collapse in place with a reason. Expand or collapse a post, unblock its author, or remove the matching keyword directly from the notice.
 - **Choose where to filter.** In Settings, toggle For You, Following, search, profiles, main posts, replies and other pages independently. All sections start enabled and share local rules. Followed accounts skip spam detection by default. Allowlisted accounts bypass account, keyword and spam rules and have adult-content warnings lifted.
-- **Quick filters.** Open the funnel beside More or Share to collapse one post until reload, block or allow an account locally, or add selected post text as a keyword. Account and keyword rules persist locally. Filtering makes no model requests.
+- **Quick filters.** Use the funnel beside More or Share to collapse one post until reload, allow an account, or mute accounts and keywords for 1 hour, 24 hours, 7 days or indefinitely. Cancel temporary rules in Settings.
+- **Duplicates and feedback.** Optionally collapse similar posts from different authors among the last 150 eligible posts on the page. View daily counts by reason and mark false positives to exempt individual posts. The latest 500 exceptions are kept locally.
+- **AI review is off by default.** Select categories and an optional custom rule in AI Settings. Local rules flag visible candidates for your custom model, up to 5 excerpts per request and 600 characters per excerpt. Links, handles, email addresses and long numbers are masked where detected. Text may still contain personal information. Results are cached on the page. Failed requests count toward the daily cap (20 by default) and may incur charges. Posts stay visible on failure or when the cap is reached.
 - **Download photos, videos, and GIFs.** The download icon only shows when the post has media. ZIP when there's more than one file. Names can use `{handle} {id} {name} {date} {n}`.
 - **Photo grid** for multi-image posts.
 - **Lift age covers** and the sensitive-profile prompt on this page only. The video stays put.

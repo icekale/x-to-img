@@ -44,6 +44,25 @@ function userscriptStorage() {
   return { service, storage, name, requests, translation };
 }
 
+test("filter jobs recheck opt-in, configuration, daily quota and result shape", async () => {
+  const { service, storage, name, requests } = userscriptStorage();
+  const saved = await service.load();
+  const options = { ...saved, filterEnabled: true, filterLimit: 1 };
+  const job = { type: "filter", filter: service.publicConfig(options).filter, posts: ["promo"] };
+  const signal = new AbortController().signal;
+  await assert.rejects(service.run(options, job, signal), /设置已变化/);
+  storage.set(name, { ...options, model: "changed" });
+  await assert.rejects(service.run(options, job, signal), /设置已变化/);
+  storage.set(name, options);
+  await assert.rejects(service.run(options, { ...job, posts: Array(6).fill("text") }, signal), /无效/);
+  assert.equal(requests.length, 0);
+  await assert.rejects(service.run(options, job, signal), /解析/);
+  await assert.rejects(service.run(options, job, signal), /上限/);
+  assert.equal(requests.length, 1);
+  assert.equal((await service.filterUsage()).count, 1);
+  assert.equal(JSON.parse(requests[0].data).stream, false);
+});
+
 test("legacy API keys migrate once and only the selected provider receives its credential", async () => {
   const { service, storage, name, requests, translation } = userscriptStorage();
   const saved = await service.load();

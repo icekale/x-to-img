@@ -207,6 +207,17 @@
           <p>超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。</p>
         </section>
         <section>
+          <h3>智能过滤</h3>
+          <label class="row">AI 复核疑似贴文<input type="checkbox" name="filterEnabled"></label>
+          <p>开启后，可见的疑似贴文会向自定义模型发送脱敏正文片段，每批最多 5 条，可能产生费用。</p>
+          <p data-usage></p>
+          <div data-rules>
+            ${Object.entries(service.categories).map(([key, label]) => `<label class="row">${label}<input type="checkbox" name="category" value="${key}"></label>`).join("")}
+            <label>自定义复核规则<input type="text" name="filterRule" maxlength="300" placeholder="例如：交易群推广，保留风险提示"></label>
+            <label>每日请求上限<input type="number" name="filterLimit" min="1" max="500" step="1" required></label>
+          </div>
+        </section>
+        <section>
         <h3>发帖翻译</h3>
         <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
         <label>翻译源<select name="provider"></select></label>
@@ -235,6 +246,15 @@
     addChoices(fields.target, languages, saved.target);
     addChoices(fields.summaryTarget, languages, saved.summaryTarget);
     fields.summaryEnabled.checked = saved.summaryEnabled;
+    fields.filterEnabled.checked = saved.filterEnabled === true;
+    fields.filterRule.value = saved.filterRule;
+    fields.filterLimit.value = saved.filterLimit;
+    for (const input of fields.category) input.checked = saved.filterCategories.includes(input.value);
+    fields.filterEnabled.onchange = () => { form.querySelector("[data-rules]").hidden = !fields.filterEnabled.checked; };
+    fields.filterEnabled.onchange();
+    service.filterUsage().then(({ count }) => {
+      form.querySelector("[data-usage]").textContent = `今日已请求 ${count} 次`;
+    }).catch(() => {});
     fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
     fields.autoTranslate.checked = saved.autoTranslate === true && saved.enabled;
@@ -270,6 +290,10 @@
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       next.autoTranslate = fields.enabled.checked && fields.autoTranslate.checked;
+      next.filterEnabled = fields.filterEnabled.checked;
+      next.filterLimit = fields.filterLimit.valueAsNumber;
+      next.filterRule = fields.filterRule.value.trim();
+      next.filterCategories = [...fields.category].filter((input) => input.checked).map((input) => input.value);
       for (const key of ["provider", "target", "endpoint", "model", "summaryTarget"]) {
         next[key] = fields[key].value.trim();
       }
@@ -889,6 +913,7 @@
   }
 
   const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify });
+  const configureFilter = initSmartFilter(cloudRequest);
 
   let latestRefresh = 0;
   async function refreshConfig() {
@@ -905,6 +930,7 @@
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     config = next;
     configureSummary(next.summary);
+    configureFilter(next.filter);
     instances.forEach((item) => changed ? item.cancel() : item.paint());
     scan();
   }
