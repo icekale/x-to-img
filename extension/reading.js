@@ -2,10 +2,9 @@
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { cloudRequest, localTranslate, protect } = options;
+  const { cloudRequest, localTranslate, protect, cache } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
   const rows = new Map();
-  const cache = new Map();
   const queue = new Set();
   let config;
   let running = 0;

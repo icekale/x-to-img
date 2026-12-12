@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.12.0
+// @version      0.13.0
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -150,24 +150,46 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     html[data-x2img-grid="1"] article[data-x2img-grid] [data-testid="ScrollSnap-List"] > [role="presentation"]{width:auto !important;min-width:0 !important;}
     .x2img-age-cover{display:none !important;}
     article[data-x2img-unmask="1"] [data-testid="previewInterstitial"] [style*="blur"]{filter:none !important;}
-    #x2img-panel{position:fixed;right:18px;bottom:18px;z-index:2147483646;width:min(380px,calc(100vw - 24px));max-height:min(84vh,720px);display:flex;flex-direction:column;overflow:hidden;padding:0;border-radius:16px;background:#15202b;color:#e7e9ea;box-shadow:0 16px 48px rgba(0,0,0,.38);font:13px/1.45 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
-    #x2img-panel[data-light="1"]{background:#fff;color:#0f1419;box-shadow:0 16px 48px rgba(15,20,25,.16);}
-    #x2img-panel .head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 10px;flex-shrink:0;}
-    #x2img-panel h2{margin:0;font-size:17px;font-weight:700;}
-    #x2img-panel .x{width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:inherit;cursor:pointer;font:700 20px/1 TwitterChirp,sans-serif;}
-    #x2img-panel .x:hover{background:rgba(239,243,244,.1);}
-    #x2img-panel[data-light="1"] .x:hover{background:rgba(15,20,25,.08);}
-    #x2img-panel .body{flex:1;min-height:0;overflow:auto;padding:0 16px 8px;}
-    #x2img-panel h3{margin:16px 0 8px;font-size:13px;font-weight:700;color:#8b98a5;}
-    #x2img-panel .body h3:first-child{margin-top:4px;}
-    #x2img-panel label.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;}
-    #x2img-panel .zones{display:grid;grid-template-columns:1fr 1fr;column-gap:20px;margin-bottom:8px;}
-    #x2img-panel .zones label{margin:0;padding:6px 0;cursor:pointer;}
-    #x2img-panel input[type="checkbox"]{width:16px;height:16px;accent-color:#1d9bf0;}
-    #x2img-panel :is(input,textarea,select){box-sizing:border-box;}
-    #x2img-panel select,#x2img-panel input[type="text"],#x2img-panel textarea{width:100%;margin:4px 0 8px;padding:8px 10px;border:1px solid #38444d;border-radius:10px;background:#0f1419;color:#e7e9ea;font:inherit;}
-    #x2img-panel[data-light="1"] select,#x2img-panel[data-light="1"] input[type="text"],#x2img-panel[data-light="1"] textarea{background:#f7f9f9;border-color:#cfd9de;color:#0f1419;}
-    #x2img-panel textarea{min-height:72px;resize:vertical;}
+    #x2img-panel{--paper:#fff;--ink:#0f1419;--mute:#536471;--line:#e1e8ed;--edge:#b6c4cc;--blue:#087ac6;--hover:#f5f8fa;color-scheme:light;
+      position:fixed;inset:0;margin:auto;z-index:2147483646;width:min(860px,94vw);height:min(650px,90dvh);box-sizing:border-box;display:grid;grid-template-columns:226px minmax(0,1fr);grid-template-rows:66px minmax(0,1fr);overflow:hidden;border-radius:18px;background:var(--paper);color:var(--ink);box-shadow:0 12px 50px #0003,0 0 0 100vmax #53647177;font:15px/1.45 TwitterChirp,-apple-system,"PingFang SC",sans-serif;letter-spacing:0;}
+    #x2img-panel[data-theme=dim],#x2img-panel[data-theme=black]{--paper:#15202b;--ink:#f7f9f9;--mute:#9baebb;--line:#38444d;--edge:#536471;--blue:#50b5fa;--hover:#ffffff0d;color-scheme:dark;}
+    #x2img-panel[data-theme=black]{--paper:#000;--line:#2f3336;--mute:#a3a9ae;}
+    #x2img-panel{border:0;padding:0;max-width:none;max-height:none;}
+    #x2img-panel::backdrop{background:transparent;}
+    #x2img-panel *{box-sizing:border-box;letter-spacing:0;}
+    #x2img-panel [hidden]{display:none!important;}
+    #x2img-panel :is(button,select,input,textarea){font:inherit;color:inherit;}
+    #x2img-panel button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;gap:10px;}
+    #x2img-panel svg{width:20px;height:20px;flex:none;}
+    #x2img-panel :focus-visible{outline:2px solid #1d9bf0;outline-offset:2px;}
+    #x2img-panel .brand,#x2img-panel .head{display:flex;align-items:center;gap:10px;padding:0 24px;}
+    #x2img-panel .brand{font-size:23px;font-weight:800;border-right:1px solid var(--line);}
+    #x2img-panel small,#x2img-panel output,#x2img-panel .hint{font-size:13px;color:var(--mute);font-weight:400;}
+    #x2img-panel .head{border-bottom:1px solid var(--line);}
+    #x2img-panel h2{margin:0 auto 0 0;font-size:20px;font-weight:750;line-height:1.2;}
+    #x2img-panel .x{width:36px;height:36px;justify-content:center;border-radius:50%;padding:0;}
+    #x2img-panel .x:hover,#x2img-panel [data-tab]:hover{background:var(--hover);}
+    #x2img-panel [role=tablist]{border-right:1px solid var(--line);overflow:auto;padding:8px 0;}
+    #x2img-panel [data-tab]{width:100%;min-height:52px;gap:14px;padding:0 24px;border-right:3px solid transparent;white-space:nowrap;font-size:16px;}
+    #x2img-panel [data-tab][aria-selected=true]{font-weight:700;border-color:#1d9bf0;background:#1d9bf014;color:var(--blue);}
+    #x2img-panel .body{overflow:auto;overscroll-behavior:contain;padding:0 26px 28px;}
+    #x2img-panel h3{margin:18px 0 6px;padding-top:18px;border-top:1px solid var(--line);font-size:17px;font-weight:700;}
+    #x2img-panel section>h3:first-child{margin-top:0;border:0;}
+    #x2img-panel .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:6px 0;}
+    #x2img-panel label.row{cursor:pointer;}
+    #x2img-panel .zones{display:grid;grid-template-columns:1fr 1fr;column-gap:26px;}
+    #x2img-panel input[type=checkbox]{appearance:none;width:38px;height:22px;flex:none;border:0;margin:0;padding:3px;border-radius:16px;background:#788895;cursor:pointer;}
+    #x2img-panel input[type=checkbox]::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white;}
+    #x2img-panel input:checked{background:#1d9bf0;}
+    #x2img-panel input:checked::before{transform:translateX(16px);}
+    #x2img-panel select,#x2img-panel input[type=text],#x2img-panel textarea{width:100%;margin:6px 0 10px;padding:10px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--paper);}
+    #x2img-panel .row select{margin:0;width:auto;max-width:60%;}
+    #x2img-panel textarea{min-height:85px;resize:vertical;}
+    #x2img-panel .themes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0;}
+    #x2img-panel .themes button{flex-direction:column;gap:8px;padding:0;font-size:14px;}
+    #x2img-panel .themes i{width:100%;height:65px;background:var(--swatch);border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;color:var(--sample);}
+    #x2img-panel .themes [aria-pressed=true] i{outline:2px solid #1d9bf0;outline-offset:2px;}
+    #x2img-panel .themes [aria-pressed=true]{font-weight:700;color:var(--blue);}
     #x2img-panel .papers,#x2img-spot .papers{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
     #x2img-panel .papers{margin:8px 0 12px;}
     #x2img-panel .pchip,#x2img-spot .pchip{width:22px;height:22px;padding:0;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(15,20,25,.16);}
@@ -177,13 +199,26 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-panel .slide{display:flex;align-items:center;gap:10px;margin:8px 0 12px;}
     #x2img-panel input[type="range"]{flex:1;accent-color:#1d9bf0;}
     #x2img-panel .slide b{min-width:3.6em;text-align:right;color:#8b98a5;font-weight:650;}
-    #x2img-panel button.link{border:0;background:transparent;color:#1d9bf0;cursor:pointer;padding:0 0 8px;font:650 12px/1.4 TwitterChirp,sans-serif;}
-    #x2img-panel .hint{color:#8b98a5;font-size:12px;margin:0 0 8px;}
-    #x2img-panel .bar{display:flex;gap:8px;margin:0;padding:12px 16px 14px;flex-shrink:0;border-top:1px solid #38444d;background:inherit;}
-    #x2img-panel[data-light="1"] .bar{border-top-color:#eff3f4;}
-    #x2img-panel button.act{flex:1;border:0;border-radius:999px;padding:9px 12px;font:700 13px/1 TwitterChirp,sans-serif;cursor:pointer;}
-    #x2img-panel button.pri{background:#1d9bf0;color:#fff;}
-    #x2img-panel button.ghost{background:transparent;color:#1d9bf0;box-shadow:inset 0 0 0 1px #38444d;}
+    #x2img-panel .link{color:var(--blue);padding:10px 0;font-weight:600;}
+    #x2img-panel .link:hover{text-decoration:underline;}
+    #x2img-panel .tools{display:flex;flex-direction:column;align-items:flex-start;gap:4px;}
+    #x2img-panel .hint{margin:4px 0 10px;}
+    #x2img-panel .status{color:var(--mute);font-size:14px;text-align:end;overflow-wrap:anywhere;}
+    @media(max-width:680px){
+      #x2img-panel{width:100%;height:100dvh;border-radius:0;grid-template-columns:minmax(0,1fr);grid-template-rows:56px 48px minmax(0,1fr);}
+      #x2img-panel .brand{display:none;}
+      #x2img-panel .head{padding:0 16px;}
+      #x2img-panel [role=tablist]{display:flex;border:0;border-bottom:1px solid var(--line);padding:0;scrollbar-width:none;}
+      #x2img-panel [data-tab]{width:auto;flex:none;gap:6px;font-size:14px;min-height:0;padding:0 14px;border:0;border-bottom:3px solid transparent;}
+      #x2img-panel [data-tab][aria-selected=true]{border-bottom-color:#1d9bf0;}
+      #x2img-panel .body{padding:0 16px 32px;}
+      #x2img-panel .themes{gap:9px;}
+      #x2img-panel .themes button{font-size:13px;}
+      #x2img-panel .zones{column-gap:16px;}
+    }
+    #x2img-panel:is([data-current=ai],[data-current=translate]) .body{padding-bottom:0;scroll-padding-bottom:80px;}
+    #x2img-panel [data-service]>h3:first-child{margin-top:0;border:0;}
+    #x2img-panel [data-tab]:focus-visible{outline-offset:-3px;}
     @property --x2img-t{syntax:"<length>";inherits:true;initial-value:0px;}
     @property --x2img-b{syntax:"<length>";inherits:true;initial-value:112px;}
     #x2img-spot{position:fixed;inset:0;z-index:2147483644;pointer-events:none;color:#8b98a5;--pf:0,0,0;--dim:.86;--f:130px;--band:rgba(255,255,255,.075);--snap:.18s;--x2img-gl:0px;--x2img-gr:10px;}
@@ -1710,6 +1745,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
   const MEDIA_FETCH_MAX = 80 * 1024 * 1024;
   const DEFAULT_SETTINGS = {
+    uiLanguage: "zh", panelTheme: "auto", spotShortcut: "S", settingsShortcut: "",
     ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, false])),
     hideAdult: true,
     hideAds: true,
@@ -1747,6 +1783,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     { id: "night", name: "夜色", pf: "24,23,22", paper: "#181716", ink2: "#948D85", band: "rgba(255,255,255,.14)", dim: ".68" },
   ];
   const SPOT_PAPER_IDS = SPOT_PAPERS.map((item) => item.id);
+  const settingChoices = {
+    uiLanguage: ["zh", "en"], panelTheme: ["auto", "light", "dim", "black"],
+    adultLevel: ["balanced", "conservative"], cardTheme: ["auto", "light", "dark"],
+    spotPaperLight: SPOT_PAPER_IDS, spotPaperDark: SPOT_PAPER_IDS,
+  };
+  const backupKeys = Object.keys(DEFAULT_SETTINGS).filter(key => !["temporary", "exceptions", "spotFollow"].includes(key));
+
+  function validPreference(key, value) {
+    if (Object.hasOwn(settingChoices, key)) return settingChoices[key].includes(value);
+    if (key.endsWith("Shortcut")) return typeof value === "string" && /^[A-Z]?$/.test(value);
+    if (key === "spotHeight") return Number.isInteger(value) && value === clampSpotHeight(value);
+    if (key === "fileName") return typeof value === "string" && value.length > 0 && value.length <= 180;
+    if (key === "spotMix") return Array.isArray(value) && value.length <= 3 && value.every(id => SPOT_PAPER_IDS.includes(id));
+    if (key === "filterZones") return value && typeof value === "object" && !Array.isArray(value) &&
+      Object.keys(value).length === Object.keys(FILTER_ZONES).length && Object.keys(FILTER_ZONES).every(zone => typeof value[zone] === "boolean");
+    if (Array.isArray(DEFAULT_SETTINGS[key])) return Array.isArray(value) && value.length <= 80 && value.every(item => typeof item === "string");
+    return typeof value === "boolean";
+  }
+
+  function parseBackup(text) {
+    const backup = JSON.parse(text);
+    const values = backup?.settings;
+    if (backup?.format !== "xink-settings" || backup.version !== 1 || !values ||
+        Object.keys(values).length !== backupKeys.length || !backupKeys.every(key => validPreference(key, values[key])) ||
+        (values.settingsShortcut && values.settingsShortcut === values.spotShortcut)) throw new Error("Invalid Xink backup");
+    return values;
+  }
   const ADULT_STRONG = [
     "onlyfans", "fansly", "fanvue", "justforfans", "porn", "nudes", "nudeleak",
     "约炮", "约啪", "援交", "裸聊", "福利姬", "黄片", "外围", "包夜", "无套",
@@ -1829,6 +1892,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     settings = {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      uiLanguage: parsed.uiLanguage === "en" ? "en" : "zh",
+      panelTheme: validPreference("panelTheme", parsed.panelTheme) ? parsed.panelTheme : "auto",
+      spotShortcut: validPreference("spotShortcut", parsed.spotShortcut) ? parsed.spotShortcut : "S",
+      settingsShortcut: validPreference("settingsShortcut", parsed.settingsShortcut) ? parsed.settingsShortcut : "",
       adultLevel: parsed.adultLevel === "conservative" ? "conservative" : "balanced",
       ...filterSettings(parsed),
       fileName: String(parsed.fileName || DEFAULT_SETTINGS.fileName).slice(0, 180) || DEFAULT_SETTINGS.fileName,
@@ -1841,6 +1908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       spotFollow: false,
       spotMix: normalizeList(parsed.spotMix).filter((id) => SPOT_PAPER_IDS.includes(id)).slice(0, 3),
     };
+    if (settings.settingsShortcut === settings.spotShortcut) settings.settingsShortcut = "";
     return settings;
   }
 
@@ -2060,8 +2128,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!output) return;
     const { counts, feedback } = dailyStats();
     const total = Object.keys(filterNames).reduce((sum, key) => sum + (counts[key] || 0), 0);
-    const detail = Object.entries(filterNames).filter(([key]) => counts[key]).map(([key, name]) => `${name} ${counts[key]}`);
-    output.textContent = [`今日过滤 ${total} 条`, ...detail, `误判 ${feedback} 条`].join(" · ");
+    const names = ui(filterNames, { manual: "Manual", ad: "Ads", adult: "Spam", account: "Accounts", custom: "Words", temporary: "Temporary", duplicate: "Duplicates", ai: "AI" });
+    const detail = Object.entries(names).filter(([key]) => counts[key]).map(([key, name]) => `${name} ${counts[key]}`);
+    output.textContent = [ui(`今日过滤 ${total} 条`, `Filtered today: ${total}`), ...detail, ui(`误判 ${feedback} 条`, `False positives: ${feedback}`)].join(" · ");
   }
 
   const seenToday = new Set();
@@ -2117,10 +2186,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (const item of settings.temporary) {
       const row = document.createElement("div");
       row.className = "temporary";
-      row.textContent = `${item.list === "blockedHandles" ? "@" : ""}${item.value} · ${new Date(item.until).toLocaleString()} 到期`;
+      const expiry = new Date(item.until).toLocaleString(ui("zh-CN", "en"));
+      row.textContent = `${item.list === "blockedHandles" ? "@" : ""}${item.value} · ${ui(`${expiry} 到期`, `Expires ${expiry}`)}`;
       const cancel = document.createElement("button");
       cancel.className = "link";
-      cancel.textContent = "解除";
+      cancel.textContent = ui("解除", "Remove");
       cancel.onclick = () => removeTemporary(item);
       row.append(cancel);
       root.append(row);
@@ -2310,10 +2380,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       };
       menu.append(form);
     }
-    item("过滤设置", () => {
-      openSettingsPanel();
-      document.querySelector("#x2img-panel [data-filters]").scrollIntoView({ block: "start" });
-    });
+    item("过滤设置", () => openSettingsPanel("filter"));
     document.documentElement.append(menu);
     const rect = button.getBoundingClientRect();
     const above = rect.top > innerHeight - rect.bottom && rect.bottom + menu.offsetHeight + 12 > innerHeight;
@@ -3543,7 +3610,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return SPOT_PAPERS.map((item, index) => {
       const mix = settings.spotMix.includes(item.id) ? "1" : "0";
       const on = item.id === current ? "true" : "false";
-      return `<button type="button" class="pchip" data-paper="${item.id}" aria-label="${item.name}" title="${index + 1} ${item.name}" aria-pressed="${on}" data-mix="${mix}" style="background:${item.paper}"></button>`;
+      const name = ui(item.name, item.id);
+      return `<button type="button" class="pchip" data-paper="${item.id}" aria-label="${name}" title="${index + 1} ${name}" aria-pressed="${on}" data-mix="${mix}" style="background:${item.paper}"></button>`;
     }).join("");
   }
 
@@ -3902,7 +3970,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function onSpotKey(e) {
-    if (!spot.root || e.isComposing) return;
+    if (!spot.root || e.isComposing || document.getElementById("x2img-panel")) return;
     if (editingText()) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -4071,144 +4139,231 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function closeSettingsPanel() {
     const panel = document.getElementById("x2img-panel");
+    if (panel && !panel.dispatchEvent(new Event("xink-before-close", { cancelable: true }))) return false;
     panel?.dispatchEvent(new Event("x2img-flush"));
+    panel?.close();
     panel?.remove();
+    return true;
   }
 
-  function readPanelSettings(panel) {
-    const read = (key) => panel.querySelector(`[data-k="${key}"]`);
-    const checked = (key) => Boolean(read(key)?.checked);
-    return {
-      hideAdult: checked("hideAdult"),
-      hideAds: checked("hideAds"),
-      hideDuplicates: checked("hideDuplicates"),
-      skipFollowing: checked("skipFollowing"),
-      adultLevel: read("adultLevel")?.value || "balanced",
-      customWords: read("customWords")?.value || "",
-      whitelist: read("whitelist")?.value || "",
-      blockedHandles: read("blockedHandles")?.value || "",
-      filterZones: Object.fromEntries(Object.keys(FILTER_ZONES).map((zone) => [zone, checked(`zone-${zone}`)])),
-      mediaDownload: checked("mediaDownload"),
-      zipMulti: checked("zipMulti"),
-      fileName: read("fileName")?.value || DEFAULT_SETTINGS.fileName,
-      mediaGrid: checked("mediaGrid"),
-      unmaskAge: checked("unmaskAge"),
-      cardTheme: normalizeCardTheme(read("cardTheme")?.value),
-      showQr: checked("showQr"),
-      showStats: checked("showStats"),
-      readingBand: checked("readingBand"),
-      ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, checked(key)])),
-      spotHeight: read("spotHeight")?.value,
-      spotPaperLight: settings.spotPaperLight,
-      spotPaperDark: settings.spotPaperDark,
-      spotMix: settings.spotMix,
+  function ui(zh, en) {
+    return settings.uiLanguage === "en" ? en : zh;
+  }
+
+  function panelTheme() {
+    if (["light", "dim", "black"].includes(settings.panelTheme)) return settings.panelTheme;
+    const [r, g, b] = pagePaperRGB();
+    if (r + g + b < 30) return "black";
+    return r * 299 + g * 587 + b * 114 < 128000 ? "dim" : "light";
+  }
+
+  // Lucide icons, inline for offline userscript installs.
+  const panelIcons = {
+    general: "M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-8 3v4",
+    filter: "M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11ZM9 12l2 2 4-4",
+    ai: "m10 3 2.5 7L20 12.5 12.5 15 10 22l-2.5-7L1 12.5 7.5 10 10 3ZM19 2v6m-3-3h6",
+    translate: "m5 8 6 6m-7 0 6-6 2-4M2 5h12M7 2v3m5 17 5-11 5 11m-8-4h6",
+    media: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8.5 7a1.5 1.5 0 1 0 .01 0M21 15l-5-5L5 21",
+    reading: "M12 7c-3-3-7-3-10-2v14c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2Zm0 0v14",
+    data: "M3 5a9 3 0 1 0 18 0 9 3 0 1 0-18 0M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0",
+    close: "M6 6l12 12M18 6 6 18", download: "M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5",
+    upload: "M12 15V3m-5 5 5-5 5 5M3 15v5h18v-5", clear: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7",
+    light: "M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+    dim: "M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z", black: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0",
+    auto: "M2 4h20v13H2ZM12 17v4m-4 0h8",
+  };
+
+  function panelIcon(name) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${panelIcons[name]}"/></svg>`;
+  }
+
+  function settingsMarkup() {
+    const sections = {
+      general: ui("通用设置", "General"), filter: ui("内容净化", "Filters"), ai: ui("AI 助手", "AI assistant"),
+      translate: ui("翻译设置", "Translation"), media: ui("图卡与媒体", "Cards & media"),
+      reading: ui("阅读增强", "Reading"), data: ui("数据管理", "Data"),
     };
-  }
-
-  function applyPanelSettings(panel) {
-    const followOn = spot.follow;
-    saveSettings(readPanelSettings(panel));
-    spot.follow = followOn;
-    if (spot.root) spot.bandH = settings.spotHeight;
-    if (!settings.readingBand) closeSpot();
-    else paintSpot();
-  }
-
-  function openSettingsPanel() {
-    activeFilterMenu?.close();
-    closeSettingsPanel();
-    const panel = document.createElement("div");
-    panel.id = "x2img-panel";
-    if (!pageIsDark()) panel.dataset.light = "1";
-    panel.innerHTML = `
-      <div class="head">
-        <h2>Xink · 设置</h2>
-        <button type="button" class="x" data-close aria-label="关闭" title="关闭">×</button>
-      </div>
+    const toggle = (key, label, on = settings[key]) => `<label class="row">${label}<input type="checkbox" data-k="${key}" ${on ? "checked" : ""}></label>`;
+    const select = (key, label, choices) => `<label class="row">${label}<select data-k="${key}">${Object.entries(choices).map(([value, text]) =>
+      `<option value="${value}" ${settings[key] === value ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
+    const list = (key, label) => `<label>${label}<textarea data-k="${key}">${escapeHtml(settings[key].join("\n"))}</textarea></label>`;
+    const shortcut = { "": ui("关闭", "Off") };
+    for (const key of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") shortcut[key] = `Alt + ${key}`;
+    const themes = {
+      auto: [ui("跟随 X", "Match X"), "var(--hover)", "var(--ink)"], light: [ui("浅色", "Light"), "#fff", "#0f1419"],
+      dim: [ui("深色", "Dim"), "#15202b", "#fff"], black: [ui("纯黑", "Black"), "#000", "#fff"],
+    };
+    const zones = { home: "For you", following: "Following", search: "Search", profile: "Profiles", detail: "Main post", replies: "Replies", other: "Other" };
+    const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
+    const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
+    return `
+      <div class="brand">Xink <small>v0.13.0</small></div>
+      <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
+        <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
+      <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
+        `<button role="tab" data-tab="${key}" id="xink-tab-${key}" aria-controls="xink-page-${key}">${panelIcon(key)}${label}</button>`).join("")}</div>
       <div class="body">
-      <h3>AI 设置</h3>
-      <button type="button" class="link" data-x2img-translate-settings>贴文总结、发帖翻译和模型配置</button>
-      <h3>图卡</h3>
-      <div class="hint">颜色。刷深色 X 往微信粘时，选浅色更清楚。</div>
-      <select data-k="cardTheme">
-        <option value="auto" ${settings.cardTheme === "auto" ? "selected" : ""}>跟随 X</option>
-        <option value="light" ${settings.cardTheme === "light" ? "selected" : ""}>浅色</option>
-        <option value="dark" ${settings.cardTheme === "dark" ? "selected" : ""}>深色</option>
-      </select>
-      <label class="row">显示二维码 <input type="checkbox" data-k="showQr" ${settings.showQr ? "checked" : ""}></label>
-      <label class="row">显示互动数 <input type="checkbox" data-k="showStats" ${settings.showStats ? "checked" : ""}></label>
-      <h3 data-filters>内容净化</h3>
-      <div data-stats></div>
-      <button type="button" class="link" data-clear-feedback>清除误判放行记录</button>
-      <div data-temporary></div>
-      <label class="row">折叠不同账号的重复贴文<input type="checkbox" data-k="hideDuplicates" ${settings.hideDuplicates ? "checked" : ""}></label>
-      <button type="button" class="link" data-x2img-translate-settings>AI 智能过滤与每日用量</button>
-      <div class="hint">自动过滤范围</div>
-      <div class="zones">${Object.entries(FILTER_ZONES).map(([zone, name]) => `
-        <label class="row">${name}<input type="checkbox" data-k="zone-${zone}" ${settings.filterZones[zone] ? "checked" : ""}></label>`).join("")}</div>
-      <label class="row">折叠成人推广和引流贴文 <input type="checkbox" data-k="hideAdult" ${settings.hideAdult ? "checked" : ""}></label>
-      <label class="row">过滤广告和 Premium 推销 <input type="checkbox" data-k="hideAds" ${settings.hideAds ? "checked" : ""}></label>
-      <label class="row">已关注账号跳过引流检测 <input type="checkbox" data-k="skipFollowing" ${settings.skipFollowing ? "checked" : ""}></label>
-      <div class="hint">强度</div>
-      <select data-k="adultLevel">
-        <option value="balanced" ${settings.adultLevel === "balanced" ? "selected" : ""}>均衡</option>
-        <option value="conservative" ${settings.adultLevel === "conservative" ? "selected" : ""}>保守</option>
-      </select>
-      <div class="hint">自定义屏蔽词，一行一个</div>
-      <textarea data-k="customWords">${escapeHtml(settings.customWords.join("\n"))}</textarea>
-      <div class="hint">本地屏蔽账号，一行一个</div>
-      <textarea data-k="blockedHandles">${escapeHtml(settings.blockedHandles.join("\n"))}</textarea>
-      <div class="hint">账号白名单，优先于账号、屏蔽词和引流规则，也会揭开成人内容提示</div>
-      <textarea data-k="whitelist">${escapeHtml(settings.whitelist.join("\n"))}</textarea>
-      <h3>媒体</h3>
-      <label class="row">一键下载图片 / 视频 / GIF <input type="checkbox" data-k="mediaDownload" ${settings.mediaDownload ? "checked" : ""}></label>
-      <label class="row">多个媒体打成 ZIP <input type="checkbox" data-k="zipMulti" ${settings.zipMulti ? "checked" : ""}></label>
-      <div class="hint">文件名，可用 {handle} {id} {name} {date} {n}。没图没视频的帖不显示下载。</div>
-      <input type="text" data-k="fileName" value="${escapeHtml(settings.fileName)}">
-      <label class="row">多媒体网格视图 <input type="checkbox" data-k="mediaGrid" ${settings.mediaGrid ? "checked" : ""}></label>
-      <label class="row">本地去掉年龄遮罩 <input type="checkbox" data-k="unmaskAge" ${settings.unmaskAge ? "checked" : ""}></label>
-      <div class="hint">帖内年龄遮罩，以及个人资料敏感提示。只作用于当前页，不改 X 账号设置。</div>
-      <h3>阅读增强</h3>
-      <button type="button" class="link" data-x2img-translate-settings>贴文自动翻译与双语显示</button>
-      ${Object.entries(readingOptions).map(([key, label]) => `<label class="row">${label}<input type="checkbox" data-k="${key}" ${settings[key] ? "checked" : ""}></label>`).join("")}
-      <button type="button" class="link" data-clear-read>清除已读记录</button>
-      <h3>聚光阅读</h3>
-      <label class="row">整页聚光 <input type="checkbox" data-k="readingBand" ${settings.readingBand ? "checked" : ""}></label>
-      <div class="hint">左侧栏「更多」上面进入。光带跟当前帖走，周围纸色降对比。点赞、进帖都还能用。浅色页和深色页各记一张纸。</div>
-      <div class="hint">纸色 · 1–7 换纸，按住 Shift 点色点可叠最多三种</div>
-      <div class="papers">${paperButtonsHtml()}</div>
-      <div class="hint">长帖开窗高度。短帖跟帖走，不按这个裁。</div>
-      <label class="slide"><input type="range" data-k="spotHeight" min="56" max="260" value="${settings.spotHeight}"><b data-hv>${settings.spotHeight}px</b></label>
-      <label class="row">跟随鼠标 <input type="checkbox" data-k="spotFollow" ${spot.follow ? "checked" : ""}></label>
-      <div class="hint">只在这次有效。F 也能开关。</div>
-      <button type="button" class="link" data-spot-reset>恢复聚光默认</button>
-      <div class="hint">j/k 换帖，Shift 点帖对准，长帖 Shift 点句开窗，1–7 换纸，Esc 关。Alt+S 也能开。长按聚光也能打开设置。</div>
-      </div>
-      <div class="bar">
-        <button type="button" class="act pri" data-close>关闭</button>
-      </div>
-    `;
-    let liveTimer = 0;
-    const flush = () => {
-      if (!liveTimer) return;
-      clearTimeout(liveTimer);
-      liveTimer = 0;
-      applyPanelSettings(panel);
-    };
+        <section data-page="general">
+          <h3>${ui("外观", "Appearance")}</h3>
+          <div class="themes">${Object.entries(themes).map(([key, [name, bg, color]]) => `<button data-theme-choice="${key}" aria-pressed="${settings.panelTheme === key}"><i style="--swatch:${bg};--sample:${color}">${panelIcon(key)}</i>${name}</button>`).join("")}</div>
+          ${select("uiLanguage", ui("设置语言", "Settings language"), { zh: "简体中文", en: "English" })}
+          <h3>${ui("快捷键", "Keyboard shortcuts")}</h3>
+          ${select("settingsShortcut", ui("打开设置", "Open settings"), shortcut)}
+          ${select("spotShortcut", ui("聚光阅读", "Spotlight"), shortcut)}
+        </section>
+        <section data-page="filter">
+          <h3 data-filters>${ui("过滤规则", "Rules")}</h3>
+          ${toggle("hideAdult", ui("折叠成人推广和引流贴文", "Collapse adult spam and bait"))}
+          ${toggle("hideAds", ui("过滤广告和 Premium 推销", "Hide ads and Premium offers"))}
+          ${toggle("hideDuplicates", ui("折叠不同账号的重复贴文", "Collapse duplicate posts"))}
+          ${toggle("skipFollowing", ui("已关注账号跳过引流检测", "Skip spam checks for followed accounts"))}
+          ${select("adultLevel", ui("过滤强度", "Sensitivity"), { balanced: ui("均衡", "Balanced"), conservative: ui("保守", "Conservative") })}
+          <h3>${ui("自动过滤范围", "Filter locations")}</h3>
+          <div class="zones">${Object.entries(FILTER_ZONES).map(([key, name]) => toggle(`zone-${key}`, ui(name, zones[key]), settings.filterZones[key])).join("")}</div>
+          <h3>${ui("本地规则", "Local lists")}</h3>
+          <p class="hint">${ui("每行一项。白名单优先，也会揭开成人内容提示。", "One entry per line. Allowed accounts also bypass adult warnings.")}</p>
+          ${list("customWords", ui("屏蔽词", "Muted words"))}${list("blockedHandles", ui("屏蔽账号", "Muted accounts"))}${list("whitelist", ui("账号白名单", "Allowed accounts"))}
+          <div data-temporary></div>${clear("data-clear-feedback", ui("清除误判放行记录", "Clear false-positive exceptions"))}
+        </section>
+        <section data-page="ai"><div data-service="ai"></div></section>
+        <section data-page="translate"><div data-service="translate"></div></section>
+        <section data-page="media">
+          <h3>${ui("图卡", "Image cards")}</h3>
+          ${select("cardTheme", ui("图卡外观", "Card theme"), { auto: themes.auto[0], light: themes.light[0], dark: themes.dim[0] })}
+          ${toggle("showQr", ui("显示二维码", "Show QR code"))}${toggle("showStats", ui("显示互动数", "Show engagement counts"))}
+          <h3>${ui("媒体下载", "Media downloads")}</h3>
+          ${toggle("mediaDownload", ui("下载图片、视频和 GIF", "Download photos, videos and GIFs"))}${toggle("zipMulti", ui("多个媒体打包为 ZIP", "Bundle multiple files as ZIP"))}
+          <label>${ui("文件名模板", "Filename pattern")}<input type="text" data-k="fileName" maxlength="180" value="${escapeHtml(settings.fileName)}"></label>
+          <div class="hint">{handle}　{id}　{name}　{date}　{n}</div>
+          <h3>${ui("媒体显示", "Display")}</h3>${toggle("mediaGrid", ui("多媒体网格视图", "Media grid"))}${toggle("unmaskAge", ui("本地去掉年龄遮罩", "Remove age covers locally"))}
+        </section>
+        <section data-page="reading">
+          <h3>${ui("时间线", "Timeline")}</h3>
+          ${Object.entries(readingOptions).map(([key, name]) => toggle(key, ui(name, reading[key]))).join("")}
+          <h3>${ui("聚光阅读", "Spotlight")}</h3>
+          ${toggle("readingBand", ui("显示聚光入口", "Show spotlight in navigation"))}
+          <div class="papers">${paperButtonsHtml()}</div>
+          <label class="slide">${ui("长帖高度", "Long post height")}<input type="range" data-k="spotHeight" min="56" max="260" value="${settings.spotHeight}"><b data-hv>${settings.spotHeight}px</b></label>
+          ${toggle("spotFollow", ui("跟随鼠标（本次）", "Follow pointer this session"), spot.follow)}
+          <button class="link" data-spot-reset>${ui("恢复聚光默认设置", "Reset spotlight")}</button>
+        </section>
+        <section data-page="data">
+          <h3>${ui("使用统计", "Usage")}</h3><div data-stats></div><div data-usage></div><div data-history></div>
+          <h3>${ui("配置备份", "Settings backup")}</h3>
+          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥和阅读历史仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, keys and reading history stay on this device.")}</p>
+          <div class="tools"><button class="link" data-export>${panelIcon("download")}${ui("导出配置", "Export settings")}</button>
+          <button class="link" data-import>${panelIcon("upload")}${ui("导入配置", "Import settings")}</button><input type="file" hidden accept=".json,application/json"></div>
+          <h3>${ui("本地数据", "Local data")}</h3><div class="tools">${clear("data-clear-cache", ui("清除当前页缓存", "Clear page caches"))}${clear("data-clear-read", ui("清除已读记录", "Clear reading history"))}</div>
+        </section>
+      </div>`;
+  }
+
+  function openSettingsPanel(initial = "general") {
+    activeFilterMenu?.close();
+    if (!closeSettingsPanel()) return;
+    loadSettings();
+    const panel = document.createElement("dialog");
+    panel.id = "x2img-panel";
+    panel.lang = settings.uiLanguage === "en" ? "en" : "zh-CN";
+    panel.dataset.theme = panelTheme();
+    panel.setAttribute("aria-labelledby", "xink-title");
+    panel.innerHTML = settingsMarkup();
+    const status = panel.querySelector("output");
+    const tabs = [...panel.querySelectorAll("[data-tab]")];
+    const body = panel.querySelector(".body");
+    const pending = {};
+    let timer;
+    function flush() {
+      clearTimeout(timer);
+      if (!Object.keys(pending).length) return;
+      saveSettings(pending);
+      for (const key of Object.keys(pending)) delete pending[key];
+      status.textContent = ui("已保存", "Saved");
+    }
     panel.addEventListener("x2img-flush", flush);
-    const persistSoon = (delay) => {
-      clearTimeout(liveTimer);
-      liveTimer = window.setTimeout(flush, delay);
-    };
-    panel.querySelectorAll("[data-k]").forEach((el) => {
-      const key = el.dataset.k;
-      if (key === "spotFollow" || key === "spotHeight") return;
-      if (el.tagName === "TEXTAREA" || el.type === "text") {
-        el.addEventListener("input", () => persistSoon(360));
-        el.addEventListener("change", () => persistSoon(40));
-        return;
+    panel.oncancel = (event) => { event.preventDefault(); closeSettingsPanel(); };
+    panel.addEventListener("keydown", (event) => event.stopPropagation());
+    const themeObserver = new MutationObserver(() => {
+      if (settings.panelTheme === "auto") panel.dataset.theme = panelTheme();
+    });
+    for (const node of [document.documentElement, document.body, document.querySelector('[data-testid="primaryColumn"]')]) {
+      if (node) themeObserver.observe(node, { attributeFilter: ["style", "class"] });
+    }
+    panel.addEventListener("close", () => themeObserver.disconnect(), { once: true });
+    function showHistory() {
+      const count = readHistory().length;
+      panel.querySelector("[data-history]").textContent = ui(`本机已读记录 ${count} 条`, `Read posts on this device: ${count}`);
+    }
+    function selectTab(tab) {
+      flush();
+      status.textContent = "";
+      const page = tab.dataset.tab;
+      panel.dataset.current = page;
+      if (page === "data") {
+        stats = null;
+        showStats();
+        showHistory();
       }
-      el.addEventListener("change", () => persistSoon(40));
+      panel.querySelector("h2").textContent = tab.textContent;
+      for (const other of tabs) {
+        other.tabIndex = tab === other ? 0 : -1;
+        other.setAttribute("aria-selected", String(tab === other));
+      }
+      for (const section of panel.querySelectorAll("[data-page]")) {
+        section.hidden = page !== section.dataset.page;
+        section.id = `xink-page-${section.dataset.page}`;
+        section.setAttribute("role", "tabpanel");
+        section.setAttribute("aria-labelledby", `xink-tab-${section.dataset.page}`);
+      }
+      body.scrollTop = 0;
+      tab.focus({ preventScroll: true });
+      tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+      panel.dispatchEvent(new CustomEvent("xink-settings-page", { bubbles: true }));
+    }
+    for (const [index, tab] of tabs.entries()) {
+      tab.onclick = () => selectTab(tab);
+      tab.onkeydown = (event) => {
+        const offsets = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+        if (!Object.hasOwn(offsets, event.key)) return;
+        event.preventDefault();
+        selectTab(tabs[(index + tabs.length + offsets[event.key]) % tabs.length]);
+      };
+    }
+    panel.querySelectorAll("[data-theme-choice]").forEach((button) => {
+      button.onclick = () => {
+        pending.panelTheme = button.dataset.themeChoice;
+        flush();
+        panel.dataset.theme = panelTheme();
+        panel.querySelectorAll("[data-theme-choice]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+      };
+    });
+    panel.querySelectorAll("[data-k]").forEach((field) => {
+      const key = field.dataset.k;
+      if (key === "spotHeight" || key === "spotFollow") return;
+      const text = field.tagName === "TEXTAREA" || field.type === "text";
+      field.addEventListener(text ? "input" : "change", () => {
+        if (key === "uiLanguage") {
+          if (!closeSettingsPanel()) {
+            field.value = settings.uiLanguage;
+            return;
+          }
+          saveSettings({ uiLanguage: field.value });
+          openSettingsPanel();
+          return;
+        }
+        if (key.endsWith("Shortcut") && field.value && field.value === settings[key === "spotShortcut" ? "settingsShortcut" : "spotShortcut"]) {
+          field.value = settings[key];
+          status.textContent = ui("快捷键已占用", "Shortcut in use");
+          return;
+        }
+        if (key.startsWith("zone-")) pending.filterZones = { ...settings.filterZones, [key.slice(5)]: field.checked };
+        else pending[key] = field.type === "checkbox" ? field.checked : field.value;
+        if (text) {
+          clearTimeout(timer);
+          timer = setTimeout(flush, 300);
+        } else flush();
+        if (key === "readingBand" && !settings.readingBand) closeSpot();
+      });
     });
     panel.querySelectorAll("[data-paper]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -4228,15 +4383,56 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
     panel.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeSettingsPanel));
     document.documentElement.appendChild(panel);
+    panel.showModal();
+    selectTab(tabs.find((tab) => tab.dataset.tab === initial) || tabs[0]);
+    const fileInput = panel.querySelector('[type="file"]');
+    panel.querySelector("[data-export]").onclick = (event) => {
+      if (!event.isTrusted) return;
+      const current = loadSettings();
+      const values = Object.fromEntries(backupKeys.map(key => [key, validPreference(key, current[key]) ? current[key] : DEFAULT_SETTINGS[key]]));
+      const json = JSON.stringify({ format: "xink-settings", version: 1, settings: values }, null, 2);
+      downloadBlob(new Blob([json], { type: "application/json" }), "xink-settings.json");
+    };
+    panel.querySelector("[data-import]").onclick = () => fileInput.click();
+    fileInput.onchange = async () => {
+      const file = fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      let values;
+      try {
+        if (file.size > 1024 * 1024) throw new Error("Oversized backup");
+        values = parseBackup(await file.text());
+      } catch {
+        status.textContent = ui("配置文件无效", "Invalid backup");
+        return;
+      }
+      if (!panel.open || !confirm(ui("用备份覆盖通用设置、长期过滤规则、图卡与阅读偏好？", "Replace general settings, permanent filters, cards and reading preferences with this backup?"))) return;
+      if (!closeSettingsPanel()) return;
+      saveSettings(values);
+      if (!settings.readingBand) closeSpot();
+      else if (spot.root) {
+        if (spot.windowed) spot.bandH = settings.spotHeight;
+        paintSpot();
+        syncSpotChrome();
+      }
+      openSettingsPanel("data");
+      document.querySelector("#x2img-panel output").textContent = ui("配置已导入", "Settings imported");
+    };
+    panel.querySelector("[data-clear-cache]").onclick = (event) => {
+      if (!event.isTrusted) return;
+      recentPosts.clear();
+      status.textContent = ui("已清除当前页缓存", "Page caches cleared");
+    };
     panel.querySelector("[data-clear-read]").onclick = () => {
       readIds.clear();
       writeStore(READ_KEY, "[]");
+      showHistory();
       injectAll();
-      toast("已清除已读记录");
+      status.textContent = ui("已清除已读记录", "History cleared");
     };
     panel.querySelector("[data-clear-feedback]").onclick = () => {
       saveSettings({ exceptions: [] });
-      toast("已清除误判放行记录");
+      status.textContent = ui("已清除放行记录", "Exceptions cleared");
     };
     stats = null;
     showStats();
@@ -4245,6 +4441,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function boot() {
     loadSettings();
+    document.addEventListener("xink-open-service", event => {
+      if (event.detail !== "ai" && event.detail !== "translate") return;
+      event.preventDefault();
+      const tab = document.querySelector(`#x2img-panel [data-tab="${event.detail}"]`);
+      if (tab) tab.click();
+      else openSettingsPanel(event.detail);
+    });
     for (const id of readHistory()) readIds.add(id);
     window.addEventListener("scroll", checkReadingArea, { passive: true });
     document.addEventListener("visibilitychange", () => readingRows.forEach((_, article) => updateReading(article)));
@@ -4304,7 +4507,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     document.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
       if (editingText() || e.metaKey || e.ctrlKey) return;
-      if (e.altKey && (e.key === "s" || e.key === "S")) {
+      if (!e.altKey || e.shiftKey || e.repeat) return;
+      const key = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key.toUpperCase();
+      if (key && key === settings.settingsShortcut) {
+        e.preventDefault();
+        openSettingsPanel();
+      } else if (key && key === settings.spotShortcut) {
         e.preventDefault();
         toggleSpot();
       }
@@ -4825,8 +5033,7 @@ const X2Translation = (() => {
 // Runs in the isolated extension world or the userscript sandbox.
 function initSummaries(options) {
   "use strict";
-  const { cloudRequest, openSettings, weightedLength, notify } = options;
-  const cache = new Map();
+  const { cloudRequest, openSettings, weightedLength, notify, cache } = options;
   const active = new Map();
   let config;
 
@@ -5062,7 +5269,7 @@ function initSummaries(options) {
 
 // Runs in the isolated extension world or the userscript sandbox. Read only the
 // eligible post body, never a payload or an endpoint supplied by a page event.
-function initSmartFilter(cloudRequest) {
+function initSmartFilter(cloudRequest, cache) {
   "use strict";
   const selector = 'article[data-testid="tweet"] [data-testid="tweetText"][data-x2img-review]';
   const signals = {
@@ -5073,7 +5280,6 @@ function initSmartFilter(cloudRequest) {
     engagement: /互关|互赞|点赞转发|转发抽|评论区扣|关注并|follow for follow|like and repost/i,
     generated: /作为一个(?:人工智能|AI)|综上所述|首先[，,].*其次|as an ai|in conclusion/isu,
   };
-  const cache = new Map();
   const visible = new Set();
   let config, timer, controller;
 
@@ -5186,10 +5392,9 @@ function initSmartFilter(cloudRequest) {
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { cloudRequest, localTranslate, protect } = options;
+  const { cloudRequest, localTranslate, protect, cache } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
   const rows = new Map();
-  const cache = new Map();
   const queue = new Set();
   let config;
   let running = 0;
@@ -5367,7 +5572,7 @@ function initReadingTranslation(options) {
     select.value = selected;
   }
 
-  function setupModelPicker(form, readSettings, clearKey) {
+  function setupModelPicker(form, readSettings, clearKey, label) {
     const { model, endpoint, customKey } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
     const list = form.querySelector("#model-options");
@@ -5397,7 +5602,7 @@ function initReadingTranslation(options) {
       if (!models.length) return;
       const query = model.value.trim().toLowerCase();
       matches = all ? models : models.filter((id) => id.toLowerCase().includes(query));
-      status.textContent = matches.length ? "" : "列表中没有匹配项，将使用手动输入的模型 ID";
+      status.textContent = matches.length ? "" : label("列表中没有匹配项，将使用手动输入的模型 ID", "No match. Using your model ID.");
       close();
       if (!matches.length) return;
       list.replaceChildren(...matches.map((id, index) => {
@@ -5471,7 +5676,7 @@ function initReadingTranslation(options) {
       loading = new AbortController();
       const { signal } = loading;
       fetchButton.disabled = true;
-      status.textContent = "正在拉取模型列表…";
+      status.textContent = label("正在拉取模型列表…", "Fetching models…");
       try {
         const ids = await service.listModels(readSettings(), signal);
         if (signal.aborted) return;
@@ -5481,7 +5686,7 @@ function initReadingTranslation(options) {
         const filterTyped = query && !models.includes(model.value) && models.some((id) => id.toLowerCase().includes(query));
         show(!filterTyped);
       } catch (err) {
-        if (!signal.aborted) status.textContent = `${err.message}，可手动填写模型 ID`;
+        if (!signal.aborted) status.textContent = err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
       } finally {
         if (!signal.aborted) {
           fetchButton.disabled = false;
@@ -5492,21 +5697,43 @@ function initReadingTranslation(options) {
     return () => { if (loading) reset(); };
   }
 
-  async function openSettings() {
+  const englishProviders = { edge: "Microsoft Edge", local: "On-device translation", hunyuan: "Hunyuan · SiliconFlow", custom: "Custom LLM · shared with summaries" };
+  const englishCategories = { adult: "Adult spam", marketing: "Advertising", fraud: "Crypto promotions and scams", bot: "Bot replies", engagement: "Engagement bait", generated: "Mass-generated low-quality posts" };
+  const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+  const englishLanguages = Object.fromEntries(Object.keys(languages).map(key => [key, languageNames.of(key)]));
+
+  async function openSettings(page = "ai", panel = null) {
+    if (!extension && !panel && !document.dispatchEvent(new CustomEvent("xink-open-service", { detail: page, cancelable: true }))) return;
+    const params = new URLSearchParams(location.search);
+    const english = optionsPage ? params.get("lang") === "en" : panel?.lang === "en";
+    const theme = optionsPage ? params.get("theme") : panel?.dataset.theme;
+    const label = (zh, en) => english ? en : zh;
     if (extension && !optionsPage) {
-      const opened = await chrome.runtime.sendMessage({ type: "x2img-translation-settings" }).catch(() => false);
+      const opened = await chrome.runtime.sendMessage({ type: "x2img-translation-settings", page, lang: panel?.lang, theme }).catch(() => false);
       if (!opened) notify("打开 AI 设置失败，请刷新页面后重试");
       return;
     }
     let saved;
     try { saved = await service.load(); }
-    catch { notify("读取或加密设置失败，请检查浏览器存储权限后重试"); return; }
+    catch {
+      const message = label("读取或加密设置失败，请检查浏览器存储权限后重试", "Unable to load settings. Check storage permissions and try again.");
+      if (panel) panel.querySelector("output").textContent = message;
+      else notify(message);
+      return;
+    }
+    if (panel && !panel.isConnected) return;
     settingsHost?.remove();
     const host = document.createElement("div");
     settingsHost = host;
     host.dataset.x2imgAiSettings = "1";
     host.addEventListener("keydown", (event) => event.stopPropagation());
-    if (!optionsPage) host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,20,25,.35)";
+    if (panel) host.dataset.inline = "1";
+    else if (!optionsPage) host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,20,25,.35)";
+    if (optionsPage && ["light", "dim", "black"].includes(theme)) {
+      document.documentElement.style.colorScheme = theme === "light" ? "light" : "dark";
+      document.body.style.background = { light: "#fff", dim: "#15202b", black: "#000" }[theme];
+      host.style.setProperty("--paper", document.body.style.background);
+    }
     const root = host.attachShadow({ mode: optionsPage ? "open" : "closed" });
     root.innerHTML = `
       <style>
@@ -5530,94 +5757,148 @@ function initReadingTranslation(options) {
         button:disabled{opacity:.55;cursor:wait}
         p,output{margin:8px 0 0;font-size:13px;opacity:.8;overflow-wrap:anywhere}output{margin:0}
         a{color:LinkText}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
+        :host{color-scheme:inherit;--bg:var(--paper,Canvas);--fg:var(--ink,CanvasText)}
+        form,header,footer,input:not([type=checkbox]),select,#model-options{background:var(--bg);color:var(--fg)}
+        :host([data-inline]) form{margin:0;width:100%;padding:0;max-height:none;overflow:visible}
+        :host([data-inline]) header,:host([data-inline]) nav{display:none}
+        nav{display:flex;gap:18px}nav button{padding:10px 0;border-bottom:3px solid transparent}
+        nav button[aria-pressed=true]{border-color:#1d9bf0;color:var(--blue,#1d9bf0)}
+        footer{border-top:1px solid #87939d50}button[type=submit]{color:var(--bg);background:var(--fg)}
+        input[type=checkbox]{flex:none;appearance:none;width:38px;height:22px;border:0;margin:0;padding:3px;border-radius:16px;background:#788895;cursor:pointer}
+        input[type=checkbox]::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white}
+        input:checked{background:#1d9bf0}input:checked::before{transform:translateX(16px)}
+        input:disabled{opacity:.5}section:first-of-type,section[data-has-provider]{border-top:none}section[hidden]{display:none}
+        button[data-test],button[data-models],button[data-clear]{color:var(--blue,#1d9bf0)}
+        @media(max-width:440px){.pair{grid-template-columns:1fr;gap:0}form{padding:0 12px}h2{font-size:18px}}
       </style>
       <form autocomplete="off">
-        <header><h2>Xink · AI 设置</h2><button type="button" aria-label="关闭" title="关闭">×</button></header>
-        <section>
-          <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
-          <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
-          <div class="row credential"><label for="customKey">API Key（可选）</label><button type="button" data-clear="customKey" hidden>清除密钥</button></div>
+        <header><h2>Xink · ${label("AI 与翻译", "AI & translation")}</h2><button type="button" aria-label="${label("关闭", "Close")}">×</button></header>
+        <nav><button type="button" data-mode="ai">${label("AI 助手", "AI assistant")}</button><button type="button" data-mode="translate">${label("翻译设置", "Translation")}</button></nav>
+        <section data-group="ai">
+          <div class="row"><h3>${label("自定义 LLM", "Custom LLM")}</h3><button type="button" data-test>${label("测试连接", "Test connection")}</button></div>
+          <label>${label("API 地址", "API endpoint")}<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
+          <div class="row credential"><label for="customKey">${label("API Key（可选）", "API key (optional)")}</label><button type="button" data-clear="customKey" hidden>${label("清除密钥", "Clear key")}</button></div>
           <input id="customKey" type="password" name="customKey" autocomplete="new-password">
-          <div class="row model-label"><label for="model">模型名</label><button type="button" data-models>拉取模型列表</button></div>
+          <div class="row model-label"><label for="model">${label("模型名", "Model")}</label><button type="button" data-models>${label("拉取模型列表", "Fetch models")}</button></div>
           <div class="picker">
-            <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="搜索或输入模型 ID">
-            <div id="model-options" role="listbox" aria-label="可用模型" hidden></div>
+            <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="${label("搜索或输入模型 ID", "Search or enter a model ID")}">
+            <div id="model-options" role="listbox" aria-label="${label("可用模型", "Available models")}" hidden></div>
           </div>
           <p id="model-status" role="status"></p>
-          <p>支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。</p>
+          <p>${label("支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。", "Summaries send post text to this OpenAI Chat Completions compatible endpoint.")}</p>
         </section>
-        <section>
-          <h3>贴文总结</h3>
-          <label class="row">显示 AI 总结按钮<input type="checkbox" name="summaryEnabled"></label>
+        <section data-group="ai">
+          <h3>${label("贴文总结", "Post summaries")}</h3>
+          <label class="row">${label("显示 AI 总结按钮", "Show summary button")}<input type="checkbox" name="summaryEnabled"></label>
           <div class="pair">
-            <label>总结语言<select name="summaryTarget"></select></label>
-            <label>长文阈值<input type="number" min="1" step="1" required name="threshold"></label>
+            <label>${label("总结语言", "Summary language")}<select name="summaryTarget"></select></label>
+            <label>${label("长文阈值", "Long post threshold")}<input type="number" min="1" step="1" required name="threshold"></label>
           </div>
-          <p>超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。</p>
+          <p>${label("超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。", "Short posts require confirmation. Chinese characters count as 2, English letters as 1.")}</p>
         </section>
-        <section>
-          <h3>智能过滤</h3>
-          <label class="row">AI 复核疑似贴文<input type="checkbox" name="filterEnabled"></label>
-          <p>开启后，可见的疑似贴文会向自定义模型发送脱敏正文片段，每批最多 5 条，可能产生费用。</p>
+        <section data-group="ai">
+          <h3>${label("智能过滤", "Smart filtering")}</h3>
+          <label class="row">${label("AI 复核疑似贴文", "Review suspected spam with AI")}<input type="checkbox" name="filterEnabled"></label>
+          <p>${label("开启后，可见的疑似贴文会向自定义模型发送脱敏正文片段，每批最多 5 条，可能产生费用。", "Sends redacted excerpts of up to 5 visible posts per request to your model. Charges may apply.")}</p>
           <p data-usage></p>
           <div data-rules>
-            ${Object.entries(service.categories).map(([key, label]) => `<label class="row">${label}<input type="checkbox" name="category" value="${key}"></label>`).join("")}
-            <label>自定义复核规则<input type="text" name="filterRule" maxlength="300" placeholder="例如：交易群推广，保留风险提示"></label>
-            <label>每日请求上限<input type="number" name="filterLimit" min="1" max="500" step="1" required></label>
+            ${Object.entries(label(service.categories, englishCategories)).map(([key, name]) => `<label class="row">${name}<input type="checkbox" name="category" value="${key}"></label>`).join("")}
+            <label>${label("自定义复核规则", "Custom review rule")}<input type="text" name="filterRule" maxlength="300" placeholder="${label("例如：交易群推广，保留风险提示", "Block trading group ads, keep risk warnings")}"></label>
+            <label>${label("每日请求上限", "Daily request limit")}<input type="number" name="filterLimit" min="1" max="500" step="1" required></label>
           </div>
         </section>
-        <section>
-        <h3>翻译服务</h3>
-        <label>翻译源<select name="provider"></select></label>
+        <section data-group="translate" data-has-provider>
+        <h3>${label("翻译服务", "Translation service")}</h3>
+        <label>${label("翻译源", "Provider")}<select name="provider"></select></label>
         <p data-note></p>
         <div data-hunyuan>
-          <div class="row credential"><label for="hunyuanKey">硅基流动 API Key</label><button type="button" data-clear="hunyuanKey" hidden>清除密钥</button></div>
+          <div class="row credential"><label for="hunyuanKey">${label("硅基流动 API Key", "SiliconFlow API key")}</label><button type="button" data-clear="hunyuanKey" hidden>${label("清除密钥", "Clear key")}</button></div>
           <input id="hunyuanKey" type="password" name="hunyuanKey" autocomplete="new-password">
-          <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
+          <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">${label("获取密钥", "Get key")}</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">${label("查看价格", "Pricing")}</a></p>
         </div>
         </section>
-        <section>
-          <h3>阅读翻译</h3>
-          <label class="row">自动翻译可见贴文<input type="checkbox" name="readingEnabled"></label>
+        <section data-group="translate">
+          <h3>${label("阅读翻译", "Reading")}</h3>
+          <label class="row">${label("自动翻译可见贴文", "Auto-translate visible posts")}<input type="checkbox" name="readingEnabled"></label>
           <div class="pair">
-            <label>阅读语言<select name="readingTarget"></select></label>
-            <label>显示方式<select name="readingMode"><option value="both">双语</option><option value="translated">仅译文</option></select></label>
+            <label>${label("阅读语言", "Reading language")}<select name="readingTarget"></select></label>
+            <label>${label("显示方式", "Display")}<select name="readingMode"><option value="both">${label("双语", "Bilingual")}</option><option value="translated">${label("仅译文", "Translation only")}</option></select></label>
           </div>
           <p data-reading-note></p>
         </section>
-        <section>
-        <h3>发帖翻译</h3>
-        <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
-        <label>目标语言<select name="target"></select></label>
-        <label class="row">自动翻译草稿<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
+        <section data-group="translate">
+        <h3>${label("发帖翻译", "Drafts")}</h3>
+        <label class="row">${label("在发帖工具栏显示翻译", "Show translate button in composer")}<input type="checkbox" name="enabled"></label>
+        <label>${label("目标语言", "Target language")}<select name="target"></select></label>
+        <label class="row">${label("自动翻译草稿", "Auto-translate drafts")}<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
         <p id="auto-note"></p>
         </section>
-        <footer><output role="status"></output><button type="submit">保存</button></footer>
+        <footer><output role="status"></output><button type="submit">${label("保存", "Save")}</button></footer>
       </form>`;
     const form = root.querySelector("form");
     const fields = form.elements;
     const output = form.querySelector("output");
-    const notes = {
+    let dirty = false;
+    function switchGroup(group) {
+      for (const section of form.querySelectorAll("[data-group]")) section.hidden = section.dataset.group !== group;
+      for (const tab of form.querySelectorAll("[data-mode]")) tab.setAttribute("aria-pressed", String(tab.dataset.mode === group));
+      form.scrollTop = 0;
+    }
+    for (const tab of form.querySelectorAll("[data-mode]")) tab.onclick = () => switchGroup(tab.dataset.mode);
+    form.addEventListener("invalid", (event) => {
+      const section = event.target.closest("[data-group]");
+      if (!section?.hidden) return;
+      if (panel) panel.querySelector(`[data-tab="${section.dataset.group}"]`).click();
+      else switchGroup(section.dataset.group);
+    }, true);
+    if (panel) {
+      const mount = () => {
+        const group = panel.dataset.current;
+        if (group !== "ai" && group !== "translate") return;
+        panel.querySelector(`[data-service="${group}"]`).append(host);
+        switchGroup(group);
+      };
+      panel.addEventListener("xink-settings-page", mount);
+      panel.addEventListener("xink-before-close", event => {
+        if (dirty && !confirm(label("AI 或翻译设置尚未保存，放弃修改？", "Discard unsaved AI or translation changes?"))) event.preventDefault();
+      });
+      panel.addEventListener("close", () => {
+        testing?.abort();
+        cancelLoading();
+        if (settingsHost === host) settingsHost = null;
+      }, { once: true });
+      mount();
+    } else switchGroup(page === "translate" ? "translate" : "ai");
+    const notes = english ? {
+      edge: "Microsoft provides this keyless service and may limit requests or change its API.",
+      local: "Translation runs on your device and may require a language download.",
+      hunyuan: "Uses tencent/Hunyuan-MT-7B at SiliconFlow’s current rates.",
+      custom: "Uses the model configured in AI assistant.",
+    } : {
       edge: "免密钥。由 Microsoft 提供翻译，Edge 内部接口可能限流或调整。",
       local: "在设备上翻译，首次使用可能需要下载语言包。",
       hunyuan: "由硅基流动的 tencent/Hunyuan-MT-7B 翻译。费用以平台当前价格为准。",
-      custom: "使用上方配置的自定义模型。",
+      custom: "使用「AI 助手」里配置的自定义模型。",
     };
-    addChoices(fields.provider, providers, saved.provider);
-    addChoices(fields.target, languages, saved.target);
-    addChoices(fields.readingTarget, languages, saved.readingTarget);
+    addChoices(fields.provider, label(providers, englishProviders), saved.provider);
+    const choices = label(languages, englishLanguages);
+    addChoices(fields.target, choices, saved.target);
+    addChoices(fields.readingTarget, choices, saved.readingTarget);
     fields.readingEnabled.checked = saved.readingEnabled === true;
     fields.readingMode.value = saved.bilingual === false ? "translated" : "both";
-    addChoices(fields.summaryTarget, languages, saved.summaryTarget);
+    addChoices(fields.summaryTarget, choices, saved.summaryTarget);
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.filterEnabled.checked = saved.filterEnabled === true;
     fields.filterRule.value = saved.filterRule;
     fields.filterLimit.value = saved.filterLimit;
     for (const input of fields.category) input.checked = saved.filterCategories.includes(input.value);
-    fields.filterEnabled.onchange = () => { form.querySelector("[data-rules]").hidden = !fields.filterEnabled.checked; };
+    fields.filterEnabled.onchange = () => {
+      form.querySelector("[data-rules]").hidden = !fields.filterEnabled.checked;
+      if (!fields.filterEnabled.checked && !fields.filterLimit.validity.valid) fields.filterLimit.value = saved.filterLimit;
+    };
     fields.filterEnabled.onchange();
     service.filterUsage().then(({ count }) => {
-      form.querySelector("[data-usage]").textContent = `今日已请求 ${count} 次`;
+      form.querySelector("[data-usage]").textContent = label(`今日已请求 ${count} 次`, `Requests today: ${count}`);
     }).catch(() => {});
     fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
@@ -5626,7 +5907,7 @@ function initReadingTranslation(options) {
     function showCredential(name, value) {
       saved[name] = value;
       fields[name].value = "";
-      fields[name].placeholder = value ? "已加密保存，输入新密钥可替换" : "";
+      fields[name].placeholder = value ? label("已加密保存，输入新密钥可替换", "Encrypted. Enter a new key to replace it.") : "";
       form.querySelector(`[data-clear="${name}"]`).hidden = !value;
     }
     for (const button of form.querySelectorAll("[data-clear]")) {
@@ -5641,13 +5922,13 @@ function initReadingTranslation(options) {
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
-      form.querySelector("[data-reading-note]").textContent = provider === "local" ? "在本机翻译。" : "开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。";
+      form.querySelector("[data-reading-note]").textContent = provider === "local" ? label("在本机翻译。", "Runs on this device.") : label("开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。", "Sends visible foreign-language posts to the selected service. Charges may apply.");
       form.querySelector("[data-hunyuan]").hidden = provider !== "hunyuan";
       fields.autoTranslate.disabled = !fields.enabled.checked;
       if (fields.autoTranslate.disabled) fields.autoTranslate.checked = false;
       form.querySelector("#auto-note").textContent = provider === "local"
-        ? "开启后，停笔 1 秒在本机翻译并预览。"
-        : "开启后，每次停笔 1 秒会将当前草稿发给所选服务并预览译文，可能产生费用。";
+        ? label("开启后，停笔 1 秒在本机翻译并预览。", "Preview on-device translations after a one-second pause.")
+        : label("开启后，每次停笔 1 秒会将当前草稿发给所选服务并预览译文，可能产生费用。", "Sends your draft to the selected service after each one-second pause. Charges may apply.");
     };
     update();
     fields.provider.onchange = update;
@@ -5669,7 +5950,7 @@ function initReadingTranslation(options) {
       next.hunyuanKey = fields.hunyuanKey.value.trim() || saved.hunyuanKey;
       return next;
     }
-    const cancelLoading = setupModelPicker(form, readSettings, () => showCredential("customKey", ""));
+    const cancelLoading = setupModelPicker(form, readSettings, () => showCredential("customKey", ""), label);
     let testing;
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
@@ -5677,17 +5958,28 @@ function initReadingTranslation(options) {
       if (!event.isTrusted) return;
       testing = new AbortController();
       test.disabled = true;
-      output.textContent = "正在测试连接…";
+      output.textContent = label("正在测试连接…", "Testing connection…");
       try {
         await service.testConnection(readSettings(), testing.signal);
-        if (!testing.signal.aborted) output.textContent = "连接成功";
+        if (!testing.signal.aborted) output.textContent = label("连接成功", "Connected");
       } catch (err) {
         if (!testing.signal.aborted) output.textContent = err.message;
       } finally {
         test.disabled = false;
       }
     };
-    form.oninput = form.onchange = () => { testing?.abort(); output.textContent = ""; };
+    form.oninput = form.onchange = () => {
+      testing?.abort();
+      dirty = true;
+      output.textContent = label("尚未保存", "Unsaved changes");
+    };
+    if (optionsPage) {
+      document.documentElement.lang = label("zh-CN", "en");
+      document.title = label("AI 与翻译 · Xink", "AI & translation · Xink");
+      window.addEventListener("beforeunload", event => {
+        if (dirty) event.preventDefault();
+      });
+    }
     form.querySelector('header button').onclick = () => {
       testing?.abort();
       cancelLoading();
@@ -5696,37 +5988,35 @@ function initReadingTranslation(options) {
     };
     form.onsubmit = async (event) => {
       event.preventDefault();
-      if (!event.isTrusted) return;
+      if (!event.isTrusted || save.disabled) return;
       testing?.abort();
       cancelLoading();
       const next = readSettings();
       save.disabled = true;
+      form.inert = true;
       try {
         const result = await service.save(next);
-        saved.endpoint = result.endpoint;
+        dirty = false;
+        saved = result;
         showCredential("customKey", result.customKey);
         showCredential("hunyuanKey", result.hunyuanKey);
-        output.textContent = "已保存";
-        if (optionsPage) {
-          // The isolated script cannot observe changes to trusted storage.
-          for (const tab of await chrome.tabs.query({})) {
-            if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "x2img-refresh-translation" }).catch(() => {});
-          }
-        } else {
-          host.remove();
+        output.textContent = label("已保存", "Saved");
+        if (!optionsPage) {
+          if (!panel) host.remove();
           refreshConfig();
         }
       } catch (err) {
         output.textContent = err.message;
       } finally {
+        form.inert = false;
         save.disabled = false;
       }
     };
-    document.documentElement.appendChild(host);
+    if (!panel) document.documentElement.appendChild(host);
   }
 
   if (optionsPage) {
-    openSettings();
+    openSettings(new URLSearchParams(location.search).get("page"));
     return;
   }
 
@@ -6017,7 +6307,7 @@ function initReadingTranslation(options) {
     const select = root.querySelector("select");
     const path = root.querySelector("button path");
     addChoices(select, languages, config.target);
-    select.add(new Option("AI 设置…", "settings"));
+    select.add(new Option("翻译设置…", "settings"));
     let submit;
     const resize = new ResizeObserver((entries) => {
       const row = entries.find((entry) => entry.target === host.parentElement);
@@ -6215,7 +6505,7 @@ function initReadingTranslation(options) {
       const target = select.value;
       select.value = config.target;
       if (!event.isTrusted) return;
-      if (target === "settings") openSettings();
+      if (target === "settings") openSettings("translate");
       else if (!protect(previous).hasWords) rememberTarget(target);
       else run(target);
     };
@@ -6281,9 +6571,18 @@ function initReadingTranslation(options) {
     }
   }
 
-  const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify });
-  const configureFilter = initSmartFilter(cloudRequest);
-  const configureReading = initReadingTranslation({ cloudRequest, localTranslate, protect });
+  const summaryCache = new Map();
+  const filterCache = new Map();
+  const readingCache = new Map();
+  const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify, cache: summaryCache });
+  const configureFilter = initSmartFilter(cloudRequest, filterCache);
+  const configureReading = initReadingTranslation({ cloudRequest, localTranslate, protect, cache: readingCache });
+  document.addEventListener("click", event => {
+    if (!event.isTrusted || !event.target.closest?.("dialog#x2img-panel[open] [data-clear-cache]")) return;
+    summaryCache.clear();
+    filterCache.clear();
+    readingCache.clear();
+  }, true);
 
   let latestRefresh = 0;
   async function refreshConfig() {
@@ -6299,6 +6598,7 @@ function initReadingTranslation(options) {
     const changed = config && (config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     config = next;
+    if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     configureSummary(next.summary);
     configureFilter(next.filter);
     configureReading(next.reading);
@@ -6306,10 +6606,67 @@ function initReadingTranslation(options) {
     scan();
   }
 
-  document.addEventListener("click", (event) => {
-    if (event.isTrusted && event.target.closest?.("[data-x2img-translate-settings]")) openSettings();
-  }, true);
-  if (!extension && typeof GM_registerMenuCommand === "function") GM_registerMenuCommand("AI 设置", openSettings);
+  function renderServiceStatus(panel) {
+    const page = panel?.dataset.current;
+    if (page !== "ai" && page !== "translate") return;
+    const root = panel.querySelector(`[data-service="${page}"]`);
+    if (!root) return;
+    const label = (zh, en) => panel.lang === "en" ? en : zh;
+    const off = label("关闭", "Off");
+    const names = label(languages, englishLanguages);
+    const ai = page === "ai";
+    const heading = document.createElement("h3");
+    heading.textContent = label("当前配置", "Current settings");
+    root.replaceChildren(heading);
+    if (config) {
+      const { summary, filter, reading } = config;
+      const rows = ai ? [
+        [label("自定义模型", "Custom model"), summary.endpoint ? label("已配置", "Configured") : label("未配置", "Not configured")],
+        [label("贴文总结", "Summaries"), summary.enabled ? names[summary.target] : off],
+        [label("长文阈值", "Long post threshold"), summary.threshold],
+        [label("智能过滤", "Smart filtering"), filter.enabled ? label(`每日最多 ${filter.limit} 次`, `${filter.limit} requests/day`) : off],
+      ] : [
+        [label("翻译源", "Provider"), label(providers, englishProviders)[config.provider]],
+        [label("自动翻译贴文", "Auto-translate posts"), reading.enabled ? names[reading.target] : off],
+        [label("发帖翻译", "Drafts"), config.enabled ? names[config.target] : off],
+        [label("自动翻译草稿", "Auto-translate drafts"), config.autoTranslate ? label("开启", "On") : off],
+      ];
+      for (const [title, value] of rows) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const status = document.createElement("span");
+        status.className = "status";
+        status.textContent = value;
+        row.append(title, status);
+        root.append(row);
+      }
+    } else heading.textContent = label("配置暂不可用", "Settings unavailable");
+    const edit = document.createElement("button");
+    edit.className = "link";
+    edit.textContent = ai ? label("在扩展中编辑 AI 设置", "Edit AI settings in extension") : label("在扩展中编辑翻译设置", "Edit translation in extension");
+    edit.onclick = event => { if (event.isTrusted) openSettings(page, panel); };
+    root.append(edit);
+  }
+
+  const mountedPanels = new WeakSet();
+  document.addEventListener("xink-settings-page", async event => {
+    const panel = event.target;
+    if (!panel.matches?.("dialog#x2img-panel[open]")) return;
+    const page = panel.dataset.current;
+    if (page === "data") {
+      const usage = await (extension ? chrome.runtime.sendMessage({ type: "xink-filter-usage" }) : service.filterUsage()).catch(() => null);
+      const output = panel.querySelector("[data-usage]");
+      if (output && usage) output.textContent = panel.lang === "en" ? `AI review requests today: ${usage.count}` : `今日 AI 复核请求 ${usage.count} 次`;
+      return;
+    }
+    if (page !== "ai" && page !== "translate") return;
+    if (extension) return renderServiceStatus(panel);
+    if (mountedPanels.has(panel)) return;
+    mountedPanels.add(panel);
+    await openSettings(page, panel);
+    if (!settingsHost) mountedPanels.delete(panel);
+  });
+  if (!extension && typeof GM_registerMenuCommand === "function") GM_registerMenuCommand("AI 设置", () => openSettings());
   if (extension) {
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.type === "x2img-refresh-translation") refreshConfig();

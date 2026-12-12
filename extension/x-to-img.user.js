@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.12.0
+// @version      0.13.0
 // @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
 // @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -150,24 +150,46 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     html[data-x2img-grid="1"] article[data-x2img-grid] [data-testid="ScrollSnap-List"] > [role="presentation"]{width:auto !important;min-width:0 !important;}
     .x2img-age-cover{display:none !important;}
     article[data-x2img-unmask="1"] [data-testid="previewInterstitial"] [style*="blur"]{filter:none !important;}
-    #x2img-panel{position:fixed;right:18px;bottom:18px;z-index:2147483646;width:min(380px,calc(100vw - 24px));max-height:min(84vh,720px);display:flex;flex-direction:column;overflow:hidden;padding:0;border-radius:16px;background:#15202b;color:#e7e9ea;box-shadow:0 16px 48px rgba(0,0,0,.38);font:13px/1.45 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
-    #x2img-panel[data-light="1"]{background:#fff;color:#0f1419;box-shadow:0 16px 48px rgba(15,20,25,.16);}
-    #x2img-panel .head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 10px;flex-shrink:0;}
-    #x2img-panel h2{margin:0;font-size:17px;font-weight:700;}
-    #x2img-panel .x{width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:inherit;cursor:pointer;font:700 20px/1 TwitterChirp,sans-serif;}
-    #x2img-panel .x:hover{background:rgba(239,243,244,.1);}
-    #x2img-panel[data-light="1"] .x:hover{background:rgba(15,20,25,.08);}
-    #x2img-panel .body{flex:1;min-height:0;overflow:auto;padding:0 16px 8px;}
-    #x2img-panel h3{margin:16px 0 8px;font-size:13px;font-weight:700;color:#8b98a5;}
-    #x2img-panel .body h3:first-child{margin-top:4px;}
-    #x2img-panel label.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;}
-    #x2img-panel .zones{display:grid;grid-template-columns:1fr 1fr;column-gap:20px;margin-bottom:8px;}
-    #x2img-panel .zones label{margin:0;padding:6px 0;cursor:pointer;}
-    #x2img-panel input[type="checkbox"]{width:16px;height:16px;accent-color:#1d9bf0;}
-    #x2img-panel :is(input,textarea,select){box-sizing:border-box;}
-    #x2img-panel select,#x2img-panel input[type="text"],#x2img-panel textarea{width:100%;margin:4px 0 8px;padding:8px 10px;border:1px solid #38444d;border-radius:10px;background:#0f1419;color:#e7e9ea;font:inherit;}
-    #x2img-panel[data-light="1"] select,#x2img-panel[data-light="1"] input[type="text"],#x2img-panel[data-light="1"] textarea{background:#f7f9f9;border-color:#cfd9de;color:#0f1419;}
-    #x2img-panel textarea{min-height:72px;resize:vertical;}
+    #x2img-panel{--paper:#fff;--ink:#0f1419;--mute:#536471;--line:#e1e8ed;--edge:#b6c4cc;--blue:#087ac6;--hover:#f5f8fa;color-scheme:light;
+      position:fixed;inset:0;margin:auto;z-index:2147483646;width:min(860px,94vw);height:min(650px,90dvh);box-sizing:border-box;display:grid;grid-template-columns:226px minmax(0,1fr);grid-template-rows:66px minmax(0,1fr);overflow:hidden;border-radius:18px;background:var(--paper);color:var(--ink);box-shadow:0 12px 50px #0003,0 0 0 100vmax #53647177;font:15px/1.45 TwitterChirp,-apple-system,"PingFang SC",sans-serif;letter-spacing:0;}
+    #x2img-panel[data-theme=dim],#x2img-panel[data-theme=black]{--paper:#15202b;--ink:#f7f9f9;--mute:#9baebb;--line:#38444d;--edge:#536471;--blue:#50b5fa;--hover:#ffffff0d;color-scheme:dark;}
+    #x2img-panel[data-theme=black]{--paper:#000;--line:#2f3336;--mute:#a3a9ae;}
+    #x2img-panel{border:0;padding:0;max-width:none;max-height:none;}
+    #x2img-panel::backdrop{background:transparent;}
+    #x2img-panel *{box-sizing:border-box;letter-spacing:0;}
+    #x2img-panel [hidden]{display:none!important;}
+    #x2img-panel :is(button,select,input,textarea){font:inherit;color:inherit;}
+    #x2img-panel button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;gap:10px;}
+    #x2img-panel svg{width:20px;height:20px;flex:none;}
+    #x2img-panel :focus-visible{outline:2px solid #1d9bf0;outline-offset:2px;}
+    #x2img-panel .brand,#x2img-panel .head{display:flex;align-items:center;gap:10px;padding:0 24px;}
+    #x2img-panel .brand{font-size:23px;font-weight:800;border-right:1px solid var(--line);}
+    #x2img-panel small,#x2img-panel output,#x2img-panel .hint{font-size:13px;color:var(--mute);font-weight:400;}
+    #x2img-panel .head{border-bottom:1px solid var(--line);}
+    #x2img-panel h2{margin:0 auto 0 0;font-size:20px;font-weight:750;line-height:1.2;}
+    #x2img-panel .x{width:36px;height:36px;justify-content:center;border-radius:50%;padding:0;}
+    #x2img-panel .x:hover,#x2img-panel [data-tab]:hover{background:var(--hover);}
+    #x2img-panel [role=tablist]{border-right:1px solid var(--line);overflow:auto;padding:8px 0;}
+    #x2img-panel [data-tab]{width:100%;min-height:52px;gap:14px;padding:0 24px;border-right:3px solid transparent;white-space:nowrap;font-size:16px;}
+    #x2img-panel [data-tab][aria-selected=true]{font-weight:700;border-color:#1d9bf0;background:#1d9bf014;color:var(--blue);}
+    #x2img-panel .body{overflow:auto;overscroll-behavior:contain;padding:0 26px 28px;}
+    #x2img-panel h3{margin:18px 0 6px;padding-top:18px;border-top:1px solid var(--line);font-size:17px;font-weight:700;}
+    #x2img-panel section>h3:first-child{margin-top:0;border:0;}
+    #x2img-panel .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:6px 0;}
+    #x2img-panel label.row{cursor:pointer;}
+    #x2img-panel .zones{display:grid;grid-template-columns:1fr 1fr;column-gap:26px;}
+    #x2img-panel input[type=checkbox]{appearance:none;width:38px;height:22px;flex:none;border:0;margin:0;padding:3px;border-radius:16px;background:#788895;cursor:pointer;}
+    #x2img-panel input[type=checkbox]::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white;}
+    #x2img-panel input:checked{background:#1d9bf0;}
+    #x2img-panel input:checked::before{transform:translateX(16px);}
+    #x2img-panel select,#x2img-panel input[type=text],#x2img-panel textarea{width:100%;margin:6px 0 10px;padding:10px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--paper);}
+    #x2img-panel .row select{margin:0;width:auto;max-width:60%;}
+    #x2img-panel textarea{min-height:85px;resize:vertical;}
+    #x2img-panel .themes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0;}
+    #x2img-panel .themes button{flex-direction:column;gap:8px;padding:0;font-size:14px;}
+    #x2img-panel .themes i{width:100%;height:65px;background:var(--swatch);border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;color:var(--sample);}
+    #x2img-panel .themes [aria-pressed=true] i{outline:2px solid #1d9bf0;outline-offset:2px;}
+    #x2img-panel .themes [aria-pressed=true]{font-weight:700;color:var(--blue);}
     #x2img-panel .papers,#x2img-spot .papers{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
     #x2img-panel .papers{margin:8px 0 12px;}
     #x2img-panel .pchip,#x2img-spot .pchip{width:22px;height:22px;padding:0;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(15,20,25,.16);}
@@ -177,13 +199,26 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-panel .slide{display:flex;align-items:center;gap:10px;margin:8px 0 12px;}
     #x2img-panel input[type="range"]{flex:1;accent-color:#1d9bf0;}
     #x2img-panel .slide b{min-width:3.6em;text-align:right;color:#8b98a5;font-weight:650;}
-    #x2img-panel button.link{border:0;background:transparent;color:#1d9bf0;cursor:pointer;padding:0 0 8px;font:650 12px/1.4 TwitterChirp,sans-serif;}
-    #x2img-panel .hint{color:#8b98a5;font-size:12px;margin:0 0 8px;}
-    #x2img-panel .bar{display:flex;gap:8px;margin:0;padding:12px 16px 14px;flex-shrink:0;border-top:1px solid #38444d;background:inherit;}
-    #x2img-panel[data-light="1"] .bar{border-top-color:#eff3f4;}
-    #x2img-panel button.act{flex:1;border:0;border-radius:999px;padding:9px 12px;font:700 13px/1 TwitterChirp,sans-serif;cursor:pointer;}
-    #x2img-panel button.pri{background:#1d9bf0;color:#fff;}
-    #x2img-panel button.ghost{background:transparent;color:#1d9bf0;box-shadow:inset 0 0 0 1px #38444d;}
+    #x2img-panel .link{color:var(--blue);padding:10px 0;font-weight:600;}
+    #x2img-panel .link:hover{text-decoration:underline;}
+    #x2img-panel .tools{display:flex;flex-direction:column;align-items:flex-start;gap:4px;}
+    #x2img-panel .hint{margin:4px 0 10px;}
+    #x2img-panel .status{color:var(--mute);font-size:14px;text-align:end;overflow-wrap:anywhere;}
+    @media(max-width:680px){
+      #x2img-panel{width:100%;height:100dvh;border-radius:0;grid-template-columns:minmax(0,1fr);grid-template-rows:56px 48px minmax(0,1fr);}
+      #x2img-panel .brand{display:none;}
+      #x2img-panel .head{padding:0 16px;}
+      #x2img-panel [role=tablist]{display:flex;border:0;border-bottom:1px solid var(--line);padding:0;scrollbar-width:none;}
+      #x2img-panel [data-tab]{width:auto;flex:none;gap:6px;font-size:14px;min-height:0;padding:0 14px;border:0;border-bottom:3px solid transparent;}
+      #x2img-panel [data-tab][aria-selected=true]{border-bottom-color:#1d9bf0;}
+      #x2img-panel .body{padding:0 16px 32px;}
+      #x2img-panel .themes{gap:9px;}
+      #x2img-panel .themes button{font-size:13px;}
+      #x2img-panel .zones{column-gap:16px;}
+    }
+    #x2img-panel:is([data-current=ai],[data-current=translate]) .body{padding-bottom:0;scroll-padding-bottom:80px;}
+    #x2img-panel [data-service]>h3:first-child{margin-top:0;border:0;}
+    #x2img-panel [data-tab]:focus-visible{outline-offset:-3px;}
     @property --x2img-t{syntax:"<length>";inherits:true;initial-value:0px;}
     @property --x2img-b{syntax:"<length>";inherits:true;initial-value:112px;}
     #x2img-spot{position:fixed;inset:0;z-index:2147483644;pointer-events:none;color:#8b98a5;--pf:0,0,0;--dim:.86;--f:130px;--band:rgba(255,255,255,.075);--snap:.18s;--x2img-gl:0px;--x2img-gr:10px;}
@@ -1710,6 +1745,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
   const MEDIA_FETCH_MAX = 80 * 1024 * 1024;
   const DEFAULT_SETTINGS = {
+    uiLanguage: "zh", panelTheme: "auto", spotShortcut: "S", settingsShortcut: "",
     ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, false])),
     hideAdult: true,
     hideAds: true,
@@ -1747,6 +1783,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     { id: "night", name: "夜色", pf: "24,23,22", paper: "#181716", ink2: "#948D85", band: "rgba(255,255,255,.14)", dim: ".68" },
   ];
   const SPOT_PAPER_IDS = SPOT_PAPERS.map((item) => item.id);
+  const settingChoices = {
+    uiLanguage: ["zh", "en"], panelTheme: ["auto", "light", "dim", "black"],
+    adultLevel: ["balanced", "conservative"], cardTheme: ["auto", "light", "dark"],
+    spotPaperLight: SPOT_PAPER_IDS, spotPaperDark: SPOT_PAPER_IDS,
+  };
+  const backupKeys = Object.keys(DEFAULT_SETTINGS).filter(key => !["temporary", "exceptions", "spotFollow"].includes(key));
+
+  function validPreference(key, value) {
+    if (Object.hasOwn(settingChoices, key)) return settingChoices[key].includes(value);
+    if (key.endsWith("Shortcut")) return typeof value === "string" && /^[A-Z]?$/.test(value);
+    if (key === "spotHeight") return Number.isInteger(value) && value === clampSpotHeight(value);
+    if (key === "fileName") return typeof value === "string" && value.length > 0 && value.length <= 180;
+    if (key === "spotMix") return Array.isArray(value) && value.length <= 3 && value.every(id => SPOT_PAPER_IDS.includes(id));
+    if (key === "filterZones") return value && typeof value === "object" && !Array.isArray(value) &&
+      Object.keys(value).length === Object.keys(FILTER_ZONES).length && Object.keys(FILTER_ZONES).every(zone => typeof value[zone] === "boolean");
+    if (Array.isArray(DEFAULT_SETTINGS[key])) return Array.isArray(value) && value.length <= 80 && value.every(item => typeof item === "string");
+    return typeof value === "boolean";
+  }
+
+  function parseBackup(text) {
+    const backup = JSON.parse(text);
+    const values = backup?.settings;
+    if (backup?.format !== "xink-settings" || backup.version !== 1 || !values ||
+        Object.keys(values).length !== backupKeys.length || !backupKeys.every(key => validPreference(key, values[key])) ||
+        (values.settingsShortcut && values.settingsShortcut === values.spotShortcut)) throw new Error("Invalid Xink backup");
+    return values;
+  }
   const ADULT_STRONG = [
     "onlyfans", "fansly", "fanvue", "justforfans", "porn", "nudes", "nudeleak",
     "约炮", "约啪", "援交", "裸聊", "福利姬", "黄片", "外围", "包夜", "无套",
@@ -1829,6 +1892,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     settings = {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      uiLanguage: parsed.uiLanguage === "en" ? "en" : "zh",
+      panelTheme: validPreference("panelTheme", parsed.panelTheme) ? parsed.panelTheme : "auto",
+      spotShortcut: validPreference("spotShortcut", parsed.spotShortcut) ? parsed.spotShortcut : "S",
+      settingsShortcut: validPreference("settingsShortcut", parsed.settingsShortcut) ? parsed.settingsShortcut : "",
       adultLevel: parsed.adultLevel === "conservative" ? "conservative" : "balanced",
       ...filterSettings(parsed),
       fileName: String(parsed.fileName || DEFAULT_SETTINGS.fileName).slice(0, 180) || DEFAULT_SETTINGS.fileName,
@@ -1841,6 +1908,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       spotFollow: false,
       spotMix: normalizeList(parsed.spotMix).filter((id) => SPOT_PAPER_IDS.includes(id)).slice(0, 3),
     };
+    if (settings.settingsShortcut === settings.spotShortcut) settings.settingsShortcut = "";
     return settings;
   }
 
@@ -2060,8 +2128,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!output) return;
     const { counts, feedback } = dailyStats();
     const total = Object.keys(filterNames).reduce((sum, key) => sum + (counts[key] || 0), 0);
-    const detail = Object.entries(filterNames).filter(([key]) => counts[key]).map(([key, name]) => `${name} ${counts[key]}`);
-    output.textContent = [`今日过滤 ${total} 条`, ...detail, `误判 ${feedback} 条`].join(" · ");
+    const names = ui(filterNames, { manual: "Manual", ad: "Ads", adult: "Spam", account: "Accounts", custom: "Words", temporary: "Temporary", duplicate: "Duplicates", ai: "AI" });
+    const detail = Object.entries(names).filter(([key]) => counts[key]).map(([key, name]) => `${name} ${counts[key]}`);
+    output.textContent = [ui(`今日过滤 ${total} 条`, `Filtered today: ${total}`), ...detail, ui(`误判 ${feedback} 条`, `False positives: ${feedback}`)].join(" · ");
   }
 
   const seenToday = new Set();
@@ -2117,10 +2186,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (const item of settings.temporary) {
       const row = document.createElement("div");
       row.className = "temporary";
-      row.textContent = `${item.list === "blockedHandles" ? "@" : ""}${item.value} · ${new Date(item.until).toLocaleString()} 到期`;
+      const expiry = new Date(item.until).toLocaleString(ui("zh-CN", "en"));
+      row.textContent = `${item.list === "blockedHandles" ? "@" : ""}${item.value} · ${ui(`${expiry} 到期`, `Expires ${expiry}`)}`;
       const cancel = document.createElement("button");
       cancel.className = "link";
-      cancel.textContent = "解除";
+      cancel.textContent = ui("解除", "Remove");
       cancel.onclick = () => removeTemporary(item);
       row.append(cancel);
       root.append(row);
@@ -2310,10 +2380,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       };
       menu.append(form);
     }
-    item("过滤设置", () => {
-      openSettingsPanel();
-      document.querySelector("#x2img-panel [data-filters]").scrollIntoView({ block: "start" });
-    });
+    item("过滤设置", () => openSettingsPanel("filter"));
     document.documentElement.append(menu);
     const rect = button.getBoundingClientRect();
     const above = rect.top > innerHeight - rect.bottom && rect.bottom + menu.offsetHeight + 12 > innerHeight;
@@ -3543,7 +3610,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return SPOT_PAPERS.map((item, index) => {
       const mix = settings.spotMix.includes(item.id) ? "1" : "0";
       const on = item.id === current ? "true" : "false";
-      return `<button type="button" class="pchip" data-paper="${item.id}" aria-label="${item.name}" title="${index + 1} ${item.name}" aria-pressed="${on}" data-mix="${mix}" style="background:${item.paper}"></button>`;
+      const name = ui(item.name, item.id);
+      return `<button type="button" class="pchip" data-paper="${item.id}" aria-label="${name}" title="${index + 1} ${name}" aria-pressed="${on}" data-mix="${mix}" style="background:${item.paper}"></button>`;
     }).join("");
   }
 
@@ -3902,7 +3970,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function onSpotKey(e) {
-    if (!spot.root || e.isComposing) return;
+    if (!spot.root || e.isComposing || document.getElementById("x2img-panel")) return;
     if (editingText()) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -4071,144 +4139,231 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function closeSettingsPanel() {
     const panel = document.getElementById("x2img-panel");
+    if (panel && !panel.dispatchEvent(new Event("xink-before-close", { cancelable: true }))) return false;
     panel?.dispatchEvent(new Event("x2img-flush"));
+    panel?.close();
     panel?.remove();
+    return true;
   }
 
-  function readPanelSettings(panel) {
-    const read = (key) => panel.querySelector(`[data-k="${key}"]`);
-    const checked = (key) => Boolean(read(key)?.checked);
-    return {
-      hideAdult: checked("hideAdult"),
-      hideAds: checked("hideAds"),
-      hideDuplicates: checked("hideDuplicates"),
-      skipFollowing: checked("skipFollowing"),
-      adultLevel: read("adultLevel")?.value || "balanced",
-      customWords: read("customWords")?.value || "",
-      whitelist: read("whitelist")?.value || "",
-      blockedHandles: read("blockedHandles")?.value || "",
-      filterZones: Object.fromEntries(Object.keys(FILTER_ZONES).map((zone) => [zone, checked(`zone-${zone}`)])),
-      mediaDownload: checked("mediaDownload"),
-      zipMulti: checked("zipMulti"),
-      fileName: read("fileName")?.value || DEFAULT_SETTINGS.fileName,
-      mediaGrid: checked("mediaGrid"),
-      unmaskAge: checked("unmaskAge"),
-      cardTheme: normalizeCardTheme(read("cardTheme")?.value),
-      showQr: checked("showQr"),
-      showStats: checked("showStats"),
-      readingBand: checked("readingBand"),
-      ...Object.fromEntries(Object.keys(readingOptions).map((key) => [key, checked(key)])),
-      spotHeight: read("spotHeight")?.value,
-      spotPaperLight: settings.spotPaperLight,
-      spotPaperDark: settings.spotPaperDark,
-      spotMix: settings.spotMix,
+  function ui(zh, en) {
+    return settings.uiLanguage === "en" ? en : zh;
+  }
+
+  function panelTheme() {
+    if (["light", "dim", "black"].includes(settings.panelTheme)) return settings.panelTheme;
+    const [r, g, b] = pagePaperRGB();
+    if (r + g + b < 30) return "black";
+    return r * 299 + g * 587 + b * 114 < 128000 ? "dim" : "light";
+  }
+
+  // Lucide icons, inline for offline userscript installs.
+  const panelIcons = {
+    general: "M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-8 3v4",
+    filter: "M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11ZM9 12l2 2 4-4",
+    ai: "m10 3 2.5 7L20 12.5 12.5 15 10 22l-2.5-7L1 12.5 7.5 10 10 3ZM19 2v6m-3-3h6",
+    translate: "m5 8 6 6m-7 0 6-6 2-4M2 5h12M7 2v3m5 17 5-11 5 11m-8-4h6",
+    media: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8.5 7a1.5 1.5 0 1 0 .01 0M21 15l-5-5L5 21",
+    reading: "M12 7c-3-3-7-3-10-2v14c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2Zm0 0v14",
+    data: "M3 5a9 3 0 1 0 18 0 9 3 0 1 0-18 0M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0",
+    close: "M6 6l12 12M18 6 6 18", download: "M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5",
+    upload: "M12 15V3m-5 5 5-5 5 5M3 15v5h18v-5", clear: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7",
+    light: "M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+    dim: "M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z", black: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0",
+    auto: "M2 4h20v13H2ZM12 17v4m-4 0h8",
+  };
+
+  function panelIcon(name) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${panelIcons[name]}"/></svg>`;
+  }
+
+  function settingsMarkup() {
+    const sections = {
+      general: ui("通用设置", "General"), filter: ui("内容净化", "Filters"), ai: ui("AI 助手", "AI assistant"),
+      translate: ui("翻译设置", "Translation"), media: ui("图卡与媒体", "Cards & media"),
+      reading: ui("阅读增强", "Reading"), data: ui("数据管理", "Data"),
     };
-  }
-
-  function applyPanelSettings(panel) {
-    const followOn = spot.follow;
-    saveSettings(readPanelSettings(panel));
-    spot.follow = followOn;
-    if (spot.root) spot.bandH = settings.spotHeight;
-    if (!settings.readingBand) closeSpot();
-    else paintSpot();
-  }
-
-  function openSettingsPanel() {
-    activeFilterMenu?.close();
-    closeSettingsPanel();
-    const panel = document.createElement("div");
-    panel.id = "x2img-panel";
-    if (!pageIsDark()) panel.dataset.light = "1";
-    panel.innerHTML = `
-      <div class="head">
-        <h2>Xink · 设置</h2>
-        <button type="button" class="x" data-close aria-label="关闭" title="关闭">×</button>
-      </div>
+    const toggle = (key, label, on = settings[key]) => `<label class="row">${label}<input type="checkbox" data-k="${key}" ${on ? "checked" : ""}></label>`;
+    const select = (key, label, choices) => `<label class="row">${label}<select data-k="${key}">${Object.entries(choices).map(([value, text]) =>
+      `<option value="${value}" ${settings[key] === value ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
+    const list = (key, label) => `<label>${label}<textarea data-k="${key}">${escapeHtml(settings[key].join("\n"))}</textarea></label>`;
+    const shortcut = { "": ui("关闭", "Off") };
+    for (const key of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") shortcut[key] = `Alt + ${key}`;
+    const themes = {
+      auto: [ui("跟随 X", "Match X"), "var(--hover)", "var(--ink)"], light: [ui("浅色", "Light"), "#fff", "#0f1419"],
+      dim: [ui("深色", "Dim"), "#15202b", "#fff"], black: [ui("纯黑", "Black"), "#000", "#fff"],
+    };
+    const zones = { home: "For you", following: "Following", search: "Search", profile: "Profiles", detail: "Main post", replies: "Replies", other: "Other" };
+    const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
+    const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
+    return `
+      <div class="brand">Xink <small>v0.13.0</small></div>
+      <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
+        <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
+      <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
+        `<button role="tab" data-tab="${key}" id="xink-tab-${key}" aria-controls="xink-page-${key}">${panelIcon(key)}${label}</button>`).join("")}</div>
       <div class="body">
-      <h3>AI 设置</h3>
-      <button type="button" class="link" data-x2img-translate-settings>贴文总结、发帖翻译和模型配置</button>
-      <h3>图卡</h3>
-      <div class="hint">颜色。刷深色 X 往微信粘时，选浅色更清楚。</div>
-      <select data-k="cardTheme">
-        <option value="auto" ${settings.cardTheme === "auto" ? "selected" : ""}>跟随 X</option>
-        <option value="light" ${settings.cardTheme === "light" ? "selected" : ""}>浅色</option>
-        <option value="dark" ${settings.cardTheme === "dark" ? "selected" : ""}>深色</option>
-      </select>
-      <label class="row">显示二维码 <input type="checkbox" data-k="showQr" ${settings.showQr ? "checked" : ""}></label>
-      <label class="row">显示互动数 <input type="checkbox" data-k="showStats" ${settings.showStats ? "checked" : ""}></label>
-      <h3 data-filters>内容净化</h3>
-      <div data-stats></div>
-      <button type="button" class="link" data-clear-feedback>清除误判放行记录</button>
-      <div data-temporary></div>
-      <label class="row">折叠不同账号的重复贴文<input type="checkbox" data-k="hideDuplicates" ${settings.hideDuplicates ? "checked" : ""}></label>
-      <button type="button" class="link" data-x2img-translate-settings>AI 智能过滤与每日用量</button>
-      <div class="hint">自动过滤范围</div>
-      <div class="zones">${Object.entries(FILTER_ZONES).map(([zone, name]) => `
-        <label class="row">${name}<input type="checkbox" data-k="zone-${zone}" ${settings.filterZones[zone] ? "checked" : ""}></label>`).join("")}</div>
-      <label class="row">折叠成人推广和引流贴文 <input type="checkbox" data-k="hideAdult" ${settings.hideAdult ? "checked" : ""}></label>
-      <label class="row">过滤广告和 Premium 推销 <input type="checkbox" data-k="hideAds" ${settings.hideAds ? "checked" : ""}></label>
-      <label class="row">已关注账号跳过引流检测 <input type="checkbox" data-k="skipFollowing" ${settings.skipFollowing ? "checked" : ""}></label>
-      <div class="hint">强度</div>
-      <select data-k="adultLevel">
-        <option value="balanced" ${settings.adultLevel === "balanced" ? "selected" : ""}>均衡</option>
-        <option value="conservative" ${settings.adultLevel === "conservative" ? "selected" : ""}>保守</option>
-      </select>
-      <div class="hint">自定义屏蔽词，一行一个</div>
-      <textarea data-k="customWords">${escapeHtml(settings.customWords.join("\n"))}</textarea>
-      <div class="hint">本地屏蔽账号，一行一个</div>
-      <textarea data-k="blockedHandles">${escapeHtml(settings.blockedHandles.join("\n"))}</textarea>
-      <div class="hint">账号白名单，优先于账号、屏蔽词和引流规则，也会揭开成人内容提示</div>
-      <textarea data-k="whitelist">${escapeHtml(settings.whitelist.join("\n"))}</textarea>
-      <h3>媒体</h3>
-      <label class="row">一键下载图片 / 视频 / GIF <input type="checkbox" data-k="mediaDownload" ${settings.mediaDownload ? "checked" : ""}></label>
-      <label class="row">多个媒体打成 ZIP <input type="checkbox" data-k="zipMulti" ${settings.zipMulti ? "checked" : ""}></label>
-      <div class="hint">文件名，可用 {handle} {id} {name} {date} {n}。没图没视频的帖不显示下载。</div>
-      <input type="text" data-k="fileName" value="${escapeHtml(settings.fileName)}">
-      <label class="row">多媒体网格视图 <input type="checkbox" data-k="mediaGrid" ${settings.mediaGrid ? "checked" : ""}></label>
-      <label class="row">本地去掉年龄遮罩 <input type="checkbox" data-k="unmaskAge" ${settings.unmaskAge ? "checked" : ""}></label>
-      <div class="hint">帖内年龄遮罩，以及个人资料敏感提示。只作用于当前页，不改 X 账号设置。</div>
-      <h3>阅读增强</h3>
-      <button type="button" class="link" data-x2img-translate-settings>贴文自动翻译与双语显示</button>
-      ${Object.entries(readingOptions).map(([key, label]) => `<label class="row">${label}<input type="checkbox" data-k="${key}" ${settings[key] ? "checked" : ""}></label>`).join("")}
-      <button type="button" class="link" data-clear-read>清除已读记录</button>
-      <h3>聚光阅读</h3>
-      <label class="row">整页聚光 <input type="checkbox" data-k="readingBand" ${settings.readingBand ? "checked" : ""}></label>
-      <div class="hint">左侧栏「更多」上面进入。光带跟当前帖走，周围纸色降对比。点赞、进帖都还能用。浅色页和深色页各记一张纸。</div>
-      <div class="hint">纸色 · 1–7 换纸，按住 Shift 点色点可叠最多三种</div>
-      <div class="papers">${paperButtonsHtml()}</div>
-      <div class="hint">长帖开窗高度。短帖跟帖走，不按这个裁。</div>
-      <label class="slide"><input type="range" data-k="spotHeight" min="56" max="260" value="${settings.spotHeight}"><b data-hv>${settings.spotHeight}px</b></label>
-      <label class="row">跟随鼠标 <input type="checkbox" data-k="spotFollow" ${spot.follow ? "checked" : ""}></label>
-      <div class="hint">只在这次有效。F 也能开关。</div>
-      <button type="button" class="link" data-spot-reset>恢复聚光默认</button>
-      <div class="hint">j/k 换帖，Shift 点帖对准，长帖 Shift 点句开窗，1–7 换纸，Esc 关。Alt+S 也能开。长按聚光也能打开设置。</div>
-      </div>
-      <div class="bar">
-        <button type="button" class="act pri" data-close>关闭</button>
-      </div>
-    `;
-    let liveTimer = 0;
-    const flush = () => {
-      if (!liveTimer) return;
-      clearTimeout(liveTimer);
-      liveTimer = 0;
-      applyPanelSettings(panel);
-    };
+        <section data-page="general">
+          <h3>${ui("外观", "Appearance")}</h3>
+          <div class="themes">${Object.entries(themes).map(([key, [name, bg, color]]) => `<button data-theme-choice="${key}" aria-pressed="${settings.panelTheme === key}"><i style="--swatch:${bg};--sample:${color}">${panelIcon(key)}</i>${name}</button>`).join("")}</div>
+          ${select("uiLanguage", ui("设置语言", "Settings language"), { zh: "简体中文", en: "English" })}
+          <h3>${ui("快捷键", "Keyboard shortcuts")}</h3>
+          ${select("settingsShortcut", ui("打开设置", "Open settings"), shortcut)}
+          ${select("spotShortcut", ui("聚光阅读", "Spotlight"), shortcut)}
+        </section>
+        <section data-page="filter">
+          <h3 data-filters>${ui("过滤规则", "Rules")}</h3>
+          ${toggle("hideAdult", ui("折叠成人推广和引流贴文", "Collapse adult spam and bait"))}
+          ${toggle("hideAds", ui("过滤广告和 Premium 推销", "Hide ads and Premium offers"))}
+          ${toggle("hideDuplicates", ui("折叠不同账号的重复贴文", "Collapse duplicate posts"))}
+          ${toggle("skipFollowing", ui("已关注账号跳过引流检测", "Skip spam checks for followed accounts"))}
+          ${select("adultLevel", ui("过滤强度", "Sensitivity"), { balanced: ui("均衡", "Balanced"), conservative: ui("保守", "Conservative") })}
+          <h3>${ui("自动过滤范围", "Filter locations")}</h3>
+          <div class="zones">${Object.entries(FILTER_ZONES).map(([key, name]) => toggle(`zone-${key}`, ui(name, zones[key]), settings.filterZones[key])).join("")}</div>
+          <h3>${ui("本地规则", "Local lists")}</h3>
+          <p class="hint">${ui("每行一项。白名单优先，也会揭开成人内容提示。", "One entry per line. Allowed accounts also bypass adult warnings.")}</p>
+          ${list("customWords", ui("屏蔽词", "Muted words"))}${list("blockedHandles", ui("屏蔽账号", "Muted accounts"))}${list("whitelist", ui("账号白名单", "Allowed accounts"))}
+          <div data-temporary></div>${clear("data-clear-feedback", ui("清除误判放行记录", "Clear false-positive exceptions"))}
+        </section>
+        <section data-page="ai"><div data-service="ai"></div></section>
+        <section data-page="translate"><div data-service="translate"></div></section>
+        <section data-page="media">
+          <h3>${ui("图卡", "Image cards")}</h3>
+          ${select("cardTheme", ui("图卡外观", "Card theme"), { auto: themes.auto[0], light: themes.light[0], dark: themes.dim[0] })}
+          ${toggle("showQr", ui("显示二维码", "Show QR code"))}${toggle("showStats", ui("显示互动数", "Show engagement counts"))}
+          <h3>${ui("媒体下载", "Media downloads")}</h3>
+          ${toggle("mediaDownload", ui("下载图片、视频和 GIF", "Download photos, videos and GIFs"))}${toggle("zipMulti", ui("多个媒体打包为 ZIP", "Bundle multiple files as ZIP"))}
+          <label>${ui("文件名模板", "Filename pattern")}<input type="text" data-k="fileName" maxlength="180" value="${escapeHtml(settings.fileName)}"></label>
+          <div class="hint">{handle}　{id}　{name}　{date}　{n}</div>
+          <h3>${ui("媒体显示", "Display")}</h3>${toggle("mediaGrid", ui("多媒体网格视图", "Media grid"))}${toggle("unmaskAge", ui("本地去掉年龄遮罩", "Remove age covers locally"))}
+        </section>
+        <section data-page="reading">
+          <h3>${ui("时间线", "Timeline")}</h3>
+          ${Object.entries(readingOptions).map(([key, name]) => toggle(key, ui(name, reading[key]))).join("")}
+          <h3>${ui("聚光阅读", "Spotlight")}</h3>
+          ${toggle("readingBand", ui("显示聚光入口", "Show spotlight in navigation"))}
+          <div class="papers">${paperButtonsHtml()}</div>
+          <label class="slide">${ui("长帖高度", "Long post height")}<input type="range" data-k="spotHeight" min="56" max="260" value="${settings.spotHeight}"><b data-hv>${settings.spotHeight}px</b></label>
+          ${toggle("spotFollow", ui("跟随鼠标（本次）", "Follow pointer this session"), spot.follow)}
+          <button class="link" data-spot-reset>${ui("恢复聚光默认设置", "Reset spotlight")}</button>
+        </section>
+        <section data-page="data">
+          <h3>${ui("使用统计", "Usage")}</h3><div data-stats></div><div data-usage></div><div data-history></div>
+          <h3>${ui("配置备份", "Settings backup")}</h3>
+          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥和阅读历史仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, keys and reading history stay on this device.")}</p>
+          <div class="tools"><button class="link" data-export>${panelIcon("download")}${ui("导出配置", "Export settings")}</button>
+          <button class="link" data-import>${panelIcon("upload")}${ui("导入配置", "Import settings")}</button><input type="file" hidden accept=".json,application/json"></div>
+          <h3>${ui("本地数据", "Local data")}</h3><div class="tools">${clear("data-clear-cache", ui("清除当前页缓存", "Clear page caches"))}${clear("data-clear-read", ui("清除已读记录", "Clear reading history"))}</div>
+        </section>
+      </div>`;
+  }
+
+  function openSettingsPanel(initial = "general") {
+    activeFilterMenu?.close();
+    if (!closeSettingsPanel()) return;
+    loadSettings();
+    const panel = document.createElement("dialog");
+    panel.id = "x2img-panel";
+    panel.lang = settings.uiLanguage === "en" ? "en" : "zh-CN";
+    panel.dataset.theme = panelTheme();
+    panel.setAttribute("aria-labelledby", "xink-title");
+    panel.innerHTML = settingsMarkup();
+    const status = panel.querySelector("output");
+    const tabs = [...panel.querySelectorAll("[data-tab]")];
+    const body = panel.querySelector(".body");
+    const pending = {};
+    let timer;
+    function flush() {
+      clearTimeout(timer);
+      if (!Object.keys(pending).length) return;
+      saveSettings(pending);
+      for (const key of Object.keys(pending)) delete pending[key];
+      status.textContent = ui("已保存", "Saved");
+    }
     panel.addEventListener("x2img-flush", flush);
-    const persistSoon = (delay) => {
-      clearTimeout(liveTimer);
-      liveTimer = window.setTimeout(flush, delay);
-    };
-    panel.querySelectorAll("[data-k]").forEach((el) => {
-      const key = el.dataset.k;
-      if (key === "spotFollow" || key === "spotHeight") return;
-      if (el.tagName === "TEXTAREA" || el.type === "text") {
-        el.addEventListener("input", () => persistSoon(360));
-        el.addEventListener("change", () => persistSoon(40));
-        return;
+    panel.oncancel = (event) => { event.preventDefault(); closeSettingsPanel(); };
+    panel.addEventListener("keydown", (event) => event.stopPropagation());
+    const themeObserver = new MutationObserver(() => {
+      if (settings.panelTheme === "auto") panel.dataset.theme = panelTheme();
+    });
+    for (const node of [document.documentElement, document.body, document.querySelector('[data-testid="primaryColumn"]')]) {
+      if (node) themeObserver.observe(node, { attributeFilter: ["style", "class"] });
+    }
+    panel.addEventListener("close", () => themeObserver.disconnect(), { once: true });
+    function showHistory() {
+      const count = readHistory().length;
+      panel.querySelector("[data-history]").textContent = ui(`本机已读记录 ${count} 条`, `Read posts on this device: ${count}`);
+    }
+    function selectTab(tab) {
+      flush();
+      status.textContent = "";
+      const page = tab.dataset.tab;
+      panel.dataset.current = page;
+      if (page === "data") {
+        stats = null;
+        showStats();
+        showHistory();
       }
-      el.addEventListener("change", () => persistSoon(40));
+      panel.querySelector("h2").textContent = tab.textContent;
+      for (const other of tabs) {
+        other.tabIndex = tab === other ? 0 : -1;
+        other.setAttribute("aria-selected", String(tab === other));
+      }
+      for (const section of panel.querySelectorAll("[data-page]")) {
+        section.hidden = page !== section.dataset.page;
+        section.id = `xink-page-${section.dataset.page}`;
+        section.setAttribute("role", "tabpanel");
+        section.setAttribute("aria-labelledby", `xink-tab-${section.dataset.page}`);
+      }
+      body.scrollTop = 0;
+      tab.focus({ preventScroll: true });
+      tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+      panel.dispatchEvent(new CustomEvent("xink-settings-page", { bubbles: true }));
+    }
+    for (const [index, tab] of tabs.entries()) {
+      tab.onclick = () => selectTab(tab);
+      tab.onkeydown = (event) => {
+        const offsets = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+        if (!Object.hasOwn(offsets, event.key)) return;
+        event.preventDefault();
+        selectTab(tabs[(index + tabs.length + offsets[event.key]) % tabs.length]);
+      };
+    }
+    panel.querySelectorAll("[data-theme-choice]").forEach((button) => {
+      button.onclick = () => {
+        pending.panelTheme = button.dataset.themeChoice;
+        flush();
+        panel.dataset.theme = panelTheme();
+        panel.querySelectorAll("[data-theme-choice]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+      };
+    });
+    panel.querySelectorAll("[data-k]").forEach((field) => {
+      const key = field.dataset.k;
+      if (key === "spotHeight" || key === "spotFollow") return;
+      const text = field.tagName === "TEXTAREA" || field.type === "text";
+      field.addEventListener(text ? "input" : "change", () => {
+        if (key === "uiLanguage") {
+          if (!closeSettingsPanel()) {
+            field.value = settings.uiLanguage;
+            return;
+          }
+          saveSettings({ uiLanguage: field.value });
+          openSettingsPanel();
+          return;
+        }
+        if (key.endsWith("Shortcut") && field.value && field.value === settings[key === "spotShortcut" ? "settingsShortcut" : "spotShortcut"]) {
+          field.value = settings[key];
+          status.textContent = ui("快捷键已占用", "Shortcut in use");
+          return;
+        }
+        if (key.startsWith("zone-")) pending.filterZones = { ...settings.filterZones, [key.slice(5)]: field.checked };
+        else pending[key] = field.type === "checkbox" ? field.checked : field.value;
+        if (text) {
+          clearTimeout(timer);
+          timer = setTimeout(flush, 300);
+        } else flush();
+        if (key === "readingBand" && !settings.readingBand) closeSpot();
+      });
     });
     panel.querySelectorAll("[data-paper]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -4228,15 +4383,56 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
     panel.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeSettingsPanel));
     document.documentElement.appendChild(panel);
+    panel.showModal();
+    selectTab(tabs.find((tab) => tab.dataset.tab === initial) || tabs[0]);
+    const fileInput = panel.querySelector('[type="file"]');
+    panel.querySelector("[data-export]").onclick = (event) => {
+      if (!event.isTrusted) return;
+      const current = loadSettings();
+      const values = Object.fromEntries(backupKeys.map(key => [key, validPreference(key, current[key]) ? current[key] : DEFAULT_SETTINGS[key]]));
+      const json = JSON.stringify({ format: "xink-settings", version: 1, settings: values }, null, 2);
+      downloadBlob(new Blob([json], { type: "application/json" }), "xink-settings.json");
+    };
+    panel.querySelector("[data-import]").onclick = () => fileInput.click();
+    fileInput.onchange = async () => {
+      const file = fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      let values;
+      try {
+        if (file.size > 1024 * 1024) throw new Error("Oversized backup");
+        values = parseBackup(await file.text());
+      } catch {
+        status.textContent = ui("配置文件无效", "Invalid backup");
+        return;
+      }
+      if (!panel.open || !confirm(ui("用备份覆盖通用设置、长期过滤规则、图卡与阅读偏好？", "Replace general settings, permanent filters, cards and reading preferences with this backup?"))) return;
+      if (!closeSettingsPanel()) return;
+      saveSettings(values);
+      if (!settings.readingBand) closeSpot();
+      else if (spot.root) {
+        if (spot.windowed) spot.bandH = settings.spotHeight;
+        paintSpot();
+        syncSpotChrome();
+      }
+      openSettingsPanel("data");
+      document.querySelector("#x2img-panel output").textContent = ui("配置已导入", "Settings imported");
+    };
+    panel.querySelector("[data-clear-cache]").onclick = (event) => {
+      if (!event.isTrusted) return;
+      recentPosts.clear();
+      status.textContent = ui("已清除当前页缓存", "Page caches cleared");
+    };
     panel.querySelector("[data-clear-read]").onclick = () => {
       readIds.clear();
       writeStore(READ_KEY, "[]");
+      showHistory();
       injectAll();
-      toast("已清除已读记录");
+      status.textContent = ui("已清除已读记录", "History cleared");
     };
     panel.querySelector("[data-clear-feedback]").onclick = () => {
       saveSettings({ exceptions: [] });
-      toast("已清除误判放行记录");
+      status.textContent = ui("已清除放行记录", "Exceptions cleared");
     };
     stats = null;
     showStats();
@@ -4245,6 +4441,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function boot() {
     loadSettings();
+    document.addEventListener("xink-open-service", event => {
+      if (event.detail !== "ai" && event.detail !== "translate") return;
+      event.preventDefault();
+      const tab = document.querySelector(`#x2img-panel [data-tab="${event.detail}"]`);
+      if (tab) tab.click();
+      else openSettingsPanel(event.detail);
+    });
     for (const id of readHistory()) readIds.add(id);
     window.addEventListener("scroll", checkReadingArea, { passive: true });
     document.addEventListener("visibilitychange", () => readingRows.forEach((_, article) => updateReading(article)));
@@ -4304,7 +4507,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     document.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
       if (editingText() || e.metaKey || e.ctrlKey) return;
-      if (e.altKey && (e.key === "s" || e.key === "S")) {
+      if (!e.altKey || e.shiftKey || e.repeat) return;
+      const key = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key.toUpperCase();
+      if (key && key === settings.settingsShortcut) {
+        e.preventDefault();
+        openSettingsPanel();
+      } else if (key && key === settings.spotShortcut) {
         e.preventDefault();
         toggleSpot();
       }

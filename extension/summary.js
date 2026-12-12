@@ -1,8 +1,7 @@
 // Runs in the isolated extension world or the userscript sandbox.
 function initSummaries(options) {
   "use strict";
-  const { cloudRequest, openSettings, weightedLength, notify } = options;
-  const cache = new Map();
+  const { cloudRequest, openSettings, weightedLength, notify, cache } = options;
   const active = new Map();
   let config;
 

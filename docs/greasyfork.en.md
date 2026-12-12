@@ -12,13 +12,13 @@ If the timeline collapsed the text, it tries to expand first and tells you to op
 
 Enable in-place expansion, timeline position recovery or read markers in Settings. Clear up to 1,000 locally stored read post IDs there. Hide trends, suggested accounts, Grok and Premium independently.
 
-Automatic reading translation is off by default. Select bilingual or translation-only display in AI Settings. Reading and drafts share a provider and have separate target languages. Cloud providers receive visible foreign-language post text and may charge for requests.
+Automatic reading translation is off by default. Select bilingual or translation-only display in Translation. Reading and drafts share a provider and have separate target languages. Cloud providers receive visible foreign-language post text and may charge for requests.
 
 On a post detail page, click the numbered list icon beside the sparkles to summarize consecutive loaded posts by the same author in one request.
 
 ## AI summaries and translation
 
-Xink's automatic draft translation is off by default. In AI Settings, choose the target language, enable **自动翻译草稿** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.
+Xink's automatic draft translation is off by default. In Translation, choose the target language, enable **Auto-translate drafts** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.
 
 Click the sparkles icon next to the card button to summarize a post with your own OpenAI-compatible model. Long posts go directly to the model. Short posts ask for confirmation. The summary appears below the post.
 
@@ -44,7 +44,9 @@ API keys are encrypted locally. Keep full userscript backups private because the
 - **Lift age covers** on the post and the sensitive-profile prompt. This page only; it doesn't change your X account settings. The video stays put.
 - **Whole-page spotlight.** Enter it above More in the left rail. The band hugs the current post; everything else drops to a paper veil — no cover, no blur. Likes and opening a post still work. Seven papers, a long-post window, and follow are in Settings; light and dark are remembered separately. Use j/k to move posts, Shift-click to pin one, or F to follow. Alt+S toggles it.
 
-Settings live in the userscript menu or the extension icon; a long-press on Spotlight in the left rail also opens them. Changes apply immediately. Card color, QR, and stats live there.
+Open Settings from the userscript menu or long-press Spotlight. General offers Chinese and English, custom shortcuts and four appearance options including Match X. Ordinary preferences save automatically. AI assistant and Translation share a Save button.
+
+Data shows daily counts and lets you clear caches or read history. JSON backups cover general settings, permanent filters, cards, media and reading preferences. AI and translation profiles, credentials and reading history stay on your device.
 
 Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/), then hit **Install this script** on this page and refresh x.com.
 

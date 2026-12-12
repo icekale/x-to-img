@@ -1,13 +1,30 @@
 importScripts("translation.js");
 
 chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+// The options tab may close immediately after saving. Only the worker can
+// reliably notify content scripts about changes to trusted storage.
+chrome.storage.local.onChanged.addListener(async changes => {
+  if (!changes["x2img-translation-v1"] && !changes["x2img-language"]) return;
+  for (const tab of await chrome.tabs.query({})) {
+    if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "x2img-refresh-translation" }).catch(() => {});
+  }
+});
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type === "x2img-translation-target") {
     X2Translation.remember(message.target).then(() => respond(true), () => respond(false));
     return true;
   }
   if (message?.type === "x2img-translation-settings") {
-    chrome.runtime.openOptionsPage().then(() => respond(true), () => respond(false));
+    const params = new URLSearchParams({
+      page: message.page === "translate" ? "translate" : "ai",
+      lang: message.lang === "en" ? "en" : "zh",
+      theme: ["light", "dim", "black"].includes(message.theme) ? message.theme : "auto",
+    });
+    chrome.tabs.create({ url: chrome.runtime.getURL(`translation.html?${params}`) }).then(() => respond(true), () => respond(false));
+    return true;
+  }
+  if (message?.type === "xink-filter-usage") {
+    X2Translation.filterUsage().then(respond, () => respond(null));
     return true;
   }
   if (message?.type !== "x2img-translation-config") return;

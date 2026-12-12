@@ -18,7 +18,7 @@
     select.value = selected;
   }
 
-  function setupModelPicker(form, readSettings, clearKey) {
+  function setupModelPicker(form, readSettings, clearKey, label) {
     const { model, endpoint, customKey } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
     const list = form.querySelector("#model-options");
@@ -48,7 +48,7 @@
       if (!models.length) return;
       const query = model.value.trim().toLowerCase();
       matches = all ? models : models.filter((id) => id.toLowerCase().includes(query));
-      status.textContent = matches.length ? "" : "列表中没有匹配项，将使用手动输入的模型 ID";
+      status.textContent = matches.length ? "" : label("列表中没有匹配项，将使用手动输入的模型 ID", "No match. Using your model ID.");
       close();
       if (!matches.length) return;
       list.replaceChildren(...matches.map((id, index) => {
@@ -122,7 +122,7 @@
       loading = new AbortController();
       const { signal } = loading;
       fetchButton.disabled = true;
-      status.textContent = "正在拉取模型列表…";
+      status.textContent = label("正在拉取模型列表…", "Fetching models…");
       try {
         const ids = await service.listModels(readSettings(), signal);
         if (signal.aborted) return;
@@ -132,7 +132,7 @@
         const filterTyped = query && !models.includes(model.value) && models.some((id) => id.toLowerCase().includes(query));
         show(!filterTyped);
       } catch (err) {
-        if (!signal.aborted) status.textContent = `${err.message}，可手动填写模型 ID`;
+        if (!signal.aborted) status.textContent = err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
       } finally {
         if (!signal.aborted) {
           fetchButton.disabled = false;
@@ -143,21 +143,43 @@
     return () => { if (loading) reset(); };
   }
 
-  async function openSettings() {
+  const englishProviders = { edge: "Microsoft Edge", local: "On-device translation", hunyuan: "Hunyuan · SiliconFlow", custom: "Custom LLM · shared with summaries" };
+  const englishCategories = { adult: "Adult spam", marketing: "Advertising", fraud: "Crypto promotions and scams", bot: "Bot replies", engagement: "Engagement bait", generated: "Mass-generated low-quality posts" };
+  const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+  const englishLanguages = Object.fromEntries(Object.keys(languages).map(key => [key, languageNames.of(key)]));
+
+  async function openSettings(page = "ai", panel = null) {
+    if (!extension && !panel && !document.dispatchEvent(new CustomEvent("xink-open-service", { detail: page, cancelable: true }))) return;
+    const params = new URLSearchParams(location.search);
+    const english = optionsPage ? params.get("lang") === "en" : panel?.lang === "en";
+    const theme = optionsPage ? params.get("theme") : panel?.dataset.theme;
+    const label = (zh, en) => english ? en : zh;
     if (extension && !optionsPage) {
-      const opened = await chrome.runtime.sendMessage({ type: "x2img-translation-settings" }).catch(() => false);
+      const opened = await chrome.runtime.sendMessage({ type: "x2img-translation-settings", page, lang: panel?.lang, theme }).catch(() => false);
       if (!opened) notify("打开 AI 设置失败，请刷新页面后重试");
       return;
     }
     let saved;
     try { saved = await service.load(); }
-    catch { notify("读取或加密设置失败，请检查浏览器存储权限后重试"); return; }
+    catch {
+      const message = label("读取或加密设置失败，请检查浏览器存储权限后重试", "Unable to load settings. Check storage permissions and try again.");
+      if (panel) panel.querySelector("output").textContent = message;
+      else notify(message);
+      return;
+    }
+    if (panel && !panel.isConnected) return;
     settingsHost?.remove();
     const host = document.createElement("div");
     settingsHost = host;
     host.dataset.x2imgAiSettings = "1";
     host.addEventListener("keydown", (event) => event.stopPropagation());
-    if (!optionsPage) host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,20,25,.35)";
+    if (panel) host.dataset.inline = "1";
+    else if (!optionsPage) host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,20,25,.35)";
+    if (optionsPage && ["light", "dim", "black"].includes(theme)) {
+      document.documentElement.style.colorScheme = theme === "light" ? "light" : "dark";
+      document.body.style.background = { light: "#fff", dim: "#15202b", black: "#000" }[theme];
+      host.style.setProperty("--paper", document.body.style.background);
+    }
     const root = host.attachShadow({ mode: optionsPage ? "open" : "closed" });
     root.innerHTML = `
       <style>
@@ -181,94 +203,148 @@
         button:disabled{opacity:.55;cursor:wait}
         p,output{margin:8px 0 0;font-size:13px;opacity:.8;overflow-wrap:anywhere}output{margin:0}
         a{color:LinkText}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
+        :host{color-scheme:inherit;--bg:var(--paper,Canvas);--fg:var(--ink,CanvasText)}
+        form,header,footer,input:not([type=checkbox]),select,#model-options{background:var(--bg);color:var(--fg)}
+        :host([data-inline]) form{margin:0;width:100%;padding:0;max-height:none;overflow:visible}
+        :host([data-inline]) header,:host([data-inline]) nav{display:none}
+        nav{display:flex;gap:18px}nav button{padding:10px 0;border-bottom:3px solid transparent}
+        nav button[aria-pressed=true]{border-color:#1d9bf0;color:var(--blue,#1d9bf0)}
+        footer{border-top:1px solid #87939d50}button[type=submit]{color:var(--bg);background:var(--fg)}
+        input[type=checkbox]{flex:none;appearance:none;width:38px;height:22px;border:0;margin:0;padding:3px;border-radius:16px;background:#788895;cursor:pointer}
+        input[type=checkbox]::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white}
+        input:checked{background:#1d9bf0}input:checked::before{transform:translateX(16px)}
+        input:disabled{opacity:.5}section:first-of-type,section[data-has-provider]{border-top:none}section[hidden]{display:none}
+        button[data-test],button[data-models],button[data-clear]{color:var(--blue,#1d9bf0)}
+        @media(max-width:440px){.pair{grid-template-columns:1fr;gap:0}form{padding:0 12px}h2{font-size:18px}}
       </style>
       <form autocomplete="off">
-        <header><h2>Xink · AI 设置</h2><button type="button" aria-label="关闭" title="关闭">×</button></header>
-        <section>
-          <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
-          <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
-          <div class="row credential"><label for="customKey">API Key（可选）</label><button type="button" data-clear="customKey" hidden>清除密钥</button></div>
+        <header><h2>Xink · ${label("AI 与翻译", "AI & translation")}</h2><button type="button" aria-label="${label("关闭", "Close")}">×</button></header>
+        <nav><button type="button" data-mode="ai">${label("AI 助手", "AI assistant")}</button><button type="button" data-mode="translate">${label("翻译设置", "Translation")}</button></nav>
+        <section data-group="ai">
+          <div class="row"><h3>${label("自定义 LLM", "Custom LLM")}</h3><button type="button" data-test>${label("测试连接", "Test connection")}</button></div>
+          <label>${label("API 地址", "API endpoint")}<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
+          <div class="row credential"><label for="customKey">${label("API Key（可选）", "API key (optional)")}</label><button type="button" data-clear="customKey" hidden>${label("清除密钥", "Clear key")}</button></div>
           <input id="customKey" type="password" name="customKey" autocomplete="new-password">
-          <div class="row model-label"><label for="model">模型名</label><button type="button" data-models>拉取模型列表</button></div>
+          <div class="row model-label"><label for="model">${label("模型名", "Model")}</label><button type="button" data-models>${label("拉取模型列表", "Fetch models")}</button></div>
           <div class="picker">
-            <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="搜索或输入模型 ID">
-            <div id="model-options" role="listbox" aria-label="可用模型" hidden></div>
+            <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="${label("搜索或输入模型 ID", "Search or enter a model ID")}">
+            <div id="model-options" role="listbox" aria-label="${label("可用模型", "Available models")}" hidden></div>
           </div>
           <p id="model-status" role="status"></p>
-          <p>支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。</p>
+          <p>${label("支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。", "Summaries send post text to this OpenAI Chat Completions compatible endpoint.")}</p>
         </section>
-        <section>
-          <h3>贴文总结</h3>
-          <label class="row">显示 AI 总结按钮<input type="checkbox" name="summaryEnabled"></label>
+        <section data-group="ai">
+          <h3>${label("贴文总结", "Post summaries")}</h3>
+          <label class="row">${label("显示 AI 总结按钮", "Show summary button")}<input type="checkbox" name="summaryEnabled"></label>
           <div class="pair">
-            <label>总结语言<select name="summaryTarget"></select></label>
-            <label>长文阈值<input type="number" min="1" step="1" required name="threshold"></label>
+            <label>${label("总结语言", "Summary language")}<select name="summaryTarget"></select></label>
+            <label>${label("长文阈值", "Long post threshold")}<input type="number" min="1" step="1" required name="threshold"></label>
           </div>
-          <p>超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。</p>
+          <p>${label("超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。", "Short posts require confirmation. Chinese characters count as 2, English letters as 1.")}</p>
         </section>
-        <section>
-          <h3>智能过滤</h3>
-          <label class="row">AI 复核疑似贴文<input type="checkbox" name="filterEnabled"></label>
-          <p>开启后，可见的疑似贴文会向自定义模型发送脱敏正文片段，每批最多 5 条，可能产生费用。</p>
+        <section data-group="ai">
+          <h3>${label("智能过滤", "Smart filtering")}</h3>
+          <label class="row">${label("AI 复核疑似贴文", "Review suspected spam with AI")}<input type="checkbox" name="filterEnabled"></label>
+          <p>${label("开启后，可见的疑似贴文会向自定义模型发送脱敏正文片段，每批最多 5 条，可能产生费用。", "Sends redacted excerpts of up to 5 visible posts per request to your model. Charges may apply.")}</p>
           <p data-usage></p>
           <div data-rules>
-            ${Object.entries(service.categories).map(([key, label]) => `<label class="row">${label}<input type="checkbox" name="category" value="${key}"></label>`).join("")}
-            <label>自定义复核规则<input type="text" name="filterRule" maxlength="300" placeholder="例如：交易群推广，保留风险提示"></label>
-            <label>每日请求上限<input type="number" name="filterLimit" min="1" max="500" step="1" required></label>
+            ${Object.entries(label(service.categories, englishCategories)).map(([key, name]) => `<label class="row">${name}<input type="checkbox" name="category" value="${key}"></label>`).join("")}
+            <label>${label("自定义复核规则", "Custom review rule")}<input type="text" name="filterRule" maxlength="300" placeholder="${label("例如：交易群推广，保留风险提示", "Block trading group ads, keep risk warnings")}"></label>
+            <label>${label("每日请求上限", "Daily request limit")}<input type="number" name="filterLimit" min="1" max="500" step="1" required></label>
           </div>
         </section>
-        <section>
-        <h3>翻译服务</h3>
-        <label>翻译源<select name="provider"></select></label>
+        <section data-group="translate" data-has-provider>
+        <h3>${label("翻译服务", "Translation service")}</h3>
+        <label>${label("翻译源", "Provider")}<select name="provider"></select></label>
         <p data-note></p>
         <div data-hunyuan>
-          <div class="row credential"><label for="hunyuanKey">硅基流动 API Key</label><button type="button" data-clear="hunyuanKey" hidden>清除密钥</button></div>
+          <div class="row credential"><label for="hunyuanKey">${label("硅基流动 API Key", "SiliconFlow API key")}</label><button type="button" data-clear="hunyuanKey" hidden>${label("清除密钥", "Clear key")}</button></div>
           <input id="hunyuanKey" type="password" name="hunyuanKey" autocomplete="new-password">
-          <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
+          <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">${label("获取密钥", "Get key")}</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">${label("查看价格", "Pricing")}</a></p>
         </div>
         </section>
-        <section>
-          <h3>阅读翻译</h3>
-          <label class="row">自动翻译可见贴文<input type="checkbox" name="readingEnabled"></label>
+        <section data-group="translate">
+          <h3>${label("阅读翻译", "Reading")}</h3>
+          <label class="row">${label("自动翻译可见贴文", "Auto-translate visible posts")}<input type="checkbox" name="readingEnabled"></label>
           <div class="pair">
-            <label>阅读语言<select name="readingTarget"></select></label>
-            <label>显示方式<select name="readingMode"><option value="both">双语</option><option value="translated">仅译文</option></select></label>
+            <label>${label("阅读语言", "Reading language")}<select name="readingTarget"></select></label>
+            <label>${label("显示方式", "Display")}<select name="readingMode"><option value="both">${label("双语", "Bilingual")}</option><option value="translated">${label("仅译文", "Translation only")}</option></select></label>
           </div>
           <p data-reading-note></p>
         </section>
-        <section>
-        <h3>发帖翻译</h3>
-        <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
-        <label>目标语言<select name="target"></select></label>
-        <label class="row">自动翻译草稿<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
+        <section data-group="translate">
+        <h3>${label("发帖翻译", "Drafts")}</h3>
+        <label class="row">${label("在发帖工具栏显示翻译", "Show translate button in composer")}<input type="checkbox" name="enabled"></label>
+        <label>${label("目标语言", "Target language")}<select name="target"></select></label>
+        <label class="row">${label("自动翻译草稿", "Auto-translate drafts")}<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
         <p id="auto-note"></p>
         </section>
-        <footer><output role="status"></output><button type="submit">保存</button></footer>
+        <footer><output role="status"></output><button type="submit">${label("保存", "Save")}</button></footer>
       </form>`;
     const form = root.querySelector("form");
     const fields = form.elements;
     const output = form.querySelector("output");
-    const notes = {
+    let dirty = false;
+    function switchGroup(group) {
+      for (const section of form.querySelectorAll("[data-group]")) section.hidden = section.dataset.group !== group;
+      for (const tab of form.querySelectorAll("[data-mode]")) tab.setAttribute("aria-pressed", String(tab.dataset.mode === group));
+      form.scrollTop = 0;
+    }
+    for (const tab of form.querySelectorAll("[data-mode]")) tab.onclick = () => switchGroup(tab.dataset.mode);
+    form.addEventListener("invalid", (event) => {
+      const section = event.target.closest("[data-group]");
+      if (!section?.hidden) return;
+      if (panel) panel.querySelector(`[data-tab="${section.dataset.group}"]`).click();
+      else switchGroup(section.dataset.group);
+    }, true);
+    if (panel) {
+      const mount = () => {
+        const group = panel.dataset.current;
+        if (group !== "ai" && group !== "translate") return;
+        panel.querySelector(`[data-service="${group}"]`).append(host);
+        switchGroup(group);
+      };
+      panel.addEventListener("xink-settings-page", mount);
+      panel.addEventListener("xink-before-close", event => {
+        if (dirty && !confirm(label("AI 或翻译设置尚未保存，放弃修改？", "Discard unsaved AI or translation changes?"))) event.preventDefault();
+      });
+      panel.addEventListener("close", () => {
+        testing?.abort();
+        cancelLoading();
+        if (settingsHost === host) settingsHost = null;
+      }, { once: true });
+      mount();
+    } else switchGroup(page === "translate" ? "translate" : "ai");
+    const notes = english ? {
+      edge: "Microsoft provides this keyless service and may limit requests or change its API.",
+      local: "Translation runs on your device and may require a language download.",
+      hunyuan: "Uses tencent/Hunyuan-MT-7B at SiliconFlow’s current rates.",
+      custom: "Uses the model configured in AI assistant.",
+    } : {
       edge: "免密钥。由 Microsoft 提供翻译，Edge 内部接口可能限流或调整。",
       local: "在设备上翻译，首次使用可能需要下载语言包。",
       hunyuan: "由硅基流动的 tencent/Hunyuan-MT-7B 翻译。费用以平台当前价格为准。",
-      custom: "使用上方配置的自定义模型。",
+      custom: "使用「AI 助手」里配置的自定义模型。",
     };
-    addChoices(fields.provider, providers, saved.provider);
-    addChoices(fields.target, languages, saved.target);
-    addChoices(fields.readingTarget, languages, saved.readingTarget);
+    addChoices(fields.provider, label(providers, englishProviders), saved.provider);
+    const choices = label(languages, englishLanguages);
+    addChoices(fields.target, choices, saved.target);
+    addChoices(fields.readingTarget, choices, saved.readingTarget);
     fields.readingEnabled.checked = saved.readingEnabled === true;
     fields.readingMode.value = saved.bilingual === false ? "translated" : "both";
-    addChoices(fields.summaryTarget, languages, saved.summaryTarget);
+    addChoices(fields.summaryTarget, choices, saved.summaryTarget);
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.filterEnabled.checked = saved.filterEnabled === true;
     fields.filterRule.value = saved.filterRule;
     fields.filterLimit.value = saved.filterLimit;
     for (const input of fields.category) input.checked = saved.filterCategories.includes(input.value);
-    fields.filterEnabled.onchange = () => { form.querySelector("[data-rules]").hidden = !fields.filterEnabled.checked; };
+    fields.filterEnabled.onchange = () => {
+      form.querySelector("[data-rules]").hidden = !fields.filterEnabled.checked;
+      if (!fields.filterEnabled.checked && !fields.filterLimit.validity.valid) fields.filterLimit.value = saved.filterLimit;
+    };
     fields.filterEnabled.onchange();
     service.filterUsage().then(({ count }) => {
-      form.querySelector("[data-usage]").textContent = `今日已请求 ${count} 次`;
+      form.querySelector("[data-usage]").textContent = label(`今日已请求 ${count} 次`, `Requests today: ${count}`);
     }).catch(() => {});
     fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
@@ -277,7 +353,7 @@
     function showCredential(name, value) {
       saved[name] = value;
       fields[name].value = "";
-      fields[name].placeholder = value ? "已加密保存，输入新密钥可替换" : "";
+      fields[name].placeholder = value ? label("已加密保存，输入新密钥可替换", "Encrypted. Enter a new key to replace it.") : "";
       form.querySelector(`[data-clear="${name}"]`).hidden = !value;
     }
     for (const button of form.querySelectorAll("[data-clear]")) {
@@ -292,13 +368,13 @@
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
-      form.querySelector("[data-reading-note]").textContent = provider === "local" ? "在本机翻译。" : "开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。";
+      form.querySelector("[data-reading-note]").textContent = provider === "local" ? label("在本机翻译。", "Runs on this device.") : label("开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。", "Sends visible foreign-language posts to the selected service. Charges may apply.");
       form.querySelector("[data-hunyuan]").hidden = provider !== "hunyuan";
       fields.autoTranslate.disabled = !fields.enabled.checked;
       if (fields.autoTranslate.disabled) fields.autoTranslate.checked = false;
       form.querySelector("#auto-note").textContent = provider === "local"
-        ? "开启后，停笔 1 秒在本机翻译并预览。"
-        : "开启后，每次停笔 1 秒会将当前草稿发给所选服务并预览译文，可能产生费用。";
+        ? label("开启后，停笔 1 秒在本机翻译并预览。", "Preview on-device translations after a one-second pause.")
+        : label("开启后，每次停笔 1 秒会将当前草稿发给所选服务并预览译文，可能产生费用。", "Sends your draft to the selected service after each one-second pause. Charges may apply.");
     };
     update();
     fields.provider.onchange = update;
@@ -320,7 +396,7 @@
       next.hunyuanKey = fields.hunyuanKey.value.trim() || saved.hunyuanKey;
       return next;
     }
-    const cancelLoading = setupModelPicker(form, readSettings, () => showCredential("customKey", ""));
+    const cancelLoading = setupModelPicker(form, readSettings, () => showCredential("customKey", ""), label);
     let testing;
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
@@ -328,17 +404,28 @@
       if (!event.isTrusted) return;
       testing = new AbortController();
       test.disabled = true;
-      output.textContent = "正在测试连接…";
+      output.textContent = label("正在测试连接…", "Testing connection…");
       try {
         await service.testConnection(readSettings(), testing.signal);
-        if (!testing.signal.aborted) output.textContent = "连接成功";
+        if (!testing.signal.aborted) output.textContent = label("连接成功", "Connected");
       } catch (err) {
         if (!testing.signal.aborted) output.textContent = err.message;
       } finally {
         test.disabled = false;
       }
     };
-    form.oninput = form.onchange = () => { testing?.abort(); output.textContent = ""; };
+    form.oninput = form.onchange = () => {
+      testing?.abort();
+      dirty = true;
+      output.textContent = label("尚未保存", "Unsaved changes");
+    };
+    if (optionsPage) {
+      document.documentElement.lang = label("zh-CN", "en");
+      document.title = label("AI 与翻译 · Xink", "AI & translation · Xink");
+      window.addEventListener("beforeunload", event => {
+        if (dirty) event.preventDefault();
+      });
+    }
     form.querySelector('header button').onclick = () => {
       testing?.abort();
       cancelLoading();
@@ -347,37 +434,35 @@
     };
     form.onsubmit = async (event) => {
       event.preventDefault();
-      if (!event.isTrusted) return;
+      if (!event.isTrusted || save.disabled) return;
       testing?.abort();
       cancelLoading();
       const next = readSettings();
       save.disabled = true;
+      form.inert = true;
       try {
         const result = await service.save(next);
-        saved.endpoint = result.endpoint;
+        dirty = false;
+        saved = result;
         showCredential("customKey", result.customKey);
         showCredential("hunyuanKey", result.hunyuanKey);
-        output.textContent = "已保存";
-        if (optionsPage) {
-          // The isolated script cannot observe changes to trusted storage.
-          for (const tab of await chrome.tabs.query({})) {
-            if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "x2img-refresh-translation" }).catch(() => {});
-          }
-        } else {
-          host.remove();
+        output.textContent = label("已保存", "Saved");
+        if (!optionsPage) {
+          if (!panel) host.remove();
           refreshConfig();
         }
       } catch (err) {
         output.textContent = err.message;
       } finally {
+        form.inert = false;
         save.disabled = false;
       }
     };
-    document.documentElement.appendChild(host);
+    if (!panel) document.documentElement.appendChild(host);
   }
 
   if (optionsPage) {
-    openSettings();
+    openSettings(new URLSearchParams(location.search).get("page"));
     return;
   }
 
@@ -668,7 +753,7 @@
     const select = root.querySelector("select");
     const path = root.querySelector("button path");
     addChoices(select, languages, config.target);
-    select.add(new Option("AI 设置…", "settings"));
+    select.add(new Option("翻译设置…", "settings"));
     let submit;
     const resize = new ResizeObserver((entries) => {
       const row = entries.find((entry) => entry.target === host.parentElement);
@@ -866,7 +951,7 @@
       const target = select.value;
       select.value = config.target;
       if (!event.isTrusted) return;
-      if (target === "settings") openSettings();
+      if (target === "settings") openSettings("translate");
       else if (!protect(previous).hasWords) rememberTarget(target);
       else run(target);
     };
@@ -932,9 +1017,18 @@
     }
   }
 
-  const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify });
-  const configureFilter = initSmartFilter(cloudRequest);
-  const configureReading = initReadingTranslation({ cloudRequest, localTranslate, protect });
+  const summaryCache = new Map();
+  const filterCache = new Map();
+  const readingCache = new Map();
+  const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify, cache: summaryCache });
+  const configureFilter = initSmartFilter(cloudRequest, filterCache);
+  const configureReading = initReadingTranslation({ cloudRequest, localTranslate, protect, cache: readingCache });
+  document.addEventListener("click", event => {
+    if (!event.isTrusted || !event.target.closest?.("dialog#x2img-panel[open] [data-clear-cache]")) return;
+    summaryCache.clear();
+    filterCache.clear();
+    readingCache.clear();
+  }, true);
 
   let latestRefresh = 0;
   async function refreshConfig() {
@@ -950,6 +1044,7 @@
     const changed = config && (config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     config = next;
+    if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     configureSummary(next.summary);
     configureFilter(next.filter);
     configureReading(next.reading);
@@ -957,10 +1052,67 @@
     scan();
   }
 
-  document.addEventListener("click", (event) => {
-    if (event.isTrusted && event.target.closest?.("[data-x2img-translate-settings]")) openSettings();
-  }, true);
-  if (!extension && typeof GM_registerMenuCommand === "function") GM_registerMenuCommand("AI 设置", openSettings);
+  function renderServiceStatus(panel) {
+    const page = panel?.dataset.current;
+    if (page !== "ai" && page !== "translate") return;
+    const root = panel.querySelector(`[data-service="${page}"]`);
+    if (!root) return;
+    const label = (zh, en) => panel.lang === "en" ? en : zh;
+    const off = label("关闭", "Off");
+    const names = label(languages, englishLanguages);
+    const ai = page === "ai";
+    const heading = document.createElement("h3");
+    heading.textContent = label("当前配置", "Current settings");
+    root.replaceChildren(heading);
+    if (config) {
+      const { summary, filter, reading } = config;
+      const rows = ai ? [
+        [label("自定义模型", "Custom model"), summary.endpoint ? label("已配置", "Configured") : label("未配置", "Not configured")],
+        [label("贴文总结", "Summaries"), summary.enabled ? names[summary.target] : off],
+        [label("长文阈值", "Long post threshold"), summary.threshold],
+        [label("智能过滤", "Smart filtering"), filter.enabled ? label(`每日最多 ${filter.limit} 次`, `${filter.limit} requests/day`) : off],
+      ] : [
+        [label("翻译源", "Provider"), label(providers, englishProviders)[config.provider]],
+        [label("自动翻译贴文", "Auto-translate posts"), reading.enabled ? names[reading.target] : off],
+        [label("发帖翻译", "Drafts"), config.enabled ? names[config.target] : off],
+        [label("自动翻译草稿", "Auto-translate drafts"), config.autoTranslate ? label("开启", "On") : off],
+      ];
+      for (const [title, value] of rows) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const status = document.createElement("span");
+        status.className = "status";
+        status.textContent = value;
+        row.append(title, status);
+        root.append(row);
+      }
+    } else heading.textContent = label("配置暂不可用", "Settings unavailable");
+    const edit = document.createElement("button");
+    edit.className = "link";
+    edit.textContent = ai ? label("在扩展中编辑 AI 设置", "Edit AI settings in extension") : label("在扩展中编辑翻译设置", "Edit translation in extension");
+    edit.onclick = event => { if (event.isTrusted) openSettings(page, panel); };
+    root.append(edit);
+  }
+
+  const mountedPanels = new WeakSet();
+  document.addEventListener("xink-settings-page", async event => {
+    const panel = event.target;
+    if (!panel.matches?.("dialog#x2img-panel[open]")) return;
+    const page = panel.dataset.current;
+    if (page === "data") {
+      const usage = await (extension ? chrome.runtime.sendMessage({ type: "xink-filter-usage" }) : service.filterUsage()).catch(() => null);
+      const output = panel.querySelector("[data-usage]");
+      if (output && usage) output.textContent = panel.lang === "en" ? `AI review requests today: ${usage.count}` : `今日 AI 复核请求 ${usage.count} 次`;
+      return;
+    }
+    if (page !== "ai" && page !== "translate") return;
+    if (extension) return renderServiceStatus(panel);
+    if (mountedPanels.has(panel)) return;
+    mountedPanels.add(panel);
+    await openSettings(page, panel);
+    if (!settingsHost) mountedPanels.delete(panel);
+  });
+  if (!extension && typeof GM_registerMenuCommand === "function") GM_registerMenuCommand("AI 设置", () => openSettings());
   if (extension) {
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.type === "x2img-refresh-translation") refreshConfig();

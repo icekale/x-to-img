@@ -1,6 +1,6 @@
 // Runs in the isolated extension world or the userscript sandbox. Read only the
 // eligible post body, never a payload or an endpoint supplied by a page event.
-function initSmartFilter(cloudRequest) {
+function initSmartFilter(cloudRequest, cache) {
   "use strict";
   const selector = 'article[data-testid="tweet"] [data-testid="tweetText"][data-x2img-review]';
   const signals = {
@@ -11,7 +11,6 @@ function initSmartFilter(cloudRequest) {
     engagement: /互关|互赞|点赞转发|转发抽|评论区扣|关注并|follow for follow|like and repost/i,
     generated: /作为一个(?:人工智能|AI)|综上所述|首先[，,].*其次|as an ai|in conclusion/isu,
   };
-  const cache = new Map();
   const visible = new Set();
   let config, timer, controller;
 

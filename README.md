@@ -28,7 +28,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 点贴文操作栏里、图卡和下载图标旁的**星光按钮**即可总结。已配置自定义翻译的用户可直接沿用同一个模型。首次配置按以下步骤操作。
 
-1. 在 x.com 打开脚本管理器菜单，找到「Xink · X 增强助手」，点「AI 设置」。扩展版从工具栏图标进入「设置 → AI 设置」。
+1. 在 x.com 打开脚本管理器菜单，点「AI 设置」直达「AI 助手」。扩展版从工具栏图标进入「设置 → AI 助手 → 在扩展中编辑 AI 设置」。
 2. 填写服务商提供的 OpenAI Chat Completions 兼容地址和 API Key。免密钥服务可留空。更换地址后需要重新填写密钥。
 3. 点「拉取模型列表」。输入关键词筛选，只有一个匹配项时按回车或移开焦点即可填入完整 ID。服务商未提供列表时，直接填写模型 ID。
 4. 点「测试连接」，看到「连接成功」后点「保存」。若出现跨域请求提示，按下方的[域名授权步骤](#自定义-api-域名授权)操作。
@@ -40,7 +40,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 ## 阅读增强
 
-- **阅读翻译。** 在「AI 设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读和发帖共用翻译源，目标语言分别设置。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
+- **阅读翻译。** 在「翻译设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读和发帖共用翻译源，目标语言分别设置。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
 - **作者线程总结。** 在详情页，星光旁的列表图标显示当前可总结的条数。点击后将同一作者连续、已加载的贴文合并为一次请求。遇到其他作者或被过滤的贴文时停止，短线程先确认。
 - **自动展开。** 在「设置 → 阅读增强」开启。优先使用页面已有的全文，也可触发原位展开。只能跳转查看的贴文保留原链接。
 - **阅读位置和已读标记。** 可分别开启。在同一标签页从详情返回时间线时尝试恢复原位置。贴文在前台可见约 2 秒后标记已读，本地保留最近 1,000 个贴文 ID，可在设置中清除。
@@ -48,13 +48,13 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 ## 发帖翻译
 
-**自动翻译草稿默认关闭。** 在「AI 设置 → 翻译服务」选择翻译源，在「发帖翻译」选择目标语言，勾选「自动翻译草稿」并保存。发帖或回复时停笔约 1 秒，输入框下方会出现译文。继续输入会取消旧译文，中文输入法会等选词结束再翻译。点「一键填入」替换草稿，点「撤销翻译」恢复原文。
+**自动翻译草稿默认关闭。** 在「翻译设置 → 翻译服务」选择翻译源，在「发帖翻译」选择目标语言，勾选「自动翻译草稿」并保存。发帖或回复时停笔约 1 秒，输入框下方会出现译文。继续输入会取消旧译文，中文输入法会等选词结束再翻译。点「一键填入」替换草稿，点「撤销翻译」恢复原文。
 
 使用云端翻译时，每次符合条件的停顿都会将当前草稿发给所选服务，可能产生费用。选择「浏览器本地翻译」可在本机处理。
 
 写好草稿，点发帖工具栏里的「译成英语」立即翻译。普通短译文直接替换原文。遇到长译文、富文本或换行变化，输入框下方会显示预览，点「一键填入」替换整段草稿，也可以复制译文。箭头可换语言，切换时从原文重新翻译。点「撤销翻译」恢复原文，手动编辑后撤销记录自动清除。翻译中再点一次即可取消。发帖仍由你操作。
 
-在「设置 → AI 设置」中选翻译源，也可以从语言菜单底部进入。默认使用免密钥的 Microsoft Edge。点击翻译或为草稿切换目标语言时，当前草稿文字会直接发送至所选云端服务。Edge 使用微软浏览器内部接口，可用性和限流规则可能变化。
+在「设置 → 翻译设置」中选翻译源，也可以从语言菜单底部进入。默认使用免密钥的 Microsoft Edge。点击翻译或为草稿切换目标语言时，当前草稿文字会直接发送至所选云端服务。Edge 使用微软浏览器内部接口，可用性和限流规则可能变化。
 
 - **浏览器本地翻译** 在设备上处理，首次使用可能下载语言包。需要浏览器支持 Translator API。
 - **腾讯混元** 通过硅基流动的 `tencent/Hunyuan-MT-7B` 翻译，需要个人 API Key，费用以平台为准。[获取密钥](https://cloud.siliconflow.cn/account/ak) · [价格](https://www.siliconflow.cn/pricing)
@@ -104,14 +104,21 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **分区过滤。** 在「设置 → 内容净化」分别控制首页推荐、正在关注、搜索、个人主页、详情主帖、回复区和其他页面。各分区默认开启，共用本地规则。已关注账号默认跳过引流检测。白名单优先于账号、屏蔽词和引流规则，也会揭开成人内容提示。
 - **快捷过滤。** 点贴文「更多」或分享旁的漏斗。可折叠单条贴文至刷新、将账号加入白名单，或选择屏蔽时长后屏蔽账号和关键词。支持永久、1 小时、24 小时和 7 天。在「内容净化」可提前解除临时屏蔽。
 - **重复贴文。** 在「内容净化」中按需开启。比较当前页面最近 150 条符合条件的贴文，折叠不同账号的相同或高度相似正文。跳过短句、截断贴文及引用贴文。
-- **统计与反馈。** 「内容净化」显示当天各类过滤和误判数量。点折叠条上的「误判」可持续放行此贴文，本地保留最近 500 条放行记录，可清除。
+- **统计与反馈。** 「数据管理」显示当天各类过滤和误判数量。点折叠条上的「误判」可持续放行此贴文，本地保留最近 500 条放行记录，可在「内容净化」中清除。
 - **AI 智能过滤。** 默认关闭。在「AI 设置」选择类别、填写可选的复核规则并设置每日请求上限（默认 20 次）。本地规则先筛选，只有进入视口的疑似贴文才会发送到自定义模型，每批最多 5 条，每条最多 600 个字符。会尝试替换链接、账号、邮箱和长号码，正文仍可能包含个人信息。相同正文的结果在当前页缓存，服务失败或超额时放行。请求可能产生费用，已发出的失败请求也占用额度。
 - **一键下原图、视频、GIF。** 分享旁边那个下载按钮，没媒体的帖不出现。多个文件打成 ZIP，文件名能写 `{handle} {id} {name} {date} {n}`。
 - **多图排成网格。**
 - **揭开年龄遮罩。** 帖里的成人内容提示、个人资料敏感页，只在当前页拿掉，不改你的 X 账号设置。片子还在。
 - **整页聚光。** 左侧栏「更多」上面进入，光带跟当前帖走，周围用纸色压对比，不遮、不虚化。点赞、进帖都还能用。七张纸、长帖开窗、跟随都能改，浅色深色分开记。j/k 换帖，Shift 点帖对准，F 跟随。Alt+S 也能开。
 
-设置在油猴菜单或扩展图标里，长按左侧栏「聚光」也能开。改完立刻生效。图卡颜色、二维码、互动数都在里面。
+## 设置与备份
+
+从油猴菜单、扩展图标或长按左栏「聚光」打开设置。窄屏可横向滑动分区栏。普通偏好自动保存，「AI 助手」和「翻译设置」共用保存按钮，扩展版在专属页面编辑。
+
+- 「通用设置」可切换中英文、跟随 X 或选用浅色、深色、纯黑。打开设置和聚光的快捷键可设为 Alt 加字母，也可关闭。聚光默认为 Alt+S。
+- 「内容净化」管理本地规则和过滤分区。「图卡与媒体」调整图卡、下载和文件名。「阅读增强」管理时间线与聚光。
+- 「数据管理」可查看当天过滤、AI 复核请求和本机已读数量，分别清理当前页缓存与已读记录。清缓存后再次总结可能产生新的请求，每日用量继续累计。
+- 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录及阅读历史留在本机。
 
 ## 本地开发
 
@@ -131,11 +138,11 @@ Click the sparkles icon to summarize a post with your own OpenAI-compatible mode
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 
-**Automatic draft translation is off by default.** In AI Settings, select the translation provider and target language, enable **自动翻译草稿** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
+**Automatic draft translation is off by default.** In Translation, select the provider and target language, enable **Auto-translate drafts** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
 
 ## Reading
 
-In AI Settings, enable automatic post translation and choose bilingual or translation-only display. Reading and drafts share a provider but have separate target languages. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
+In Translation, enable automatic post translation and choose bilingual or translation-only display. Reading and drafts share a provider but have separate target languages. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
 
 On a post detail page, the list icon beside the sparkles shows the number of consecutive loaded posts by the same author. Click to summarize them in one request. A different author or a filtered post ends the selection.
 
@@ -163,7 +170,9 @@ Existing API keys migrate to local AES-256-GCM encryption on first use. The exte
 - **Lift age covers** and the sensitive-profile prompt on this page only. The video stays put.
 - **Whole-page spotlight.** Enter it above More in the left rail. The band hugs the current post; everything else drops to a paper veil — no cover, no blur. Likes and opening a post still work. Seven papers, a long-post window, and follow are in Settings; light and dark are remembered separately. Use j/k to move posts, Shift-click to pin one, or F to follow. Alt+S toggles it.
 
-Settings live in the userscript menu or the extension icon; a long-press on Spotlight in the left rail also opens them. Changes apply immediately. Card color, QR, and stats live there.
+Open Settings from the userscript menu or extension icon, or long-press Spotlight. Swipe through tabs on narrow screens. General lets you choose English or Chinese, match X or pick Light, Dim or Black, and customize the two Alt shortcuts. Preferences save automatically. AI assistant and Translation share a Save button and open in a dedicated page in the extension.
+
+Data shows daily filtering counts, AI review requests and local read history totals. Clear page caches and read history separately. JSON backups cover general preferences, permanent filters, cards, media and reading settings. Import asks before replacing these. AI and translation profiles, credentials, temporary mutes, exceptions and reading history stay on your device.
 
 [Install from Greasy Fork](https://greasyfork.org/en/scripts/595869). You'll need [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/). Or open [`x-to-img.user.js`](https://github.com/icekale/x-to-img/raw/main/x-to-img.user.js) directly.
 
