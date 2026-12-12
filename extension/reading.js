@@ -2,7 +2,7 @@
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { cloudRequest, localTranslate, protect, cache } = options;
+  const { translateText, protect } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
   const rows = new Map();
   const queue = new Set();
@@ -80,22 +80,14 @@ function initReadingTranslation(options) {
     const text = copy.textContent.trim();
     const from = language(node, text);
     if (!text || from === config.target.split("-")[0]) return;
-    const { masked, hasWords, restore } = protect(text);
-    if (!hasWords) return;
+    const protectedText = protect(text);
+    if (!protectedText.hasWords) return;
     const controller = new AbortController();
     row.controller = controller;
     const { signal } = controller;
     try {
-      let result = cache.get(text);
-      if (!result) {
-        const output = config.provider === "local"
-          ? await localTranslate(masked, config.target, signal, () => {}, from)
-          : await cloudRequest({ ...config, type: "reading", text: masked }, signal);
-        if (signal.aborted || !valid(node, row)) return;
-        result = restore(output);
-        cache.set(text, result);
-        if (cache.size > 150) cache.delete(cache.keys().next().value);
-      }
+      const result = await translateText(text, protectedText, { ...config, type: "reading" }, signal, () => {}, from);
+      if (signal.aborted || !valid(node, row)) return;
       if (result.trim() !== text) display(node, row, result);
     } catch (error) {
       if (!signal.aborted && valid(node, row)) display(node, row, "", error);
@@ -156,7 +148,6 @@ function initReadingTranslation(options) {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
     changes.disconnect();
     for (const node of rows.keys()) clear(node);
-    cache.clear();
     config = next;
     if (!config?.enabled) return;
     changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-xink-reading", "lang"] });

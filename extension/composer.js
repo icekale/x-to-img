@@ -18,7 +18,7 @@
     select.value = selected;
   }
 
-  function setupModelPicker(form, readSettings, clearKey, label) {
+  function setupModelPicker(form, readProfile, label) {
     const { model, endpoint, customKey } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
     const list = form.querySelector("#model-options");
@@ -41,7 +41,10 @@
       const option = list.children[index];
       option.setAttribute("aria-selected", "true");
       model.setAttribute("aria-activedescendant", option.id);
-      option.scrollIntoView({ block: "nearest" });
+      if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
+      else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
+        list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
+      }
     }
 
     function show(all = false) {
@@ -60,6 +63,13 @@
       }));
       list.hidden = false;
       model.setAttribute("aria-expanded", "true");
+      const bounds = model.getBoundingClientRect();
+      const header = form.querySelector("header");
+      const top = header.offsetHeight ? header.getBoundingClientRect().bottom : form.getRootNode().host.closest(".body").getBoundingClientRect().top;
+      const above = bounds.top - top - 6;
+      const below = form.querySelector("footer").getBoundingClientRect().top - bounds.bottom - 6;
+      list.toggleAttribute("data-above", below < 210 && above > below);
+      list.style.maxHeight = `${Math.min(210, Math.max(44, above, below))}px`;
       const exact = matches.findIndex((id) => id.toLowerCase() === query);
       if (exact >= 0) highlight(exact);
       else if (!all && query && matches.length === 1) highlight(0);
@@ -108,13 +118,7 @@
       fetchButton.disabled = false;
       close();
     }
-    let previousEndpoint = endpoint.value.trim();
-    endpoint.addEventListener("input", () => {
-      const address = endpoint.value.trim();
-      if (previousEndpoint && address !== previousEndpoint) clearKey();
-      previousEndpoint = address;
-      reset();
-    });
+    endpoint.addEventListener("input", reset);
     customKey.addEventListener("input", reset);
     fetchButton.onclick = async (event) => {
       if (!event.isTrusted) return;
@@ -124,15 +128,19 @@
       fetchButton.disabled = true;
       status.textContent = label("正在拉取模型列表…", "Fetching models…");
       try {
-        const ids = await service.listModels(readSettings(), signal);
+        const ids = await service.listModels(readProfile(), signal);
         if (signal.aborted) return;
         model.focus();
         models = ids;
         const query = model.value.trim().toLowerCase();
         const filterTyped = query && !models.includes(model.value) && models.some((id) => id.toLowerCase().includes(query));
         show(!filterTyped);
+        status.textContent = label(`已获取 ${ids.length} 个模型`, `${ids.length} models found`);
       } catch (err) {
-        if (!signal.aborted) status.textContent = err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
+        if (!signal.aborted) {
+          status.textContent = err.message + label("，可手动填写模型 ID", ". Enter a model ID manually.");
+          status.scrollIntoView({ block: "nearest" });
+        }
       } finally {
         if (!signal.aborted) {
           fetchButton.disabled = false;
@@ -140,10 +148,10 @@
         }
       }
     };
-    return () => { if (loading) reset(); };
+    return reset;
   }
 
-  const englishProviders = { edge: "Microsoft Edge", local: "On-device translation", hunyuan: "Hunyuan · SiliconFlow", custom: "Custom LLM · shared with summaries" };
+  const englishProviders = { edge: "Microsoft Edge", local: "On-device translation", hunyuan: "Hunyuan · SiliconFlow", custom: "Custom LLM" };
   const englishCategories = { adult: "Adult spam", marketing: "Advertising", fraud: "Crypto promotions and scams", bot: "Bot replies", engagement: "Engagement bait", generated: "Mass-generated low-quality posts" };
   const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
   const englishLanguages = Object.fromEntries(Object.keys(languages).map(key => [key, languageNames.of(key)]));
@@ -181,6 +189,7 @@
       host.style.setProperty("--paper", document.body.style.background);
     }
     const root = host.attachShadow({ mode: optionsPage ? "open" : "closed" });
+    const taskNames = { summary: label("贴文总结", "Summaries"), translation: label("翻译", "Translation"), filter: label("智能过滤", "Smart filtering") };
     root.innerHTML = `
       <style>
         :host{color-scheme:light dark;display:block;font:15px/1.5 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
@@ -197,6 +206,7 @@
         .credential{margin-top:12px}.credential label{margin:0}
         .model-label{margin-top:8px}.model-label label,#model{margin:0}
         .picker{position:relative}#model-options{position:absolute;top:calc(100% + 4px);width:100%;max-height:min(210px,30vh);overflow:auto;overscroll-behavior:contain;background:Canvas;color:CanvasText;border:1px solid #87939d;border-radius:8px;box-shadow:0 6px 18px #0002;z-index:2}
+        #model-options[data-above]{top:auto;bottom:calc(100% + 4px)}
         [role=option]{padding:8px 10px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
         [role=option]:hover{background:#1d9bf01a}[role=option][aria-selected=true]{background:#1d9bf033;font-weight:600}
         #model-status:empty{display:none}
@@ -215,6 +225,10 @@
         input:checked{background:#1d9bf0}input:checked::before{transform:translateX(16px)}
         input:disabled{opacity:.5}section:first-of-type,section[data-has-provider]{border-top:none}section[hidden]{display:none}
         button[data-test],button[data-models],button[data-clear]{color:var(--blue,#1d9bf0)}
+        textarea{resize:vertical;width:100%;min-height:150px;color:inherit;background:var(--bg);font:inherit;padding:10px;border:1px solid #87939d;border-radius:8px}
+        .profile select,.route select{min-width:0;flex:1;margin:0}.route select{max-width:65%}
+        .profile{margin-top:10px;gap:6px}.profile button,[data-reset-prompt]{color:var(--blue,#1d9bf0);padding:8px 4px}
+        details{margin-top:16px}summary{cursor:pointer;font-weight:650}summary:hover{color:#1d9bf0}
         @media(max-width:440px){.pair{grid-template-columns:1fr;gap:0}form{padding:0 12px}h2{font-size:18px}}
       </style>
       <form autocomplete="off">
@@ -222,6 +236,12 @@
         <nav><button type="button" data-mode="ai">${label("AI 助手", "AI assistant")}</button><button type="button" data-mode="translate">${label("翻译设置", "Translation")}</button></nav>
         <section data-group="ai">
           <div class="row"><h3>${label("自定义 LLM", "Custom LLM")}</h3><button type="button" data-test>${label("测试连接", "Test connection")}</button></div>
+          <div class="row profile">
+            <select name="profile" aria-label="${label("当前配置", "Current profile")}"></select>
+            <button type="button" data-add>${label("新增", "Add")}</button>
+            <button type="button" data-remove>${label("删除", "Delete")}</button>
+          </div>
+          <label>${label("配置名称", "Profile name")}<input type="text" name="profileName" maxlength="60"></label>
           <label>${label("API 地址", "API endpoint")}<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
           <div class="row credential"><label for="customKey">${label("API Key（可选）", "API key (optional)")}</label><button type="button" data-clear="customKey" hidden>${label("清除密钥", "Clear key")}</button></div>
           <input id="customKey" type="password" name="customKey" autocomplete="new-password">
@@ -232,6 +252,15 @@
           </div>
           <p id="model-status" role="status"></p>
           <p>${label("支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。", "Summaries send post text to this OpenAI Chat Completions compatible endpoint.")}</p>
+        </section>
+        <section data-group="ai">
+          <h3>${label("模型分配", "Model assignments")}</h3>
+          ${Object.entries(taskNames).map(([task, title]) => `<label class="row route">${title}<select name="route-${task}"></select></label>`).join("")}
+          <p>${label("翻译分配仅在翻译源为自定义 LLM 时生效。", "Translation assignments apply to the custom LLM provider.")}</p>
+          <label class="row">${label("缓存本页总结和译文", "Cache summaries and translations on this page")}<input type="checkbox" name="cacheEnabled"></label>
+          <details><summary>${label("系统提示词", "System prompts")}</summary>
+            ${Object.entries(taskNames).map(([task, title]) => `<div class="row"><label for="prompt-${task}">${title}</label><button type="button" data-reset-prompt="${task}">${label("恢复默认", "Reset")}</button></div><textarea id="prompt-${task}" name="prompt-${task}" maxlength="8000"></textarea>`).join("")}
+          </details>
         </section>
         <section data-group="ai">
           <h3>${label("贴文总结", "Post summaries")}</h3>
@@ -349,22 +378,105 @@
     fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
     fields.autoTranslate.checked = saved.autoTranslate === true && saved.enabled;
-    for (const key of ["endpoint", "model"]) fields[key].value = saved[key];
+    fields.cacheEnabled.checked = saved.cacheEnabled !== false;
+    const tasks = Object.keys(taskNames);
+    for (const task of tasks) {
+      const prompt = fields[`prompt-${task}`];
+      prompt.value = saved.prompts?.[task] || service.promptDefaults[task];
+      form.querySelector(`[data-reset-prompt="${task}"]`).onclick = () => {
+        prompt.value = service.promptDefaults[task];
+        prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+    }
+    let profiles = service.profilesFor(saved);
+    let current = profiles[0];
+    const routes = Object.fromEntries(tasks.map(task => [task, saved.routes?.[task] || current.id]));
+    function updateChoices() {
+      const choices = Object.fromEntries(profiles.map(p => [p.id, p.name || p.model || label("未命名", "Untitled")]));
+      fields.profile.replaceChildren();
+      addChoices(fields.profile, choices, current.id);
+      for (const task of tasks) {
+        const select = fields[`route-${task}`];
+        select.replaceChildren();
+        addChoices(select, choices, routes[task]);
+        select.onchange = () => { routes[task] = select.value; };
+      }
+      form.querySelector("[data-remove]").disabled = profiles.length === 1;
+    }
     function showCredential(name, value) {
-      saved[name] = value;
-      fields[name].value = "";
-      fields[name].placeholder = value ? label("已加密保存，输入新密钥可替换", "Encrypted. Enter a new key to replace it.") : "";
+      fields[name].value = typeof value === "string" ? value : "";
+      fields[name].placeholder = value && typeof value !== "string" ? label("已加密保存，输入新密钥可替换", "Encrypted. Enter a new key to replace it.") : "";
       form.querySelector(`[data-clear="${name}"]`).hidden = !value;
     }
+    let presetKey = saved.hunyuanKey;
+    showCredential("hunyuanKey", presetKey);
     for (const button of form.querySelectorAll("[data-clear]")) {
       const name = button.dataset.clear;
-      showCredential(name, saved[name]);
       button.onclick = () => {
+        if (name === "customKey") current.customKey = "";
+        else presetKey = "";
         showCredential(name, "");
         fields[name].dispatchEvent(new Event("input", { bubbles: true }));
         fields[name].focus();
       };
     }
+    let keyEndpoint = "";
+    function readProfile() {
+      const endpoint = fields.endpoint.value.trim();
+      if (keyEndpoint && keyEndpoint !== endpoint) throw new Error(label("地址已变化，请重新填写密钥", "Endpoint changed. Re-enter the API key."));
+      if (fields.customKey.value.trim()) keyEndpoint = endpoint;
+      const stored = typeof current.customKey === "object" && endpoint === current.endpoint ? current.customKey : "";
+      return { id: current.id, name: fields.profileName.value.trim(), endpoint, model: fields.model.value.trim(), customKey: fields.customKey.value.trim() || stored };
+    }
+    const cancelLoading = setupModelPicker(form, readProfile, label);
+    let testing;
+    function selectProfile(profile) {
+      testing?.abort();
+      cancelLoading();
+      current = profile;
+      fields.profileName.value = profile.name;
+      fields.endpoint.value = profile.endpoint;
+      fields.model.value = profile.model;
+      keyEndpoint = profile.customKey ? profile.endpoint : "";
+      showCredential("customKey", profile.customKey);
+      updateChoices();
+    }
+    selectProfile(current);
+    fields.customKey.addEventListener("input", () => {
+      keyEndpoint = fields.customKey.value.trim() ? fields.endpoint.value.trim() : current.customKey ? current.endpoint : "";
+    });
+    fields.endpoint.addEventListener("input", () => {
+      if (keyEndpoint && fields.endpoint.value.trim() !== keyEndpoint) {
+        current.customKey = "";
+        keyEndpoint = "";
+        showCredential("customKey", "");
+      }
+    });
+    fields.profileName.oninput = () => {
+      current.name = fields.profileName.value.trim();
+      updateChoices();
+    };
+    fields.profile.onchange = () => {
+      Object.assign(current, readProfile());
+      selectProfile(profiles.find(p => p.id === fields.profile.value));
+    };
+    form.querySelector("[data-add]").onclick = () => {
+      Object.assign(current, readProfile());
+      const profile = { id: crypto.randomUUID(), name: label(`配置 ${profiles.length + 1}`, `Profile ${profiles.length + 1}`), model: "", endpoint: "", customKey: "" };
+      profiles.push(profile);
+      selectProfile(profile);
+      fields.profileName.select();
+      form.dispatchEvent(new Event("input"));
+    };
+    form.querySelector("[data-remove]").onclick = () => {
+      if (Object.values(routes).includes(current.id)) {
+        output.textContent = label("此配置正在使用，请先重新分配模型", "Reassign this profile before deleting it.");
+        return;
+      }
+      profiles = profiles.filter(p => p !== current);
+      selectProfile(profiles[0]);
+      form.dispatchEvent(new Event("input"));
+    };
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
@@ -389,15 +501,18 @@
       next.filterLimit = fields.filterLimit.valueAsNumber;
       next.filterRule = fields.filterRule.value.trim();
       next.filterCategories = [...fields.category].filter((input) => input.checked).map((input) => input.value);
-      for (const key of ["provider", "target", "endpoint", "model", "summaryTarget"]) {
+      for (const key of ["provider", "target", "summaryTarget"]) {
         next[key] = fields[key].value.trim();
       }
-      next.customKey = fields.customKey.value.trim() || (next.endpoint === saved.endpoint ? saved.customKey : "");
-      next.hunyuanKey = fields.hunyuanKey.value.trim() || saved.hunyuanKey;
+      Object.assign(current, readProfile());
+      next.profiles = profiles;
+      next.routes = { ...routes };
+      next.revision = saved.revision;
+      next.cacheEnabled = fields.cacheEnabled.checked;
+      next.prompts = Object.fromEntries(tasks.map(task => [task, fields[`prompt-${task}`].value.trim()]));
+      next.hunyuanKey = fields.hunyuanKey.value.trim() || presetKey;
       return next;
     }
-    const cancelLoading = setupModelPicker(form, readSettings, () => showCredential("customKey", ""), label);
-    let testing;
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
     test.onclick = async (event) => {
@@ -406,7 +521,7 @@
       test.disabled = true;
       output.textContent = label("正在测试连接…", "Testing connection…");
       try {
-        await service.testConnection(readSettings(), testing.signal);
+        await service.testConnection(readProfile(), testing.signal);
         if (!testing.signal.aborted) output.textContent = label("连接成功", "Connected");
       } catch (err) {
         if (!testing.signal.aborted) output.textContent = err.message;
@@ -414,7 +529,8 @@
         test.disabled = false;
       }
     };
-    form.oninput = form.onchange = () => {
+    form.oninput = form.onchange = (event) => {
+      if (event.target === fields.profile) return;
       testing?.abort();
       dirty = true;
       output.textContent = label("尚未保存", "Unsaved changes");
@@ -437,15 +553,16 @@
       if (!event.isTrusted || save.disabled) return;
       testing?.abort();
       cancelLoading();
-      const next = readSettings();
       save.disabled = true;
       form.inert = true;
       try {
-        const result = await service.save(next);
+        const result = await service.save(readSettings());
         dirty = false;
         saved = result;
-        showCredential("customKey", result.customKey);
-        showCredential("hunyuanKey", result.hunyuanKey);
+        profiles = result.profiles;
+        selectProfile(profiles.find(p => p.id === current.id));
+        presetKey = result.hunyuanKey;
+        showCredential("hunyuanKey", presetKey);
         output.textContent = label("已保存", "Saved");
         if (!optionsPage) {
           if (!panel) host.remove();
@@ -899,14 +1016,10 @@
       try {
         let result = prepared ?? original;
         if (!revert && prepared === undefined) {
-          const translated = config.provider === "local"
-            ? await localTranslate(protectedText.masked, target, signal, (s) => { label.textContent = s; button.title = s; })
-            : await cloudRequest({
-              text: protectedText.masked, target, provider: config.provider, origin: config.origin, automatic,
-              endpoint: config.endpoint, model: config.model,
-            }, signal);
+          const { provider, origin, endpoint, model, revision } = config;
+          result = await translateText(original, protectedText, { target, provider, origin, automatic, endpoint, model, revision },
+            signal, s => { label.textContent = s; button.title = s; });
           if (!valid()) return;
-          result = protectedText.restore(translated);
           if (automatic && result.trim() === original.trim()) return;
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
           if (automatic || needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
@@ -1017,17 +1130,28 @@
     }
   }
 
-  const summaryCache = new Map();
+  function translateText(text, protectedText, job, signal, status, from) {
+    const { provider, endpoint, model, target, revision } = job;
+    const key = JSON.stringify([text, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
+    return translationCache.run(key, signal, async shared => {
+      const output = provider === "local"
+        ? await localTranslate(protectedText.masked, target, shared, status, from)
+        : await cloudRequest({ ...job, text: protectedText.masked }, shared);
+      return protectedText.restore(output);
+    });
+  }
+
+  const summaryCache = createResultCache(50);
   const filterCache = new Map();
-  const readingCache = new Map();
+  const translationCache = createResultCache(150);
   const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify, cache: summaryCache });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
-  const configureReading = initReadingTranslation({ cloudRequest, localTranslate, protect, cache: readingCache });
+  const configureReading = initReadingTranslation({ translateText, protect });
   document.addEventListener("click", event => {
     if (!event.isTrusted || !event.target.closest?.("dialog#x2img-panel[open] [data-clear-cache]")) return;
     summaryCache.clear();
     filterCache.clear();
-    readingCache.clear();
+    translationCache.clear();
   }, true);
 
   let latestRefresh = 0;
@@ -1041,8 +1165,14 @@
       return;
     }
     if (!next || refresh !== latestRefresh) return;
-    const changed = config && (config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
+    const changed = config && (config.revision !== next.revision || config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
+    if (!config || config.summary.revision !== next.summary.revision || config.cacheEnabled !== next.cacheEnabled) {
+      summaryCache.clear(next.cacheEnabled);
+    }
+    if (!config || config.revision !== next.revision || config.cacheEnabled !== next.cacheEnabled) {
+      translationCache.clear(next.cacheEnabled);
+    }
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     configureSummary(next.summary);

@@ -188,7 +188,7 @@ function initSummaries(options) {
       }
       const text = posts.map((post, index) => (ids ? `[${index + 1}] ` : "") + post.text.trim()).join("\n\n");
       const short = weightedLength(text) <= config.threshold;
-      const key = JSON.stringify([ids || button.dataset.tweetId, text, config.endpoint, config.model, config.target, short]);
+      const key = JSON.stringify([Boolean(ids), text, config.endpoint, config.model, config.target, short, config.revision]);
       const cached = !retry && cache.get(key);
       if (!cached && short && !window.confirm(ids ? "这组贴文较短，仍要总结吗？" : "这条贴文较短，仍要总结吗？")) {
         if (previous) paint(button, false, true);
@@ -200,14 +200,13 @@ function initSummaries(options) {
       if (cached) return display(cached, false);
       display("正在总结…", true);
       let partial = "";
-      const result = await cloudRequest({ ...config, type: "summary", text, short, thread: Boolean(ids) }, signal, (delta) => {
+      const job = { ...config, type: "summary", text, short, thread: Boolean(ids) };
+      const result = await cache.run(key, signal, shared => cloudRequest(job, shared, (delta) => {
         if (signal.aborted) return;
         partial += delta;
         display(partial, true);
-      });
+      }), retry);
       signal.throwIfAborted();
-      cache.set(key, result);
-      if (cache.size > 50) cache.delete(cache.keys().next().value);
       display(result, false);
     } catch (err) {
       if (signal.aborted) return;

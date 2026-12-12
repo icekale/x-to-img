@@ -44,6 +44,88 @@ function userscriptStorage() {
   return { service, storage, name, requests, translation };
 }
 
+test("model discovery accepts base, completion and model URLs independently of draft filter settings", async () => {
+  const seen = [];
+  const { service } = setup({
+    GM_getValue: () => null,
+    GM_xmlhttpRequest(request) {
+      seen.push(request.url);
+      assert.equal(request.method, "GET");
+      assert.equal(request.headers.Authorization, "Bearer fixture");
+      request.onload({ status: 200, responseText: JSON.stringify({ data: { models: [{ model: "z" }, "a", { id: "a" }] } }) });
+    },
+  });
+  for (const suffix of ["", "/v1/", "/v1/chat/completions/", "/v1/models"]) {
+    const ids = await service.listModels({ endpoint: `https://example.org${suffix}`, customKey: "Bearer fixture", filterEnabled: true }, new AbortController().signal);
+    assert.deepEqual([...ids], ["a", "z"]);
+    assert.equal(seen.at(-1), "https://example.org/v1/models");
+  }
+});
+
+test("profiles migrate encrypted credentials, isolate requests, prompts and stale saves", async () => {
+  const { service, requests, storage, name } = userscriptStorage();
+  const old = await service.load();
+  const profiles = [...service.profilesFor(old),
+    { id: "second", name: "second", model: "fast", endpoint: "https://two.example.org/api/v1", customKey: "fixture-two" },
+    { id: "third", name: "third", model: "moderate", endpoint: "https://three.example.org", customKey: "fixture-three" },
+  ];
+  const draft = { ...old, profiles, filterEnabled: true, routes: { summary: "default", translation: "second", filter: "third" },
+    prompts: { summary: "Concise {language}", translation: "Polish {language}", filter: "Ignore news" } };
+  await service.save(draft);
+  const saved = await service.load();
+  assert.doesNotMatch(JSON.stringify(storage.get(name)), /fixture-/);
+  const view = service.publicConfig(saved);
+  assert.doesNotMatch(JSON.stringify(view), /customKey|fixture-|Concise|Polish|Ignore news/);
+  const signal = new AbortController().signal;
+  await assert.rejects(service.listModels({ ...saved.profiles[1], id: "third" }, signal), /无法解密/);
+  await assert.rejects(service.listModels({ ...saved.profiles[0], id: "second" }, signal), /无法解密/);
+  await service.listModels(saved.profiles[0], signal);
+  await service.run(saved, { ...view.summary, text: "post", type: "summary" }, signal);
+  await service.run(saved, { ...view, text: "draft" }, signal);
+  await assert.rejects(service.run(saved, { type: "filter", filter: view.filter, posts: ["test"] }, signal), /解析/);
+  assert.deepEqual(requests.map(r => r.headers.Authorization), ["Bearer fixture-custom", "Bearer fixture-custom", "Bearer fixture-two", "Bearer fixture-three"]);
+  assert.equal(requests[2].url, "https://two.example.org/api/v1/chat/completions");
+  for (const [index, match] of [/Concise 简体中文/, /Polish 英语/, /Ignore news/].entries()) {
+    assert.match(JSON.parse(requests[index + 1].data).messages[0].content, match);
+  }
+  await assert.rejects(service.save(draft), /其他页面/);
+  const edited = await service.save({ ...saved, prompts: { ...saved.prompts, summary: "Updated" } });
+  const after = service.publicConfig(edited);
+  assert.deepEqual(after.filter, view.filter);
+  assert.deepEqual(after.reading, view.reading);
+  assert.notEqual(after.summary.revision, view.summary.revision);
+  assert.throws(() => service.run(edited, { ...view.summary, type: "summary", text: "post" }, signal), /已变化/);
+  const newer = await service.save({ ...edited, prompts: {} });
+  assert.throws(() => service.run(newer, { ...view, text: "draft" }, signal), /已变化/);
+});
+
+test("page cache shares work, isolates cancellation, retries, evicts and respects clear", async () => {
+  const code = readFileSync(require.resolve("../extension/cache.js"), "utf8");
+  const cache = vm.runInNewContext(`${code}\ncreateResultCache(1)`, { AbortController });
+  const a = new AbortController();
+  const b = new AbortController();
+  let calls = 0;
+  const produce = async signal => { signal.throwIfAborted(); return ++calls; };
+  const first = cache.run("a", a.signal, produce);
+  const second = cache.run("a", b.signal, produce);
+  a.abort();
+  await assert.rejects(first, /abort/i);
+  assert.equal(await second, 1);
+  assert.equal(await cache.run("a", b.signal, produce), 1);
+  assert.equal(await cache.run("a", b.signal, produce, true), 2);
+  await cache.run("b", b.signal, produce);
+  assert.equal(cache.get("a"), undefined);
+  const pending = cache.run("c", b.signal, produce);
+  cache.clear();
+  await pending;
+  assert.equal(cache.get("c"), undefined);
+  await assert.rejects(cache.run("a", b.signal, () => { throw new Error("failure"); }), /failure/);
+  assert.equal(cache.get("a"), undefined);
+  cache.clear(false);
+  await cache.run("a", b.signal, produce);
+  assert.equal(cache.get("a"), undefined);
+});
+
 test("reading translations require independent opt-in and recheck the reading target and provider", async () => {
   const { service, requests } = setup();
   const saved = { ...config, enabled: false, readingEnabled: true, readingTarget: "zh-Hans" };

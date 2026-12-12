@@ -31,6 +31,8 @@ Translate drafts from the composer toolbar, change languages or undo the transla
 3. If Tampermonkey blocked access, open **Dashboard → Installed userscripts → Xink · X Assistant → Settings → XHR Security**. Remove the host from the user domain blacklist if present, add it to **User domain whitelist**, save and reload X. In Violentmonkey, check the network access blacklist.
 4. Return to AI Settings, restore any unsaved details and click **测试连接**. When **连接成功** appears, click **保存** to save.
 
+Add profiles in AI assistant and assign them separately to summaries, custom LLM translation and smart filtering. Enter the model ID manually if the service restricts model listing. Edit or reset system prompts per task. Summaries and translations can be reused in memory on the current page. Disable caching in AI assistant or clear it in Data.
+
 API keys are encrypted locally. Keep full userscript backups private because they include the decryption key. [Detailed permission guide](https://github.com/icekale/x-to-img#allow-a-custom-api-host)
 
 ## Timeline and media

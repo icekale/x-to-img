@@ -32,11 +32,17 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 2. 填写服务商提供的 OpenAI Chat Completions 兼容地址和 API Key。免密钥服务可留空。更换地址后需要重新填写密钥。
 3. 点「拉取模型列表」。输入关键词筛选，只有一个匹配项时按回车或移开焦点即可填入完整 ID。服务商未提供列表时，直接填写模型 ID。
 4. 点「测试连接」，看到「连接成功」后点「保存」。若出现跨域请求提示，按下方的[域名授权步骤](#自定义-api-域名授权)操作。
-5. 如需共用模型翻译贴文和草稿，在「翻译服务」中将翻译源选为「自定义 LLM」并保存。
+5. 在「翻译设置」将翻译源选为「自定义 LLM」，即可使用分配给翻译的模型。
+
+在「AI 助手」点「新增」，可为不同服务商或模型分别填写配置名称、API 地址、密钥和模型名。旧配置会作为第一项保留。「模型分配」可分别指定贴文总结、翻译和智能过滤使用的配置。删除前先把关联的功能切换到其他配置。更换地址时需重新输入已保存的密钥。
+
+展开「系统提示词」可分别编辑三个任务的指令，或逐项恢复默认。`{language}` 代表目标语言。翻译提示词用于自定义 LLM。修改后点「保存」。
+
+拉取模型使用同一服务的 `GET /v1/models`，可填基础地址、完整的 `/chat/completions` 或 `/models` 地址。服务商可能单独限制模型列表权限。遇到 401 或 403 请检查密钥和授权，遇到 404 请核对接口路径，也可以手动输入模型 ID 测试连接。
 
 长文点击后直接发送当前贴文正文，短文会先询问是否继续。默认阈值为 280，一个汉字计 2，英文字母计 1，等于阈值时也会询问。折叠帖会优先读取全文，仍被截断时请打开详情重试。可在 AI 设置中调整阈值、总结语言或关闭按钮。
 
-摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要，收起再展开直接使用缓存，刷新页面后清空。
+摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要和 150 条译文。同一配置下相同内容可复用结果，重新生成会发起新请求。缓存仅存于内存，可在「AI 助手」关闭，在「数据管理」清除，刷新页面后清空。
 
 ## 阅读增强
 
@@ -134,7 +140,9 @@ It picks up who posted, the text, photos, quotes, polls, and link cards. Videos 
 
 Collapsed timeline text is expanded when possible. Otherwise it asks you to open the post. Locked posts work if you can already see them.
 
-Click the sparkles icon to summarize a post with your own OpenAI-compatible model. Configure the endpoint, model and optional API key in AI Settings. Select the custom LLM as your translation provider to reuse it for drafts. Posts up to 280 weighted characters ask for confirmation before sending. You can adjust the threshold and output language. Summaries appear below the post and stay cached until you refresh the page.
+Click the sparkles icon to summarize a post with your own OpenAI-compatible model. Posts up to 280 weighted characters ask for confirmation before sending. Adjust the threshold and output language in AI assistant.
+
+Add named profiles in AI assistant and assign them independently to summaries, custom LLM translation and smart filtering. Fetch models accepts a base URL, a chat completions URL or a models URL. Enter the model ID manually if your provider restricts listing. Edit or reset individual system prompts and save. The page can reuse up to 50 summaries and 150 translations in memory. Disable caching in AI assistant or clear it in Data.
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 
