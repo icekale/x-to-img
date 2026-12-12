@@ -60,6 +60,31 @@ function initSummaries(options) {
     }
   });
 
+  function renderSummary(body, text) {
+    const content = document.createDocumentFragment();
+    let list;
+    for (const raw of text.split(/\r\n?|\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      const marker = line.match(/^(?:[•●]\s*|[-*]\s+)/);
+      if (marker) {
+        if (!list) {
+          list = document.createElement("ul");
+          content.append(list);
+        }
+        const item = document.createElement("li");
+        item.textContent = line.slice(marker[0].length);
+        list.append(item);
+      } else {
+        list = null;
+        const paragraph = document.createElement("p");
+        paragraph.textContent = line;
+        content.append(paragraph);
+      }
+    }
+    body.replaceChildren(content);
+  }
+
   function showPanel(button, state, source) {
     const panel = document.createElement("div");
     panel.dataset.x2imgResult = "1";
@@ -67,18 +92,26 @@ function initSummaries(options) {
     const root = panel.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
-        :host{display:block;cursor:auto;margin:10px 0 4px;padding:8px 12px 12px;border-radius:8px;background:rgba(29,155,240,.075);font:14px/1.55 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
-        header{display:flex;align-items:center;gap:4px;margin-bottom:4px;flex-wrap:wrap}
-        strong{margin-right:auto;font-size:14px}
-        button{cursor:pointer;color:inherit;background:transparent;border:0;border-radius:50%;padding:6px;opacity:.8}
+        :host{display:block;box-sizing:border-box;min-width:0;cursor:auto;margin:10px 0 4px;padding:8px clamp(12px,3%,16px) 16px;
+          border-radius:12px;background:rgba(29,155,240,.075);font:16px/1.625 TwitterChirp,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+        header{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-bottom:8px;line-height:1.5}
+        strong{font-weight:700;text-wrap:balance}
+        header span{display:flex;gap:4px;margin-inline:auto -8px}
+        button{cursor:pointer;color:inherit;background:transparent;border:0;border-radius:50%;padding:8px;opacity:.8}
         button:hover,button:focus-visible{color:#1d9bf0;background:rgba(29,155,240,.13);opacity:1}
         svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-        div{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}
+        div{display:grid;gap:12px;white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty;user-select:text;cursor:text}
+        p,ul{margin:0}
+        p:first-child:not(:only-child){font-weight:500}
+        ul{padding-inline-start:1.25em}
+        li+li{margin-top:8px}
+        li::marker{color:#1d9bf0}
       </style>
-      <header><strong>AI 总结</strong></header><div dir="auto" role="status"></div>`;
+      <header><strong>AI 总结</strong><span></span></header><div dir="auto" role="status"></div>`;
     panel.addEventListener("click", (event) => event.stopPropagation());
     if (state.thread) root.querySelector("strong").textContent = `线程总结 · ${state.thread.length} 条`;
     const body = root.querySelector("div");
+    let summaryText = "";
     // Lucide copy, refresh-cw, chevron-up and x.
     function action(label, path, run) {
       const control = document.createElement("button");
@@ -87,18 +120,20 @@ function initSummaries(options) {
       control.setAttribute("aria-label", label);
       control.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
       control.onclick = (event) => { if (event.isTrusted) run(); };
-      root.querySelector("header").append(control);
+      root.querySelector("header span").append(control);
       return control;
     }
     const copy = action("复制总结", "M11 8h9q2 0 2 2v10q0 2-2 2h-9q-2 0-2-2V10q0-2 2-2ZM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1", async () => {
-      try { await navigator.clipboard.writeText(body.textContent); notify("已复制总结"); }
+      try { await navigator.clipboard.writeText(summaryText); notify("已复制总结"); }
       catch { notify("复制失败，请手动选择摘要复制"); }
     });
     const retry = action("重新生成", "M3 12a9 9 0 0 1 9-9 9 9 0 0 1 6.74 3.03L21 9m0-6v6h-6m6 3a9 9 0 0 1-9 9 9 9 0 0 1-6.74-3.03L3 15m6 0H3v6", () => summarize(button, true));
     const collapse = action("收起总结", "m18 15-6-6-6 6", () => close(button));
     const cancel = action("取消总结", "M6 6l12 12M18 6 6 18", () => close(button));
     function display(text, busy, error = false) {
-      body.textContent = text;
+      summaryText = text;
+      if (error) body.textContent = text;
+      else renderSummary(body, text);
       body.setAttribute("aria-busy", String(busy));
       copy.hidden = busy || error;
       retry.hidden = collapse.hidden = busy;
