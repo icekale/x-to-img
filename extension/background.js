@@ -19,14 +19,13 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "x2img-translation") return;
   const controller = new AbortController();
   port.onDisconnect.addListener(() => controller.abort());
-  port.onMessage.addListener(async function receive({ text, target, provider, origin }) {
+  port.onMessage.addListener(async function receive(job) {
     port.onMessage.removeListener(receive);
     try {
       const config = await X2Translation.load();
-      if (config.provider !== provider || X2Translation.publicConfig(config).origin !== origin) {
-        throw new Error("翻译设置已变化，请重试");
-      }
-      const result = await X2Translation.translate(config, text, target, controller.signal);
+      const result = await X2Translation.run(config, job, controller.signal, (delta) => {
+        if (!controller.signal.aborted) port.postMessage({ delta });
+      });
       if (!controller.signal.aborted) port.postMessage({ result });
     } catch (err) {
       if (!controller.signal.aborted) port.postMessage({ error: err.message });

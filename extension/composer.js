@@ -30,18 +30,39 @@
       <style>
         :host{color-scheme:light dark;display:block;font:15px/1.5 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
         *{box-sizing:border-box}
-        form{margin:6vh auto 0;width:min(440px,calc(100% - 24px));background:Canvas;color:CanvasText;padding:24px;max-height:88vh;overflow:auto;border-radius:16px}
+        form{margin:4vh auto 0;width:min(500px,calc(100% - 24px));background:Canvas;color:CanvasText;padding:0 22px;max-height:92vh;overflow:auto;border-radius:16px}
         header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-        h2{font-size:20px;margin:0}label{display:block;font-weight:600;margin:18px 0 0}
+        header,footer{position:sticky;top:0;padding:14px 0;background:Canvas;z-index:1}footer{top:auto;bottom:0}
+        h2{font-size:20px;margin:0}h3{font-size:16px;margin:0}label{display:block;font-weight:600;margin:12px 0 0}
+        section{padding:16px 0;border-top:1px solid #87939d50}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair label{min-width:0}
         input,select,button{font:inherit;accent-color:#1d9bf0}input:not([type=checkbox]),select{margin-top:6px;width:100%;padding:10px;border:1px solid #87939d;border-radius:8px;background:Canvas;color:CanvasText;font-weight:400}
         input[type=checkbox]{height:18px;width:18px}button{cursor:pointer;border:0;font-weight:650;background:transparent;color:inherit}
         button[type=submit]{color:Canvas;background:CanvasText;padding:9px 22px;border-radius:24px;white-space:nowrap}
-        button[type=button]{font-size:22px}footer{margin-top:22px}
+        header button{font-size:22px}button[data-test]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        button:disabled{opacity:.55;cursor:wait}
         p,output{margin:8px 0 0;font-size:13px;opacity:.8;overflow-wrap:anywhere}output{margin:0}
         a{color:LinkText}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
       </style>
       <form autocomplete="off">
-        <header><h2>发帖翻译</h2><button type="button" aria-label="关闭" title="关闭">×</button></header>
+        <header><h2>AI 设置</h2><button type="button" aria-label="关闭" title="关闭">×</button></header>
+        <section>
+          <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
+          <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
+          <label>模型名<input type="text" name="model" spellcheck="false" placeholder="服务商提供的模型 ID"></label>
+          <label>API Key（可选）<input type="password" name="customKey" autocomplete="new-password"></label>
+          <p>支持 OpenAI Chat Completions 兼容接口。点击总结时会将当前贴文正文发送到该地址。</p>
+        </section>
+        <section>
+          <h3>贴文总结</h3>
+          <label class="row">显示 AI 总结按钮<input type="checkbox" name="summaryEnabled"></label>
+          <div class="pair">
+            <label>总结语言<select name="summaryTarget"></select></label>
+            <label>长文阈值<input type="number" min="1" step="1" required name="threshold"></label>
+          </div>
+          <p>超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。</p>
+        </section>
+        <section>
+        <h3>发帖翻译</h3>
         <label class="row">在发帖工具栏显示翻译<input type="checkbox" name="enabled"></label>
         <label>翻译源<select name="provider"></select></label>
         <p data-note></p>
@@ -49,12 +70,8 @@
           <label>硅基流动 API Key<input type="password" name="hunyuanKey" autocomplete="new-password"></label>
           <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
         </div>
-        <div data-custom>
-          <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
-          <label>模型名<input type="text" name="model" spellcheck="false" placeholder="服务商提供的模型 ID"></label>
-          <label>API Key（可选）<input type="password" name="customKey" autocomplete="new-password"></label>
-        </div>
         <label>目标语言<select name="target"></select></label>
+        </section>
         <footer><output role="status"></output><button type="submit">保存</button></footer>
       </form>`;
     const form = root.querySelector("form");
@@ -64,30 +81,61 @@
       edge: "免密钥。点击翻译时将当前草稿发给 Microsoft。Edge 内部接口可能限流或调整。",
       local: "在设备上翻译，首次使用可能需要下载语言包。",
       hunyuan: "点击翻译时将草稿发给硅基流动的 tencent/Hunyuan-MT-7B。费用以平台当前价格为准。",
-      custom: "点击翻译时将草稿发给你指定的服务。支持 Base URL 或完整的 /chat/completions 地址。",
+      custom: "点击翻译时将草稿发给上方配置的自定义模型。",
     };
     addChoices(fields.provider, providers, saved.provider);
     addChoices(fields.target, languages, saved.target);
+    addChoices(fields.summaryTarget, languages, saved.summaryTarget);
+    fields.summaryEnabled.checked = saved.summaryEnabled;
+    fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
     for (const key of ["endpoint", "model", "customKey", "hunyuanKey"]) fields[key].value = saved[key];
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
       form.querySelector("[data-hunyuan]").hidden = provider !== "hunyuan";
-      form.querySelector("[data-custom]").hidden = provider !== "custom";
     };
     update();
     fields.provider.onchange = update;
     fields.endpoint.addEventListener("input", () => {
       if (fields.customKey.value && fields.customKey.value === saved.customKey) fields.customKey.value = "";
     });
-    form.oninput = () => { output.textContent = ""; };
-    form.querySelector('[type="button"]').onclick = () => optionsPage ? window.close() : host.remove();
+    function readSettings() {
+      const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
+      for (const key of ["provider", "target", "endpoint", "model", "customKey", "hunyuanKey", "summaryTarget"]) {
+        next[key] = fields[key].value.trim();
+      }
+      return next;
+    }
+    let testing;
+    const test = form.querySelector("[data-test]");
+    const save = form.querySelector('[type="submit"]');
+    test.onclick = async (event) => {
+      if (!event.isTrusted) return;
+      testing = new AbortController();
+      test.disabled = true;
+      output.textContent = "正在测试连接…";
+      try {
+        await service.testConnection(readSettings(), testing.signal);
+        if (!testing.signal.aborted) output.textContent = "连接成功";
+      } catch (err) {
+        if (!testing.signal.aborted) output.textContent = err.message;
+      } finally {
+        test.disabled = false;
+      }
+    };
+    form.oninput = () => { testing?.abort(); output.textContent = ""; };
+    form.querySelector('header button').onclick = () => {
+      testing?.abort();
+      if (optionsPage) window.close();
+      else host.remove();
+    };
     form.onsubmit = async (event) => {
       event.preventDefault();
       if (!event.isTrusted) return;
-      const next = { enabled: fields.enabled.checked };
-      for (const key of ["provider", "target", "endpoint", "model", "customKey", "hunyuanKey"]) next[key] = fields[key].value.trim();
+      testing?.abort();
+      const next = readSettings();
+      save.disabled = true;
       try {
         await service.save(next);
         Object.assign(saved, next);
@@ -103,6 +151,8 @@
         }
       } catch (err) {
         output.textContent = err.message;
+      } finally {
+        save.disabled = false;
       }
     };
     document.documentElement.appendChild(host);
@@ -113,15 +163,10 @@
     return;
   }
 
-  function cloudTranslate(text, target, signal) {
-    const { provider, origin } = config;
+  function cloudRequest(job, signal, onDelta) {
+    signal.throwIfAborted();
     if (!extension) {
-      return service.load().then((saved) => {
-        if (saved.provider !== provider || service.publicConfig(saved).origin !== origin) {
-          throw new Error("翻译源已更改，请重新翻译");
-        }
-        return service.translate(saved, text, target, signal);
-      });
+      return service.load().then((saved) => service.run(saved, job, signal, onDelta));
     }
     return new Promise((resolve, reject) => {
       const port = chrome.runtime.connect({ name: "x2img-translation" });
@@ -132,15 +177,16 @@
       signal.addEventListener("abort", cancel, { once: true });
       port.onDisconnect.addListener(() => {
         signal.removeEventListener("abort", cancel);
-        reject(new Error("翻译连接中断，请重试"));
+        reject(new Error("连接中断，请重试"));
       });
-      port.onMessage.addListener(({ result, error }) => {
+      port.onMessage.addListener(({ result, error, delta }) => {
+        if (delta) return onDelta?.(delta);
         signal.removeEventListener("abort", cancel);
         port.disconnect();
         if (error) reject(new Error(error));
         else resolve(result);
       });
-      port.postMessage({ text, target, provider, origin });
+      port.postMessage(job);
     });
   }
 
@@ -207,14 +253,17 @@
 
   // X counts links as 23 and most CJK characters as two. Use a conservative
   // preview threshold when the account's long-post allowance is unknown.
-  function needsPreview(editor, text) {
-    if (editor.querySelector('b,strong,i,em,[style*="font-weight: bold"],[style*="font-style: italic"]')) return true;
+  function weightedLength(text) {
     let weight = 0;
     for (const c of text.replace(/https?:\/\/\S+/g, "x".repeat(23))) {
       const n = c.codePointAt(0);
       weight += n <= 4351 || (n >= 8192 && n <= 8205) || (n >= 8208 && n <= 8223) || (n >= 8242 && n <= 8247) ? 1 : 2;
     }
-    return weight > 280;
+    return weight;
+  }
+
+  function needsPreview(editor, text) {
+    return editor.querySelector('b,strong,i,em,[style*="font-weight: bold"],[style*="font-style: italic"]') || weightedLength(text) > 280;
   }
 
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -333,7 +382,7 @@
     const select = root.querySelector("select");
     const path = root.querySelector("button path");
     addChoices(select, languages, config.target);
-    select.add(new Option("翻译设置…", "settings"));
+    select.add(new Option("AI 设置…", "settings"));
     const resize = new ResizeObserver(([entry]) => host.toggleAttribute("data-compact", entry.contentRect.width < 460));
     function place({ parent, before }) {
       if (parent !== host.parentElement) {
@@ -396,7 +445,7 @@
         if (!revert) {
           const translated = config.provider === "local"
             ? await localTranslate(protectedText.masked, target, signal, (s) => { label.textContent = s; button.title = s; })
-            : await cloudTranslate(protectedText.masked, target, signal);
+            : await cloudRequest({ text: protectedText.masked, target, provider: config.provider, origin: config.origin }, signal);
           if (!valid()) return;
           result = protectedText.restore(translated);
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
@@ -495,11 +544,14 @@
     }
   }
 
+  const configureSummary = initSummaries({ cloudRequest, openSettings, weightedLength, notify });
+
   async function refreshConfig() {
     const next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
     if (!next) return;
     const changed = config && (config.provider !== next.provider || config.origin !== next.origin);
     config = next;
+    configureSummary(next.summary);
     instances.forEach((item) => changed ? item.cancel() : item.paint());
     scan();
   }
@@ -507,7 +559,7 @@
   document.addEventListener("click", (event) => {
     if (event.isTrusted && event.target.closest?.("[data-x2img-translate-settings]")) openSettings();
   }, true);
-  if (!extension && typeof GM_registerMenuCommand === "function") GM_registerMenuCommand("发帖翻译设置", openSettings);
+  if (!extension && typeof GM_registerMenuCommand === "function") GM_registerMenuCommand("AI 设置", openSettings);
   if (extension) {
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.type === "x2img-refresh-translation") refreshConfig();

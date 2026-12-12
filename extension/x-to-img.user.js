@@ -3,10 +3,10 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.7.1
-// @description  发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
-// @description:en Translate drafts, make image cards, filter spam and ads, download media and focus on posts.
-// @description:zh-CN 发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
+// @version      0.8.0
+// @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
+// @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
+// @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -97,6 +97,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-tools] button:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
     [data-x2img-tools] button[data-busy="1"]{cursor:wait;opacity:.75;}
     [data-x2img-tools] .x2img-spin{transform-origin:center;animation:x2img-rot .7s linear infinite;}
+    html:not([data-x2img-summaries]) [data-x2img-summary]{display:none;}
+    [data-x2img-tools] [data-x2img-summary]{order:3;flex:none;cursor:pointer;}
+    [data-x2img-summary]:is([aria-expanded="true"],[aria-busy="true"]){color:#1d9bf0!important;}
+    [data-x2img-summary][aria-busy="true"] svg{animation:x2img-rot .85s linear infinite;}
     @keyframes x2img-rot{to{transform:rotate(360deg);}}
     #x2img-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);z-index:2147483647;padding:10px 14px;border-radius:999px;background:#0f1419;color:#fff;font:650 13px/1.2 TwitterChirp,-apple-system,"PingFang SC",sans-serif;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;}
     #x2img-toast[data-show="1"]{opacity:1;transform:translate(-50%,0);}
@@ -1492,12 +1496,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (tools && (inside ? tools.parentElement === anchor : tools.previousElementSibling === anchor)) return tools;
     const card = tools?.querySelector("[data-x2img-action]");
     const download = tools?.querySelector("[data-x2img-download]");
+    const summary = tools?.querySelector("[data-x2img-summary]");
     tools?.querySelector("[data-x2img-read]")?.remove();
     tools?.remove();
     tools = document.createElement("div");
     tools.dataset.x2imgTools = "1";
     if (card) tools.appendChild(card);
     if (download) tools.appendChild(download);
+    if (summary) tools.appendChild(summary);
     const shareCell = wrappingCell(findShareButton(article));
     if (shareCell) {
       const height = getComputedStyle(shareCell).height;
@@ -1558,6 +1564,43 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       true
     );
     tools.prepend(wrap);
+  }
+
+  function mountSummary(article, tweet) {
+    const tools = article.querySelector("[data-x2img-tools]");
+    if (!tools) return;
+    const previous = tools.querySelector("[data-x2img-summary]");
+    if (!tweet.text.trim() && !tweet.truncated) {
+      previous?.remove();
+      return;
+    }
+    if (previous?.dataset.tweetId === tweet.id) return;
+    previous?.remove();
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.x2imgSummary = "1";
+    button.dataset.tweetId = tweet.id;
+    button.title = "AI 总结";
+    button.setAttribute("aria-label", button.title);
+    button.style.color = tools.querySelector("[data-x2img-action]")?.style.color || "";
+    // Lucide sparkles.
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.937A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .962 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.582a.5.5 0 0 1 0 .962L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.962 0zM20 3v4m2-2h-4M4 17v2m1-1H3"/></svg>`;
+    // The isolated script handles clicks and requests. Only the page world can read X's full note text.
+    button.addEventListener("x2img-read-post", async () => {
+      let result;
+      try {
+        const { id, text, truncated } = await completeTweet(article);
+        const source = ownedElement(article, '[data-testid="tweetText"]');
+        if (id === button.dataset.tweetId && source) {
+          source.dataset.x2imgSource = "1";
+          result = { text, truncated };
+        }
+      } catch {
+        // The timeline may have replaced this post while it was expanding.
+      }
+      button.dispatchEvent(new CustomEvent("x2img-post-text", { detail: JSON.stringify(result || {}) }));
+    });
+    tools.append(button);
   }
 
   function injectAll(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
@@ -2582,6 +2625,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       applyAgeUnmask(article, tweet);
       mountButton(article);
       mountDownload(article, tweet);
+      mountSummary(article, tweet);
     });
   }
 
@@ -2599,7 +2643,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   };
 
   function isSpotChrome(node) {
-    return Boolean(node?.closest?.("#x2img-spot, #x2img-panel, #x2img-toast, [data-x2img-tools], [data-x2img-nav-spot]"));
+    return Boolean(node?.closest?.("#x2img-spot, #x2img-panel, #x2img-toast, [data-x2img-tools], [data-x2img-result], [data-x2img-nav-spot]"));
   }
 
   function isRootTweet(article) {
@@ -3413,8 +3457,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <button type="button" class="x" data-close aria-label="关闭" title="关闭">×</button>
       </div>
       <div class="body">
-      <h3>发帖翻译</h3>
-      <button type="button" class="link" data-x2img-translate-settings>翻译源、语言和 API 设置</button>
+      <h3>AI 设置</h3>
+      <button type="button" class="link" data-x2img-translate-settings>贴文总结、发帖翻译和模型配置</button>
       <h3>图卡</h3>
       <div class="hint">颜色。刷深色 X 往微信粘时，选浅色更清楚。</div>
       <select data-k="cardTheme">
@@ -3502,7 +3546,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
     const tweetSelector = 'article[data-testid="tweet"]';
-    const chrome = '[data-x2img-tools], [data-x2img-nav-spot], [data-x2img-unlocked]';
+    const chrome = '[data-x2img-tools], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked]';
     let timer = 0;
     const schedule = (records) => {
       let refresh = false;

@@ -9,11 +9,19 @@
 
 时间线上折叠的正文会先试着展开，展不开会提醒你点进帖再出。私密帖只要你自己看得见就能出。图卡从当前页读取内容。
 
+## AI 贴文总结
+
+点图卡、下载旁边的星光按钮即可总结。首次使用在「设置 → AI 设置」里填写 OpenAI Chat Completions 兼容地址、模型名和可选的 API Key，点「测试连接」验证后保存。已配置过自定义翻译的用户可直接沿用。翻译源选择「自定义 LLM」即可共用这套配置。
+
+长文点击后直接发送当前贴文正文，短文会先询问是否继续。默认阈值为 280，一个汉字计 2，英文字母计 1，等于阈值时也会询问。折叠帖会优先读取全文，仍被截断时请打开详情重试。可在 AI 设置中调整阈值、总结语言或关闭按钮。
+
+摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要，收起再展开直接使用缓存，刷新页面后清空。
+
 ## 发帖翻译
 
 写好草稿，点发帖工具栏里的「译成英语」。箭头可换语言，切换时从原文重新翻译。点「撤销翻译」恢复原文，手动编辑后撤销记录自动清除。翻译中再点一次即可取消。遇到长文或富文本，核对预览后可复制译文。发帖仍由你操作。
 
-在「设置 → 发帖翻译」中选翻译源，也可以从语言菜单底部进入。默认使用免密钥的 Microsoft Edge。每个页面首次使用云端服务时会确认接收方，只有点击翻译才发送当前草稿文字。Edge 使用微软浏览器内部接口，可用性和限流规则可能变化。
+在「设置 → AI 设置」中选翻译源，也可以从语言菜单底部进入。默认使用免密钥的 Microsoft Edge。每个页面首次使用云端服务时会确认接收方，只有点击翻译才发送当前草稿文字。Edge 使用微软浏览器内部接口，可用性和限流规则可能变化。
 
 - **浏览器本地翻译** 在设备上处理，首次使用可能下载语言包。需要浏览器支持 Translator API。
 - **腾讯混元** 通过硅基流动的 `tencent/Hunyuan-MT-7B` 翻译，需要个人 API Key，费用以平台为准。[获取密钥](https://cloud.siliconflow.cn/account/ak) · [价格](https://www.siliconflow.cn/pricing)
@@ -37,7 +45,7 @@
 
 打开 `chrome://extensions`（Edge 是 `edge://extensions`），打开「开发者模式」，「加载已解压的扩展程序」，选仓库里的 `extension/`。打开 x.com，工具栏图标里是设置、聚光、出图卡。还没上架。
 
-开发时修改主脚本、`extension/translation.js` 或 `extension/composer.js` 后，运行 `./extension/prepare.sh`。它会将翻译模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
+开发时修改主脚本、`extension/translation.js`、`extension/summary.js` 或 `extension/composer.js` 后，运行 `./extension/prepare.sh`。它会将 AI 模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
 
 # X Post to Image Card
 
@@ -46,6 +54,8 @@ I got tired of pasting x.com links into chats that don't unfurl them. There's a 
 It picks up who posted, the text, photos, quotes, polls, and link cards. Videos are just the thumbnail on the card. No gradient frame. The corner QR is this post's link.
 
 Collapsed timeline text is expanded when possible. Otherwise it asks you to open the post. Locked posts work if you can already see them.
+
+Click the sparkles icon to summarize a post with your own OpenAI-compatible model. Configure the endpoint, model and optional API key in AI Settings. Select the custom LLM as your translation provider to reuse it for drafts. Posts up to 280 weighted characters ask for confirmation before sending. You can adjust the threshold and output language. Summaries appear below the post and stay cached until you refresh the page.
 
 Translate drafts from the composer toolbar. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the current draft text to the selected service when you click, with a confirmation on first use per page. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints. The extension requests access to the selected host. The userscript allows custom hosts via `@connect *`. Keys live in extension or userscript storage.
 

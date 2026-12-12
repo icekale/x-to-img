@@ -1,0 +1,179 @@
+// Runs in the isolated extension world or the userscript sandbox.
+function initSummaries(options) {
+  "use strict";
+  const { cloudRequest, openSettings, weightedLength, notify } = options;
+  const cache = new Map();
+  const active = new Map();
+  let config;
+
+  function readPost(button, signal) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("读取超时，请打开贴文详情再试")), 3000);
+      const cancel = () => { clearTimeout(timer); reject(signal.reason); };
+      signal.addEventListener("abort", cancel, { once: true });
+      button.addEventListener("x2img-post-text", (event) => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        try { resolve(JSON.parse(event.detail)); }
+        catch { reject(new Error("读取贴文失败")); }
+      }, { once: true, signal });
+      button.dispatchEvent(new Event("x2img-read-post"));
+    });
+  }
+
+  function paint(button, busy, expanded) {
+    button.setAttribute("aria-busy", String(busy));
+    button.setAttribute("aria-expanded", String(expanded));
+    button.title = busy ? "取消总结" : expanded ? "收起总结" : "AI 总结";
+    button.setAttribute("aria-label", button.title);
+  }
+
+  function close(button) {
+    const state = active.get(button);
+    if (!state) return;
+    state.controller.abort();
+    state.panel?.remove();
+    active.delete(button);
+    paint(button, false, false);
+    if (!active.size) {
+      observer.disconnect();
+      themeObserver.disconnect();
+    }
+  }
+
+  // X recycles timeline rows, including the action bar, while scrolling.
+  const observer = new MutationObserver(() => {
+    for (const [button, { source, original, panel }] of active) {
+      if (!button.isConnected || (source && (!source.isConnected || source.textContent !== original || !panel.isConnected))) {
+        close(button);
+      }
+    }
+  });
+
+  const themeObserver = new MutationObserver(() => {
+    for (const { source, panel } of active.values()) {
+      if (source) panel.style.color = getComputedStyle(source).color;
+    }
+  });
+
+  function showPanel(button, state, source) {
+    const panel = document.createElement("div");
+    panel.dataset.x2imgResult = "1";
+    panel.style.color = getComputedStyle(source).color;
+    const root = panel.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <style>
+        :host{display:block;cursor:auto;margin:10px 0 4px;padding:8px 12px 12px;border-radius:8px;background:rgba(29,155,240,.075);font:14px/1.55 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
+        header{display:flex;align-items:center;gap:4px;margin-bottom:4px;flex-wrap:wrap}
+        strong{margin-right:auto;font-size:14px}
+        button{cursor:pointer;color:inherit;background:transparent;border:0;border-radius:50%;padding:6px;opacity:.8}
+        button:hover,button:focus-visible{color:#1d9bf0;background:rgba(29,155,240,.13);opacity:1}
+        svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+        div{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}
+      </style>
+      <header><strong>AI 总结</strong></header><div dir="auto" role="status"></div>`;
+    panel.addEventListener("click", (event) => event.stopPropagation());
+    const body = root.querySelector("div");
+    // Lucide copy, refresh-cw, chevron-up and x.
+    function action(label, path, run) {
+      const control = document.createElement("button");
+      control.type = "button";
+      control.title = label;
+      control.setAttribute("aria-label", label);
+      control.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+      control.onclick = (event) => { if (event.isTrusted) run(); };
+      root.querySelector("header").append(control);
+      return control;
+    }
+    const copy = action("复制总结", "M11 8h9q2 0 2 2v10q0 2-2 2h-9q-2 0-2-2V10q0-2 2-2ZM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1", async () => {
+      try { await navigator.clipboard.writeText(body.textContent); notify("已复制总结"); }
+      catch { notify("复制失败，请手动选择摘要复制"); }
+    });
+    const retry = action("重新生成", "M3 12a9 9 0 0 1 9-9 9 9 0 0 1 6.74 3.03L21 9m0-6v6h-6m6 3a9 9 0 0 1-9 9 9 9 0 0 1-6.74-3.03L3 15m6 0H3v6", () => summarize(button, true));
+    const collapse = action("收起总结", "m18 15-6-6-6 6", () => close(button));
+    const cancel = action("取消总结", "M6 6l12 12M18 6 6 18", () => close(button));
+    function display(text, busy, error = false) {
+      body.textContent = text;
+      body.setAttribute("aria-busy", String(busy));
+      copy.hidden = busy || error;
+      retry.hidden = collapse.hidden = busy;
+      cancel.hidden = !busy;
+      paint(button, busy, true);
+    }
+    source.after(panel);
+    Object.assign(state, { panel, source, original: source.textContent });
+    return display;
+  }
+
+  async function summarize(button, retry = false) {
+    if (!config?.enabled) return;
+    if (!config.endpoint) return openSettings();
+    const previous = active.get(button);
+    if (previous && !retry) return close(button);
+    if (previous && button.getAttribute("aria-busy") === "true") return;
+    const article = button.closest('article[data-testid="tweet"]');
+    if (!article) return;
+    const state = { ...previous, controller: new AbortController() };
+    const { signal } = state.controller;
+    if (!active.size) {
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      for (const element of [document.documentElement, document.body]) {
+        themeObserver.observe(element, { attributeFilter: ["class", "style"] });
+      }
+    }
+    active.set(button, state);
+    paint(button, true, Boolean(previous));
+    let display;
+    try {
+      const post = await readPost(button, signal);
+      signal.throwIfAborted();
+      const source = article.querySelector("[data-x2img-source]");
+      if (post.truncated) throw new Error("正文仍有折叠，请打开贴文详情再总结");
+      const text = post.text?.trim();
+      if (!text || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
+      const key = JSON.stringify([button.dataset.tweetId, text, config.endpoint, config.model, config.target]);
+      const cached = !retry && cache.get(key);
+      if (!cached && weightedLength(text) <= config.threshold && !window.confirm("这条贴文较短，仍要总结吗？")) {
+        if (previous) paint(button, false, true);
+        else close(button);
+        return;
+      }
+      previous?.panel.remove();
+      display = showPanel(button, state, source);
+      if (cached) return display(cached, false);
+      display("正在总结…", true);
+      let partial = "";
+      const result = await cloudRequest({ ...config, type: "summary", text }, signal, (delta) => {
+        if (signal.aborted) return;
+        partial += delta;
+        display(partial, true);
+      });
+      signal.throwIfAborted();
+      cache.set(key, result);
+      if (cache.size > 50) cache.delete(cache.keys().next().value);
+      display(result, false);
+    } catch (err) {
+      if (signal.aborted) return;
+      if (display) display(err.message || "总结失败，请重试", false, true);
+      else {
+        close(button);
+        notify(err.message || "读取失败，请重试");
+      }
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("button[data-x2img-summary]");
+    if (!button || !event.isTrusted) return;
+    event.preventDefault();
+    event.stopPropagation();
+    summarize(button);
+  }, true);
+
+  return (next) => {
+    if (JSON.stringify(next) === JSON.stringify(config)) return;
+    for (const button of active.keys()) close(button);
+    config = next;
+    document.documentElement.toggleAttribute("data-x2img-summaries", config.enabled);
+  };
+}
