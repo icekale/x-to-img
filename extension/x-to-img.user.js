@@ -3,7 +3,7 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.8.5
+// @version      0.8.6
 // @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
 // @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
@@ -33,9 +33,9 @@
 // @connect      *.twimg.com
 // @connect      edge.microsoft.com
 // @connect      api.siliconflow.cn
+// @connect      api.openai.com
 // @connect      localhost
 // @connect      127.0.0.1
-// @connect      *
 // @run-at       document-idle
 // ==/UserScript==
 

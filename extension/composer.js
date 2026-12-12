@@ -18,7 +18,7 @@
     select.value = selected;
   }
 
-  function setupModelPicker(form, readSettings) {
+  function setupModelPicker(form, readSettings, clearKey) {
     const { model, endpoint, customKey } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
     const list = form.querySelector("#model-options");
@@ -111,7 +111,7 @@
     let previousEndpoint = endpoint.value.trim();
     endpoint.addEventListener("input", () => {
       const address = endpoint.value.trim();
-      if (previousEndpoint && address !== previousEndpoint) customKey.value = "";
+      if (previousEndpoint && address !== previousEndpoint) clearKey();
       previousEndpoint = address;
       reset();
     });
@@ -149,7 +149,9 @@
       if (!opened) notify("打开 AI 设置失败，请刷新页面后重试");
       return;
     }
-    const saved = await service.load();
+    let saved;
+    try { saved = await service.load(); }
+    catch { notify("读取或加密设置失败，请检查浏览器存储权限后重试"); return; }
     settingsHost?.remove();
     const host = document.createElement("div");
     settingsHost = host;
@@ -169,7 +171,8 @@
         input,select,button{font:inherit;accent-color:#1d9bf0}input:not([type=checkbox]),select{margin-top:6px;width:100%;padding:10px;border:1px solid #87939d;border-radius:8px;background:Canvas;color:CanvasText;font-weight:400}
         input[type=checkbox]{height:18px;width:18px}button{cursor:pointer;border:0;font-weight:650;background:transparent;color:inherit}
         button[type=submit]{color:Canvas;background:CanvasText;padding:9px 22px;border-radius:24px;white-space:nowrap}
-        header button{font-size:22px}button[data-test],button[data-models]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        header button{font-size:22px}button[data-test],button[data-models],button[data-clear]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        .credential{margin-top:12px}.credential label{margin:0}
         .model-label{margin-top:8px}.model-label label,#model{margin:0}
         .picker{position:relative}#model-options{position:absolute;top:calc(100% + 4px);width:100%;max-height:min(210px,30vh);overflow:auto;overscroll-behavior:contain;background:Canvas;color:CanvasText;border:1px solid #87939d;border-radius:8px;box-shadow:0 6px 18px #0002;z-index:2}
         [role=option]{padding:8px 10px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
@@ -184,7 +187,8 @@
         <section>
           <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
           <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
-          <label>API Key（可选）<input type="password" name="customKey" autocomplete="new-password"></label>
+          <div class="row credential"><label for="customKey">API Key（可选）</label><button type="button" data-clear="customKey" hidden>清除密钥</button></div>
+          <input id="customKey" type="password" name="customKey" autocomplete="new-password">
           <div class="row model-label"><label for="model">模型名</label><button type="button" data-models>拉取模型列表</button></div>
           <div class="picker">
             <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="搜索或输入模型 ID">
@@ -208,7 +212,8 @@
         <label>翻译源<select name="provider"></select></label>
         <p data-note></p>
         <div data-hunyuan>
-          <label>硅基流动 API Key<input type="password" name="hunyuanKey" autocomplete="new-password"></label>
+          <div class="row credential"><label for="hunyuanKey">硅基流动 API Key</label><button type="button" data-clear="hunyuanKey" hidden>清除密钥</button></div>
+          <input id="hunyuanKey" type="password" name="hunyuanKey" autocomplete="new-password">
           <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
         </div>
         <label>目标语言<select name="target"></select></label>
@@ -230,7 +235,22 @@
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
-    for (const key of ["endpoint", "model", "customKey", "hunyuanKey"]) fields[key].value = saved[key];
+    for (const key of ["endpoint", "model"]) fields[key].value = saved[key];
+    function showCredential(name, value) {
+      saved[name] = value;
+      fields[name].value = "";
+      fields[name].placeholder = value ? "已加密保存，输入新密钥可替换" : "";
+      form.querySelector(`[data-clear="${name}"]`).hidden = !value;
+    }
+    for (const button of form.querySelectorAll("[data-clear]")) {
+      const name = button.dataset.clear;
+      showCredential(name, saved[name]);
+      button.onclick = () => {
+        showCredential(name, "");
+        fields[name].dispatchEvent(new Event("input", { bubbles: true }));
+        fields[name].focus();
+      };
+    }
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
@@ -240,12 +260,14 @@
     fields.provider.onchange = update;
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
-      for (const key of ["provider", "target", "endpoint", "model", "customKey", "hunyuanKey", "summaryTarget"]) {
+      for (const key of ["provider", "target", "endpoint", "model", "summaryTarget"]) {
         next[key] = fields[key].value.trim();
       }
+      next.customKey = fields.customKey.value.trim() || (next.endpoint === saved.endpoint ? saved.customKey : "");
+      next.hunyuanKey = fields.hunyuanKey.value.trim() || saved.hunyuanKey;
       return next;
     }
-    const cancelLoading = setupModelPicker(form, readSettings);
+    const cancelLoading = setupModelPicker(form, readSettings, () => showCredential("customKey", ""));
     let testing;
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
@@ -278,7 +300,10 @@
       const next = readSettings();
       save.disabled = true;
       try {
-        await service.save(next);
+        const result = await service.save(next);
+        saved.endpoint = result.endpoint;
+        showCredential("customKey", result.customKey);
+        showCredential("hunyuanKey", result.hunyuanKey);
         output.textContent = "已保存";
         if (optionsPage) {
           // The isolated script cannot observe changes to trusted storage.
@@ -797,7 +822,13 @@
   let latestRefresh = 0;
   async function refreshConfig() {
     const refresh = ++latestRefresh;
-    const next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
+    let next;
+    try {
+      next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
+    } catch {
+      notify("读取或加密设置失败，请检查浏览器存储权限后重试");
+      return;
+    }
     if (!next || refresh !== latestRefresh) return;
     const changed = config && (config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);

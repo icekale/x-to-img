@@ -3,7 +3,7 @@
 // @name:en      X Post to Image Card
 // @name:zh-CN   X 贴文转图卡
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.8.5
+// @version      0.8.6
 // @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
 // @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
 // @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
@@ -33,9 +33,9 @@
 // @connect      *.twimg.com
 // @connect      edge.microsoft.com
 // @connect      api.siliconflow.cn
+// @connect      api.openai.com
 // @connect      localhost
 // @connect      127.0.0.1
-// @connect      *
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -3647,7 +3647,7 @@ const X2Translation = (() => {
     ru: "俄语", ar: "阿拉伯语", th: "泰语", vi: "越南语", id: "印尼语",
   };
   const providers = { edge: "Microsoft Edge", local: "浏览器本地翻译", hunyuan: "腾讯混元 · 硅基流动", custom: "自定义 LLM · 与总结共用" };
-  const storeKey = "x2img-translation-v1";
+  const settingsName = "x2img-translation-v1";
   const targetKey = "x2img-language";
   const extension = typeof GM_getValue !== "function" && Boolean(globalThis.chrome?.runtime?.id);
   const defaults = {
@@ -3655,13 +3655,119 @@ const X2Translation = (() => {
     summaryEnabled: true, summaryTarget: "zh-Hans", threshold: 280,
   };
 
-  async function load() {
+  // Only the extension's worker and options page use this database. Never
+  // put a userscript key into the host page's IndexedDB or localStorage.
+  async function extensionKey(create) {
+    const candidate = create && await crypto.subtle.generateKey(
+      { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+    );
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open("x2img-keys", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("keys");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("keys", create ? "readwrite" : "readonly");
+        const store = tx.objectStore("keys");
+        const read = store.get("aes");
+        read.onsuccess = () => {
+          if (!read.result && candidate) store.add(candidate, "aes");
+        };
+        tx.oncomplete = () => resolve(read.result || candidate);
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
+  }
+
+  async function encryptionKey(create) {
+    if (extension) return extensionKey(create);
+    const name = "x2img-local-crypto-v1";
+    let bytes = GM_getValue(name, null);
+    if (!bytes && create) {
+      bytes = Array.from(crypto.getRandomValues(new Uint8Array(32)));
+      GM_setValue(name, bytes);
+      if (JSON.stringify(GM_getValue(name)) !== JSON.stringify(bytes)) throw new Error();
+    }
+    if (!Array.isArray(bytes) || bytes.length !== 32) throw new Error();
+    return crypto.subtle.importKey("raw", new Uint8Array(bytes), "AES-GCM", false, ["encrypt", "decrypt"]);
+  }
+
+  function cipher(provider, config, iv) {
+    // A stored credential must never follow a change of provider or URL.
+    const address = provider === "custom" ? config.endpoint : endpointFor(config, provider).href;
+    const additionalData = new TextEncoder().encode(JSON.stringify(["x2img-v1", provider, address]));
+    return { name: "AES-GCM", iv, additionalData };
+  }
+
+  const hasPlaintext = (value) => typeof value === "string" && value.length > 0;
+
+  async function encryptSettings(settings) {
+    if (!hasPlaintext(settings.customKey) && !hasPlaintext(settings.hunyuanKey)) return settings;
+    const result = { ...settings };
+    try {
+      const key = await encryptionKey(true);
+      for (const provider of ["custom", "hunyuan"]) {
+        const field = `${provider}Key`;
+        if (!hasPlaintext(settings[field])) continue;
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const data = new TextEncoder().encode(settings[field]);
+        const sealed = await crypto.subtle.encrypt(cipher(provider, settings, iv), key, data);
+        result[field] = { version: 1, iv: Array.from(iv), data: Array.from(new Uint8Array(sealed)) };
+      }
+      return result;
+    } catch {
+      throw new Error("无法加密 API Key，请检查浏览器存储权限后重试");
+    }
+  }
+
+  async function decryptCredential(config, provider) {
+    const value = config[`${provider}Key`];
+    if (!value || typeof value === "string") return value;
+    try {
+      if (value.version !== 1) throw new Error();
+      const key = await encryptionKey(false);
+      const params = cipher(provider, config, new Uint8Array(value.iv));
+      const plain = await crypto.subtle.decrypt(params, key, new Uint8Array(value.data));
+      return new TextDecoder().decode(plain);
+    } catch {
+      throw new Error("API Key 无法解密，请在 AI 设置中重新填写");
+    }
+  }
+
+  async function readSettings() {
     if (extension) {
-      const data = await chrome.storage.local.get([storeKey, targetKey]);
-      return { ...defaults, ...data[storeKey], target: data[targetKey] || defaults.target };
+      const data = await chrome.storage.local.get([settingsName, targetKey]);
+      return { ...defaults, ...data[settingsName], target: data[targetKey] || defaults.target };
     }
     if (typeof GM_getValue !== "function") return { ...defaults, provider: "local" };
-    return { ...defaults, ...GM_getValue(storeKey, {}), target: GM_getValue(targetKey, defaults.target) };
+    return { ...defaults, ...GM_getValue(settingsName, {}), target: GM_getValue(targetKey, defaults.target) };
+  }
+
+  function withSettingsLock(callback) {
+    return globalThis.navigator?.locks ? navigator.locks.request(settingsName, callback) : callback();
+  }
+
+  async function persist(config, migrate = false) {
+    const { target, ...settings } = config;
+    const encrypted = await encryptSettings(settings);
+    if (extension) {
+      const data = { [settingsName]: encrypted };
+      if (!migrate) data[targetKey] = target;
+      await chrome.storage.local.set(data);
+    } else {
+      if (typeof GM_setValue !== "function") throw new Error("请在扩展或油猴中保存设置");
+      GM_setValue(settingsName, encrypted);
+      if (!migrate) GM_setValue(targetKey, target);
+    }
+    return { ...encrypted, target };
+  }
+
+  async function load() {
+    const config = await readSettings();
+    if (!hasPlaintext(config.customKey) && !hasPlaintext(config.hunyuanKey)) return config;
+    // Re-read under the lock so a stale migration cannot overwrite a save.
+    return withSettingsLock(async () => persist(await readSettings(), true));
   }
 
   function endpointFor(config, provider = config.provider) {
@@ -3714,11 +3820,7 @@ const X2Translation = (() => {
 
   async function save(config) {
     await authorize(config);
-    const { target, ...rest } = config;
-    if (extension) return chrome.storage.local.set({ [storeKey]: rest, [targetKey]: target });
-    if (typeof GM_setValue !== "function") throw new Error("请在扩展或油猴中保存设置");
-    GM_setValue(storeKey, rest);
-    GM_setValue(targetKey, target);
+    return withSettingsLock(() => persist(config));
   }
 
   async function remember(target) {
@@ -3841,7 +3943,8 @@ const X2Translation = (() => {
     await authorize(config, "models");
     const url = endpointFor(config, "custom");
     url.pathname = url.pathname.replace(/\/chat\/completions$/, "/models");
-    const data = parseResponse(await apiRequest(url, config.customKey, undefined, signal));
+    const key = await decryptCredential(config, "custom");
+    const data = parseResponse(await apiRequest(url, key, undefined, signal));
     const items = Array.isArray(data) ? data : data?.data ?? data?.models;
     if (!Array.isArray(items)) throw new Error("服务未返回模型列表");
     const ids = new Set();
@@ -3863,7 +3966,8 @@ const X2Translation = (() => {
       payload = [messages.text];
     } else {
       const preset = provider === "hunyuan";
-      key = preset ? config.hunyuanKey : config.customKey;
+      key = config[`${provider}Key`];
+      if (key && typeof key !== "string") key = await decryptCredential(config, provider);
       payload = {
         model: preset ? "tencent/Hunyuan-MT-7B" : config.model,
         messages, stream: Boolean(stream),
@@ -4137,7 +4241,7 @@ function initSummaries(options) {
     select.value = selected;
   }
 
-  function setupModelPicker(form, readSettings) {
+  function setupModelPicker(form, readSettings, clearKey) {
     const { model, endpoint, customKey } = form.elements;
     const fetchButton = form.querySelector("[data-models]");
     const list = form.querySelector("#model-options");
@@ -4230,7 +4334,7 @@ function initSummaries(options) {
     let previousEndpoint = endpoint.value.trim();
     endpoint.addEventListener("input", () => {
       const address = endpoint.value.trim();
-      if (previousEndpoint && address !== previousEndpoint) customKey.value = "";
+      if (previousEndpoint && address !== previousEndpoint) clearKey();
       previousEndpoint = address;
       reset();
     });
@@ -4268,7 +4372,9 @@ function initSummaries(options) {
       if (!opened) notify("打开 AI 设置失败，请刷新页面后重试");
       return;
     }
-    const saved = await service.load();
+    let saved;
+    try { saved = await service.load(); }
+    catch { notify("读取或加密设置失败，请检查浏览器存储权限后重试"); return; }
     settingsHost?.remove();
     const host = document.createElement("div");
     settingsHost = host;
@@ -4288,7 +4394,8 @@ function initSummaries(options) {
         input,select,button{font:inherit;accent-color:#1d9bf0}input:not([type=checkbox]),select{margin-top:6px;width:100%;padding:10px;border:1px solid #87939d;border-radius:8px;background:Canvas;color:CanvasText;font-weight:400}
         input[type=checkbox]{height:18px;width:18px}button{cursor:pointer;border:0;font-weight:650;background:transparent;color:inherit}
         button[type=submit]{color:Canvas;background:CanvasText;padding:9px 22px;border-radius:24px;white-space:nowrap}
-        header button{font-size:22px}button[data-test],button[data-models]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        header button{font-size:22px}button[data-test],button[data-models],button[data-clear]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
+        .credential{margin-top:12px}.credential label{margin:0}
         .model-label{margin-top:8px}.model-label label,#model{margin:0}
         .picker{position:relative}#model-options{position:absolute;top:calc(100% + 4px);width:100%;max-height:min(210px,30vh);overflow:auto;overscroll-behavior:contain;background:Canvas;color:CanvasText;border:1px solid #87939d;border-radius:8px;box-shadow:0 6px 18px #0002;z-index:2}
         [role=option]{padding:8px 10px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
@@ -4303,7 +4410,8 @@ function initSummaries(options) {
         <section>
           <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
           <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
-          <label>API Key（可选）<input type="password" name="customKey" autocomplete="new-password"></label>
+          <div class="row credential"><label for="customKey">API Key（可选）</label><button type="button" data-clear="customKey" hidden>清除密钥</button></div>
+          <input id="customKey" type="password" name="customKey" autocomplete="new-password">
           <div class="row model-label"><label for="model">模型名</label><button type="button" data-models>拉取模型列表</button></div>
           <div class="picker">
             <input type="text" name="model" id="model" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="model-options" spellcheck="false" placeholder="搜索或输入模型 ID">
@@ -4327,7 +4435,8 @@ function initSummaries(options) {
         <label>翻译源<select name="provider"></select></label>
         <p data-note></p>
         <div data-hunyuan>
-          <label>硅基流动 API Key<input type="password" name="hunyuanKey" autocomplete="new-password"></label>
+          <div class="row credential"><label for="hunyuanKey">硅基流动 API Key</label><button type="button" data-clear="hunyuanKey" hidden>清除密钥</button></div>
+          <input id="hunyuanKey" type="password" name="hunyuanKey" autocomplete="new-password">
           <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
         </div>
         <label>目标语言<select name="target"></select></label>
@@ -4349,7 +4458,22 @@ function initSummaries(options) {
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
-    for (const key of ["endpoint", "model", "customKey", "hunyuanKey"]) fields[key].value = saved[key];
+    for (const key of ["endpoint", "model"]) fields[key].value = saved[key];
+    function showCredential(name, value) {
+      saved[name] = value;
+      fields[name].value = "";
+      fields[name].placeholder = value ? "已加密保存，输入新密钥可替换" : "";
+      form.querySelector(`[data-clear="${name}"]`).hidden = !value;
+    }
+    for (const button of form.querySelectorAll("[data-clear]")) {
+      const name = button.dataset.clear;
+      showCredential(name, saved[name]);
+      button.onclick = () => {
+        showCredential(name, "");
+        fields[name].dispatchEvent(new Event("input", { bubbles: true }));
+        fields[name].focus();
+      };
+    }
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
@@ -4359,12 +4483,14 @@ function initSummaries(options) {
     fields.provider.onchange = update;
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
-      for (const key of ["provider", "target", "endpoint", "model", "customKey", "hunyuanKey", "summaryTarget"]) {
+      for (const key of ["provider", "target", "endpoint", "model", "summaryTarget"]) {
         next[key] = fields[key].value.trim();
       }
+      next.customKey = fields.customKey.value.trim() || (next.endpoint === saved.endpoint ? saved.customKey : "");
+      next.hunyuanKey = fields.hunyuanKey.value.trim() || saved.hunyuanKey;
       return next;
     }
-    const cancelLoading = setupModelPicker(form, readSettings);
+    const cancelLoading = setupModelPicker(form, readSettings, () => showCredential("customKey", ""));
     let testing;
     const test = form.querySelector("[data-test]");
     const save = form.querySelector('[type="submit"]');
@@ -4397,7 +4523,10 @@ function initSummaries(options) {
       const next = readSettings();
       save.disabled = true;
       try {
-        await service.save(next);
+        const result = await service.save(next);
+        saved.endpoint = result.endpoint;
+        showCredential("customKey", result.customKey);
+        showCredential("hunyuanKey", result.hunyuanKey);
         output.textContent = "已保存";
         if (optionsPage) {
           // The isolated script cannot observe changes to trusted storage.
@@ -4916,7 +5045,13 @@ function initSummaries(options) {
   let latestRefresh = 0;
   async function refreshConfig() {
     const refresh = ++latestRefresh;
-    const next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
+    let next;
+    try {
+      next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
+    } catch {
+      notify("读取或加密设置失败，请检查浏览器存储权限后重试");
+      return;
+    }
     if (!next || refresh !== latestRefresh) return;
     const changed = config && (config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);

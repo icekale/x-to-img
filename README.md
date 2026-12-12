@@ -27,7 +27,9 @@
 - **腾讯混元** 通过硅基流动的 `tencent/Hunyuan-MT-7B` 翻译，需要个人 API Key，费用以平台为准。[获取密钥](https://cloud.siliconflow.cn/account/ak) · [价格](https://www.siliconflow.cn/pricing)
 - **自定义** 支持 OpenAI Chat Completions 兼容服务。填写 `https://example.com/v1` 或完整的 `/chat/completions` 地址、模型 ID 和可选的 API Key。本机服务可用 `http://127.0.0.1:11434/v1`。切换地址后重新填写密钥。
 
-扩展会按需请求访问所选 API 域名，密钥保存在扩展本地存储。油猴版使用脚本管理器存储，自定义域名通过 `@connect *` 支持。图卡和下载仍仅使用允许的媒体域名。
+扩展按需请求访问所选 API 域名。油猴版只预声明媒体、内置服务、`api.openai.com` 和本机地址。使用其他接口时，请在脚本管理器中只授权对应域名。若管理器拦截请求，可在脚本的用户自定义 `@connect` 列表添加该域名，例如 `api.example.com`。
+
+自定义模型和硅基流动的 API Key 使用 AES-256-GCM 在本地加密，首次读取旧配置时自动迁移。在 AI 设置中可输入新密钥替换，或点「清除密钥」后保存。扩展将不可导出的加密密钥保存在扩展专属 IndexedDB。油猴版将解密材料和密文分别保存在脚本管理器的两个存储项中，完整脚本数据备份含有两者，请妥善保管。若解密材料丢失，重新填写 API Key 即可。
 
 时间线也顺手管了：
 
@@ -57,7 +59,9 @@ Collapsed timeline text is expanded when possible. Otherwise it asks you to open
 
 Click the sparkles icon to summarize a post with your own OpenAI-compatible model. Configure the endpoint, model and optional API key in AI Settings. Select the custom LLM as your translation provider to reuse it for drafts. Posts up to 280 weighted characters ask for confirmation before sending. You can adjust the threshold and output language. Summaries appear below the post and stay cached until you refresh the page.
 
-Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints. The extension requests access to the selected host. The userscript allows custom hosts via `@connect *`. Keys live in extension or userscript storage.
+Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
+
+The extension requests access to the selected host. For custom hosts, allow the API domain in your userscript manager's `@connect` settings. Existing API keys migrate to local AES-256-GCM encryption on first use. The extension keeps a non-exportable key in its own IndexedDB. Full userscript backups include both the ciphertext and the separate decryption key. Keep backups private and re-enter API keys if the decryption key is lost.
 
 Also on the timeline:
 

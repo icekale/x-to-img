@@ -8,7 +8,7 @@ const X2Translation = (() => {
     ru: "俄语", ar: "阿拉伯语", th: "泰语", vi: "越南语", id: "印尼语",
   };
   const providers = { edge: "Microsoft Edge", local: "浏览器本地翻译", hunyuan: "腾讯混元 · 硅基流动", custom: "自定义 LLM · 与总结共用" };
-  const storeKey = "x2img-translation-v1";
+  const settingsName = "x2img-translation-v1";
   const targetKey = "x2img-language";
   const extension = typeof GM_getValue !== "function" && Boolean(globalThis.chrome?.runtime?.id);
   const defaults = {
@@ -16,13 +16,119 @@ const X2Translation = (() => {
     summaryEnabled: true, summaryTarget: "zh-Hans", threshold: 280,
   };
 
-  async function load() {
+  // Only the extension's worker and options page use this database. Never
+  // put a userscript key into the host page's IndexedDB or localStorage.
+  async function extensionKey(create) {
+    const candidate = create && await crypto.subtle.generateKey(
+      { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+    );
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open("x2img-keys", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("keys");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("keys", create ? "readwrite" : "readonly");
+        const store = tx.objectStore("keys");
+        const read = store.get("aes");
+        read.onsuccess = () => {
+          if (!read.result && candidate) store.add(candidate, "aes");
+        };
+        tx.oncomplete = () => resolve(read.result || candidate);
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
+  }
+
+  async function encryptionKey(create) {
+    if (extension) return extensionKey(create);
+    const name = "x2img-local-crypto-v1";
+    let bytes = GM_getValue(name, null);
+    if (!bytes && create) {
+      bytes = Array.from(crypto.getRandomValues(new Uint8Array(32)));
+      GM_setValue(name, bytes);
+      if (JSON.stringify(GM_getValue(name)) !== JSON.stringify(bytes)) throw new Error();
+    }
+    if (!Array.isArray(bytes) || bytes.length !== 32) throw new Error();
+    return crypto.subtle.importKey("raw", new Uint8Array(bytes), "AES-GCM", false, ["encrypt", "decrypt"]);
+  }
+
+  function cipher(provider, config, iv) {
+    // A stored credential must never follow a change of provider or URL.
+    const address = provider === "custom" ? config.endpoint : endpointFor(config, provider).href;
+    const additionalData = new TextEncoder().encode(JSON.stringify(["x2img-v1", provider, address]));
+    return { name: "AES-GCM", iv, additionalData };
+  }
+
+  const hasPlaintext = (value) => typeof value === "string" && value.length > 0;
+
+  async function encryptSettings(settings) {
+    if (!hasPlaintext(settings.customKey) && !hasPlaintext(settings.hunyuanKey)) return settings;
+    const result = { ...settings };
+    try {
+      const key = await encryptionKey(true);
+      for (const provider of ["custom", "hunyuan"]) {
+        const field = `${provider}Key`;
+        if (!hasPlaintext(settings[field])) continue;
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const data = new TextEncoder().encode(settings[field]);
+        const sealed = await crypto.subtle.encrypt(cipher(provider, settings, iv), key, data);
+        result[field] = { version: 1, iv: Array.from(iv), data: Array.from(new Uint8Array(sealed)) };
+      }
+      return result;
+    } catch {
+      throw new Error("无法加密 API Key，请检查浏览器存储权限后重试");
+    }
+  }
+
+  async function decryptCredential(config, provider) {
+    const value = config[`${provider}Key`];
+    if (!value || typeof value === "string") return value;
+    try {
+      if (value.version !== 1) throw new Error();
+      const key = await encryptionKey(false);
+      const params = cipher(provider, config, new Uint8Array(value.iv));
+      const plain = await crypto.subtle.decrypt(params, key, new Uint8Array(value.data));
+      return new TextDecoder().decode(plain);
+    } catch {
+      throw new Error("API Key 无法解密，请在 AI 设置中重新填写");
+    }
+  }
+
+  async function readSettings() {
     if (extension) {
-      const data = await chrome.storage.local.get([storeKey, targetKey]);
-      return { ...defaults, ...data[storeKey], target: data[targetKey] || defaults.target };
+      const data = await chrome.storage.local.get([settingsName, targetKey]);
+      return { ...defaults, ...data[settingsName], target: data[targetKey] || defaults.target };
     }
     if (typeof GM_getValue !== "function") return { ...defaults, provider: "local" };
-    return { ...defaults, ...GM_getValue(storeKey, {}), target: GM_getValue(targetKey, defaults.target) };
+    return { ...defaults, ...GM_getValue(settingsName, {}), target: GM_getValue(targetKey, defaults.target) };
+  }
+
+  function withSettingsLock(callback) {
+    return globalThis.navigator?.locks ? navigator.locks.request(settingsName, callback) : callback();
+  }
+
+  async function persist(config, migrate = false) {
+    const { target, ...settings } = config;
+    const encrypted = await encryptSettings(settings);
+    if (extension) {
+      const data = { [settingsName]: encrypted };
+      if (!migrate) data[targetKey] = target;
+      await chrome.storage.local.set(data);
+    } else {
+      if (typeof GM_setValue !== "function") throw new Error("请在扩展或油猴中保存设置");
+      GM_setValue(settingsName, encrypted);
+      if (!migrate) GM_setValue(targetKey, target);
+    }
+    return { ...encrypted, target };
+  }
+
+  async function load() {
+    const config = await readSettings();
+    if (!hasPlaintext(config.customKey) && !hasPlaintext(config.hunyuanKey)) return config;
+    // Re-read under the lock so a stale migration cannot overwrite a save.
+    return withSettingsLock(async () => persist(await readSettings(), true));
   }
 
   function endpointFor(config, provider = config.provider) {
@@ -75,11 +181,7 @@ const X2Translation = (() => {
 
   async function save(config) {
     await authorize(config);
-    const { target, ...rest } = config;
-    if (extension) return chrome.storage.local.set({ [storeKey]: rest, [targetKey]: target });
-    if (typeof GM_setValue !== "function") throw new Error("请在扩展或油猴中保存设置");
-    GM_setValue(storeKey, rest);
-    GM_setValue(targetKey, target);
+    return withSettingsLock(() => persist(config));
   }
 
   async function remember(target) {
@@ -202,7 +304,8 @@ const X2Translation = (() => {
     await authorize(config, "models");
     const url = endpointFor(config, "custom");
     url.pathname = url.pathname.replace(/\/chat\/completions$/, "/models");
-    const data = parseResponse(await apiRequest(url, config.customKey, undefined, signal));
+    const key = await decryptCredential(config, "custom");
+    const data = parseResponse(await apiRequest(url, key, undefined, signal));
     const items = Array.isArray(data) ? data : data?.data ?? data?.models;
     if (!Array.isArray(items)) throw new Error("服务未返回模型列表");
     const ids = new Set();
@@ -224,7 +327,8 @@ const X2Translation = (() => {
       payload = [messages.text];
     } else {
       const preset = provider === "hunyuan";
-      key = preset ? config.hunyuanKey : config.customKey;
+      key = config[`${provider}Key`];
+      if (key && typeof key !== "string") key = await decryptCredential(config, provider);
       payload = {
         model: preset ? "tencent/Hunyuan-MT-7B" : config.model,
         messages, stream: Boolean(stream),

@@ -8,7 +8,7 @@ It picks up the usual stuff — who posted, the text, photos, quotes, polls, lin
 
 If the timeline collapsed the text, it tries to expand first and tells you to open the post when it can't. Locked posts work if you can already see them.
 
-Translate drafts from the composer toolbar, change languages or undo the translation. For long translations, rich text or changes to line breaks, use the inline preview to replace the draft in one click or copy the text. The default Microsoft Edge endpoint requires no key. You can also use on-device translation, Hunyuan via SiliconFlow or a custom OpenAI-compatible API. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Custom endpoints use `@connect *`. Keys live in userscript storage.
+Translate drafts from the composer toolbar, change languages or undo the translation. For long translations, rich text or changes to line breaks, use the inline preview to replace the draft in one click or copy the text. The default Microsoft Edge endpoint requires no key. You can also use on-device translation, Hunyuan via SiliconFlow or a custom OpenAI-compatible API. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Your userscript manager may require you to allow a custom API host in its `@connect` settings. API keys are encrypted locally. Keep full userscript backups private because they include the decryption key.
 
 The timeline extras, if you want them:
 
