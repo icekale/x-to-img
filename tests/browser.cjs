@@ -325,11 +325,13 @@ for (const extension of [false, true]) {
     await options.locator('[name=endpoint]').fill('https://edge.microsoft.com/v1');
     await options.locator('#model').fill('other');
     await options.locator('[name=route-translation]').selectOption({ label: 'Fast' });
-    if (!extension) {
-      await panel.locator('[data-tab=translate]').click();
-      await panel.locator('[name=provider]').selectOption('custom');
-      await panel.locator('[name=autoTranslate]').check();
-    }
+    assert.equal(await options.locator('[name=summaryMode]').inputValue(), 'points');
+    if (extension) await options.locator('[data-mode=translate]').click();
+    else await panel.locator('[data-tab=translate]').click();
+    await options.locator('[name=provider]').selectOption('custom');
+    await options.locator('[name=glossary]').fill('AI = 人工智能\nAI agent = 智能体\nC++ = 加加\nhidden = 私有术语');
+    assert.equal(await options.locator('[name=readingEnabled]').isChecked(), false);
+    if (!extension) await panel.locator('[name=autoTranslate]').check();
     await options.locator('form [type=submit]').click();
     await options.locator('footer output').getByText('已保存', { exact: true }).waitFor();
     if (extension) await options.close();
@@ -402,7 +404,122 @@ for (const extension of [false, true]) {
       await page.locator('[data-x2img-summary]').click();
       await page.locator('[data-x2img-result]').getByText('Translated by model-a').waitFor();
       assert.equal(await page.evaluate(() => window.translationCalls), 4);
+      await page.locator('[data-x2img-summary]').click();
+    } else {
+      await panel.locator('.x').click();
     }
+    const api = extension ? context.serviceWorkers()[0] : page;
+    await api.evaluate(() => {
+      self.jobs = [];
+      function answer(body) {
+        const job = JSON.parse(body);
+        self.jobs.push(job);
+        const input = job.messages[1].content;
+        return { choices: [{ message: { content: input.includes('⟦') ? `译文 ${input}` : `Result ${self.jobs.length}` } }] };
+      }
+      if (typeof window === 'undefined') self.fetch = async (_, options) => Response.json(answer(options.body));
+      else {
+        const original = window.GM_xmlhttpRequest;
+        window.GM_xmlhttpRequest = request => {
+          if (request.method !== 'POST') return original(request);
+          request.onload({ status: 200, responseText: JSON.stringify(answer(request.data)) });
+        };
+      }
+    });
+    const jobs = () => api.evaluate(() => self.jobs);
+    const source = page.locator('[data-testid=tweetText]');
+    const translate = page.locator('[data-xink-translate]');
+    const translated = page.locator('[data-xink-translation]');
+    await source.evaluate(node => { node.textContent = 'AI agent C++'; });
+    await translate.click();
+    await translated.getByText('智能体 加加').waitFor();
+    await source.evaluate(node => { node.textContent = 'AI agent AIs @AI #AI https://example.org/AI'; });
+    await translated.waitFor({ state: 'detached' });
+    await translate.evaluate(button => button.click());
+    assert.equal((await jobs()).length, 0);
+    await translate.click();
+    await translated.getByText('译文 智能体 AIs @AI #AI https://example.org/AI').waitFor();
+    const first = (await jobs())[0];
+    assert.equal(first.messages[1].content, '⟦X0⟧ AIs ⟦X1⟧ ⟦X2⟧ ⟦X3⟧');
+    assert.doesNotMatch(JSON.stringify(first), /智能体|私有术语/);
+    await translate.click();
+    await translated.getByText('显示译文').waitFor();
+    await source.evaluate(node => {
+      node.textContent = 'Only this passage should remain private';
+      window.getSelection().setBaseAndExtent(node.firstChild, 5, node.firstChild, 17);
+    });
+    const selection = page.locator('[data-xink-selection]');
+    await selection.waitFor();
+    assert.equal((await jobs()).length, 1);
+    await selection.getByText('翻译选中内容').click();
+    await selection.getByText('Result 2').waitFor();
+    assert.equal((await jobs())[1].messages[1].content, 'this passage');
+    await page.keyboard.press('Escape');
+    await selection.waitFor({ state: 'detached' });
+    const star = page.locator('[data-x2img-summary]');
+    const result = page.locator('[data-x2img-result]');
+    await star.click({ button: 'right' });
+    await result.locator('textarea').waitFor();
+    assert.equal((await jobs()).length, 2);
+    for (const mode of ['sentence', 'detailed']) {
+      page.once('dialog', dialog => dialog.accept());
+      await result.locator(`[data-mode=${mode}]`).click();
+      await result.locator(`[data-mode=${mode}][aria-pressed=true]:enabled`).waitFor();
+    }
+    await result.locator('[data-mode=sentence]').click();
+    await result.getByText('Result 3').waitFor();
+    assert.equal((await jobs()).length, 4);
+    for (const question of ['Why?', 'How?']) {
+      await result.locator('textarea').fill(question);
+      await result.locator('[data-ask]').click();
+      await result.locator('[data-output]').filter({ hasText: `问：${question}` }).waitFor();
+    }
+    assert.deepEqual(JSON.parse((await jobs())[5].messages[1].content).history, [['Why?', 'Result 5']]);
+    await result.locator('[data-tab=reply]').click();
+    await result.locator('[name=tone]').selectOption('critical');
+    await result.locator('[data-generate]').click();
+    await result.getByText('Result 7').waitFor();
+    assert.match((await jobs())[6].messages[0].content, /礼貌质疑/);
+    await result.locator('[data-tab=question]').click();
+    await result.getByText(/问：How/).waitFor();
+    await result.locator('[data-tab=reply]').click();
+    await result.getByText('Result 7').waitFor();
+    assert.equal((await jobs()).length, 7);
+    await page.evaluate(() => {
+      window.submits = 0;
+      document.querySelector('[data-testid=reply]').onclick = () => {
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        dialog.id = 'reply-dialog';
+        dialog.innerHTML = `<a href="/alice/status/456"><time>today</time></a>
+          <div data-testid="tweetTextarea_0" contenteditable="true" style="min-height:24px"></div>
+          <div data-testid="toolBar"><button data-testid="tweetButton">Reply</button></div>`;
+        dialog.querySelector('[contenteditable]').textContent = window.draft || '';
+        if (window.otherPost) dialog.querySelector('a').href = '/alice/status/987';
+        dialog.querySelector('button').onclick = () => window.submits++;
+        document.body.append(dialog);
+      };
+    });
+    const replyEditor = page.locator('#reply-dialog [contenteditable]');
+    await result.locator('[data-fill]').click();
+    await replyEditor.filter({ hasText: 'Result 7' }).waitFor();
+    await page.evaluate(() => { document.querySelector('#reply-dialog').remove(); window.draft = 'Existing draft'; });
+    await result.locator('[data-fill]').click();
+    await page.locator('[data-x2img-notice]').filter({ hasText: '空白回复框' }).waitFor();
+    assert.equal(await replyEditor.innerText(), 'Existing draft');
+    await page.evaluate(() => {
+      document.querySelector('#reply-dialog').remove();
+      document.querySelector('[data-x2img-notice]').remove();
+      window.draft = '';
+      window.otherPost = true;
+    });
+    await result.locator('[data-fill]').click();
+    await page.locator('[data-x2img-notice]').filter({ hasText: '空白回复框' }).waitFor();
+    assert.equal(await replyEditor.innerText(), '');
+    assert.equal(await page.evaluate(() => window.submits), 0);
+    await page.evaluate(() => document.querySelector('#reply-dialog').remove());
+    await source.evaluate(node => { node.textContent = 'Recycled post'; });
+    await result.waitFor({ state: 'detached' });
     options = await openAI();
     assert.equal(await options.locator('#model').inputValue(), 'model-a');
     assert.equal(await options.locator('[name=customKey]').inputValue(), '');

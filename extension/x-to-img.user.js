@@ -3,10 +3,10 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.15.0
-// @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
-// @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
-// @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
+// @version      0.16.0
+// @description  AI 总结、追问与拟回复，单帖、划词与草稿翻译，贴文转图卡、媒体下载、广告过滤与聚光阅读。
+// @description:en Summarize posts, ask questions, draft replies, translate posts, selections and drafts, create cards, download media and filter spam.
+// @description:zh-CN AI 总结、追问与拟回复，单帖、划词与草稿翻译，贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -108,6 +108,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-tools] button[data-busy="1"]{cursor:wait;opacity:.75;}
     [data-x2img-tools] .x2img-spin{transform-origin:center;animation:x2img-rot .7s linear infinite;}
     html:not([data-x2img-summaries]) :is([data-x2img-summary],[data-xink-thread]){display:none;}
+    html:not([data-xink-manual]) [data-x2img-tools] [data-xink-translate]{display:none;}
+    [data-x2img-tools] [data-xink-translate]{order:2;}
+    [data-xink-translate][aria-busy="true"]{color:#1d9bf0!important;}
+    [data-xink-translate][aria-busy="true"] svg{animation:x2img-rot .85s linear infinite;}
     [data-x2img-tools] [data-xink-thread]{order:4;width:auto;padding:0 6px;gap:3px;font:600 13px/1 TwitterChirp,sans-serif;white-space:nowrap;}
     [data-x2img-tools] [data-x2img-summary]{order:3;flex:none;cursor:pointer;}
     [data-x2img-summary]:is([aria-expanded="true"],[aria-busy="true"]){color:#1d9bf0!important;}
@@ -2095,12 +2099,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const card = tools?.querySelector("[data-x2img-action]");
     const download = tools?.querySelector("[data-x2img-download]");
     const summary = tools?.querySelector("[data-x2img-summary]");
+    const translate = tools?.querySelector("[data-xink-translate]");
     tools?.querySelector("[data-x2img-read]")?.remove();
     tools?.remove();
     tools = document.createElement("div");
     tools.dataset.x2imgTools = "1";
     if (card) tools.appendChild(card);
     if (download) tools.appendChild(download);
+    if (translate) tools.appendChild(translate);
     if (summary) tools.appendChild(summary);
     if (inside) anchor.appendChild(tools);
     else anchor.after(tools);
@@ -2203,17 +2209,29 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function mountSummary(article, tweet, tools) {
     const previous = tools.querySelector("[data-x2img-summary]");
+    const translation = tools.querySelector("[data-xink-translate]");
     if (!tweet.text.trim() && !tweet.truncated && !articleBody(article)) {
       previous?.remove();
+      translation?.remove();
       return;
     }
-    if (previous?.dataset.tweetId === tweet.id) return;
+    if (previous?.dataset.tweetId === tweet.id && translation?.dataset.tweetId === tweet.id) return;
     previous?.remove();
+    translation?.remove();
+    const translate = document.createElement("button");
+    translate.type = "button";
+    translate.dataset.xinkTranslate = "1";
+    translate.dataset.tweetId = tweet.id;
+    translate.title = "翻译贴文";
+    translate.setAttribute("aria-label", translate.title);
+    translate.style.color = tools.querySelector("[data-x2img-action]")?.style.color || "";
+    translate.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg>`;
+    tools.append(translate);
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.x2imgSummary = "1";
     button.dataset.tweetId = tweet.id;
-    button.title = "AI 总结";
+    button.title = "AI 总结 · 右键追问或拟回复";
     button.setAttribute("aria-label", button.title);
     button.style.color = tools.querySelector("[data-x2img-action]")?.style.color || "";
     // Lucide sparkles.
@@ -3892,7 +3910,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const tweet = parseTweet(article);
       if (activeFilterMenu?.article === article && activeFilterMenu.key !== postKey(tweet)) activeFilterMenu.close();
       renderPostFilter(article, tweet, postZone(zone, tweet));
-      article.dataset.xinkPost = tweet.id;
+      if (article.dataset.xinkPost !== tweet.id) article.dataset.xinkPost = tweet.id;
       article.dataset.xinkAuthor = tweet.handle.toLowerCase();
       trackReading(article, tweet);
       if (article.hasAttribute("data-x2img-folded")) return;
@@ -4760,7 +4778,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.15.0</small></div>
+      <div class="brand">Xink <small>v0.16.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>

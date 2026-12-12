@@ -10,6 +10,7 @@
   const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
   const toolbarSelector = '[data-testid="toolBar" i]';
   const instances = new Map();
+  const insertingReply = new WeakSet();
   let config;
   let settingsHost;
 
@@ -325,11 +326,13 @@
         <section data-group="ai">
           <h3>${label("贴文总结", "Post summaries")}</h3>
           <label class="row">${label("显示 AI 总结按钮", "Show summary button")}<input type="checkbox" name="summaryEnabled"></label>
+          <label class="row">${label("默认总结模式", "Default summary format")}<select name="summaryMode"></select></label>
           <div class="pair">
             <label>${label("总结语言", "Summary language")}<select name="summaryTarget"></select></label>
             <label>${label("长文阈值", "Long post threshold")}<input type="number" min="1" step="1" required name="threshold"></label>
           </div>
           <p>${label("超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。", "Short posts require confirmation. Chinese characters count as 2, English letters as 1.")}</p>
+          <p>${label("追问和回复使用总结模型。追问会发送原帖、问题和最近三轮问答，生成回复只发送原帖和所选语气、语言。", "Questions and replies use the summary model. Questions include the post and up to three recent exchanges. Replies use the post, tone and language.")}</p>
         </section>
         <section data-group="ai">
           <h3>${label("智能过滤", "Smart filtering")}</h3>
@@ -354,12 +357,19 @@
         </section>
         <section data-group="translate">
           <h3>${label("阅读翻译", "Reading")}</h3>
+          <label class="row">${label("显示单帖翻译按钮", "Show post translation button")}<input type="checkbox" name="manualTranslation"></label>
+          <label class="row">${label("选中文字后显示翻译按钮", "Show translate on selection")}<input type="checkbox" name="selectionTranslation"></label>
           <label class="row">${label("自动翻译可见贴文", "Auto-translate visible posts")}<input type="checkbox" name="readingEnabled"></label>
           <div class="pair">
             <label>${label("阅读语言", "Reading language")}<select name="readingTarget"></select></label>
             <label>${label("显示方式", "Display")}<select name="readingMode"><option value="both">${label("双语", "Bilingual")}</option><option value="translated">${label("仅译文", "Translation only")}</option></select></label>
           </div>
           <p data-reading-note></p>
+        </section>
+        <section data-group="translate">
+          <h3>${label("翻译术语表", "Translation glossary")}</h3>
+          <label>${label("每行一组，原词 = 译词", "One per line, source = translation")}<textarea name="glossary" maxlength="8000" placeholder="Xink = Xink&#10;AI agent = 智能体"></textarea></label>
+          <p>${label("区分大小写，优先匹配长词。阅读、图卡与草稿翻译共用，适用于所有目标语言。译词在本机替换。", "Case-sensitive, longest match first. Applies to posts, cards and drafts in all languages. Replacements happen on this device.")}</p>
         </section>
         <section data-group="translate">
         <h3>${label("发帖翻译", "Drafts")}</h3>
@@ -419,9 +429,13 @@
     const choices = label(languages, englishLanguages);
     addChoices(fields.target, choices, saved.target);
     addChoices(fields.readingTarget, choices, saved.readingTarget);
+    fields.manualTranslation.checked = saved.manualTranslation !== false;
+    fields.selectionTranslation.checked = saved.selectionTranslation !== false;
+    fields.glossary.value = saved.glossary || "";
     fields.readingEnabled.checked = saved.readingEnabled === true;
     fields.readingMode.value = saved.bilingual === false ? "translated" : "both";
     addChoices(fields.summaryTarget, choices, saved.summaryTarget);
+    addChoices(fields.summaryMode, label(service.summaryModes, { sentence: "One sentence", points: "Key points", detailed: "Detailed" }), service.publicConfig(saved).summary.mode);
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.filterEnabled.checked = saved.filterEnabled === true;
     fields.filterRule.value = saved.filterRule;
@@ -600,6 +614,10 @@
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       next.autoTranslate = fields.enabled.checked && fields.autoTranslate.checked;
       next.readingEnabled = fields.readingEnabled.checked;
+      next.manualTranslation = fields.manualTranslation.checked;
+      next.selectionTranslation = fields.selectionTranslation.checked;
+      next.glossary = fields.glossary.value.trim();
+      next.summaryMode = fields.summaryMode.value;
       next.readingTarget = fields.readingTarget.value;
       next.bilingual = fields.readingMode.value === "both";
       next.filterEnabled = fields.filterEnabled.checked;
@@ -780,16 +798,37 @@
     }).join("\n");
   }
 
+  let glossary = new Map();
+  const protectedTokens = /https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
+  const numbers = /[+-]?\d+(?:[.,:]\d+)*[%％]?/u;
+  let tokens;
+  function configureGlossary(value) {
+    try { glossary = service.parseGlossary(value); }
+    catch (error) {
+      glossary = new Map();
+      notify(error.message);
+    }
+    const words = [...glossary.keys()].sort((a, b) => b.length - a.length).map(word => {
+      const start = /^\w/.test(word) ? "(?<!\\w)" : "";
+      const end = /\w$/.test(word) ? "(?!\\w)" : "";
+      return start + word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + end;
+    });
+    const terms = words.length ? `|(${words.join("|")})` : "";
+    tokens = new RegExp(`${protectedTokens.source}${terms}|${numbers.source}`, "gu");
+  }
+
   function protect(text) {
     const parts = [];
-    const tokens = /https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|[+-]?\d+(?:[.,:]\d+)*[%％]?|⟦X\d+⟧/gu;
-    const masked = text.replace(tokens, (token) => {
-      parts.push(token);
+    let matched = false;
+    const masked = text.replace(tokens, (token, term) => {
+      const replacement = glossary.get(term);
+      if (replacement !== undefined) matched = true;
+      parts.push(replacement ?? token);
       return `⟦X${parts.length - 1}⟧`;
     });
+    const needsTranslation = /\p{L}/u.test(masked.replace(/⟦X\d+⟧/g, ""));
     return {
-      masked,
-      hasWords: /[\p{L}]/u.test(masked.replace(/⟦X\d+⟧/g, "")),
+      masked, needsTranslation, hasWords: needsTranslation || matched,
       restore(output) {
         const seen = new Set();
         const restored = output.replace(/⟦\s*X\s*(\d+)\s*⟧/gi, (_, index) => {
@@ -847,6 +886,45 @@
     await nextFrame();
     await nextFrame();
     return editor.isConnected && readDraft(editor) === text;
+  }
+
+  async function fillReply(button, text, signal) {
+    const article = button.closest('article[data-testid="tweet"]');
+    const id = button.dataset.tweetId;
+    if (!article) throw new Error("贴文已更新，请重试");
+    const reply = [...article.querySelectorAll('[data-testid="reply"]:not([disabled]):not([aria-disabled="true"])')]
+      .find(control => control.closest("article") === article && !control.closest('[data-testid="quoteTweet"]'));
+    const current = () => !signal.aborted && button.isConnected && article.dataset.xinkPost === id;
+    if (!current() || !reply || !/^\d+$/.test(id)) throw new Error("未找到本帖回复入口，请复制草稿");
+    // Only use a new reply dialog opened by this post. The timeline may already
+    // contain an unrelated home composer or another draft in a minimized dialog.
+    const previous = new Set(document.querySelectorAll('[role="dialog"]'));
+    reply.click();
+    const deadline = performance.now() + 3500;
+    while (current() && performance.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 80));
+      const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(dialog => !previous.has(dialog));
+      if (dialogs.length > 1) break;
+      const dialog = dialogs[0];
+      if (!dialog) continue;
+      const editors = [...dialog.querySelectorAll(`${tweetField} ${editable}, ${tweetField}${editable}`)]
+        .filter(node => !node.parentElement.isContentEditable && node.getClientRects().length);
+      if (editors.length !== 1) continue;
+      const editor = editors[0];
+      const postId = () => dialog.querySelector("article[data-xink-post]")?.dataset.xinkPost ||
+        dialog.querySelector('a[href*="/status/"] time')?.closest("a")?.pathname.match(/\/status\/(\d+)/)?.[1];
+      if (!postId()) continue;
+      const valid = () => current() && dialog.isConnected && dialog.contains(editor) && postId() === id &&
+        !readDraft(editor).trim() && !editor.querySelector("img");
+      if (!valid()) break;
+      instances.get(editor)?.cancel();
+      insertingReply.add(editor);
+      try {
+        if (await replaceDraft(editor, text, valid)) return;
+      } finally { insertingReply.delete(editor); }
+      break;
+    }
+    throw new Error("无法确认本帖的空白回复框，请复制草稿后粘贴");
   }
 
   function submitSlot(post, scope) {
@@ -1094,7 +1172,7 @@
     }
 
     function scheduleTranslation(event) {
-      if (!config.autoTranslate || writing) return;
+      if (!config.autoTranslate || writing || insertingReply.has(editor)) return;
       if (composing || event.isComposing) {
         if (event.isTrusted && event.type === "input") composedDraft = previous;
         return;
@@ -1262,6 +1340,7 @@
   }
 
   function translateText(text, protectedText, job, signal, status, from) {
+    if (!protectedText.needsTranslation) return Promise.resolve(protectedText.restore(protectedText.masked));
     const { provider, endpoint, model, target, revision } = job;
     const key = JSON.stringify([text, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
     return translationCache.run(key, signal, async (shared, report) => {
@@ -1275,9 +1354,9 @@
   const summaryCache = createResultCache(50);
   const filterCache = new Map();
   const translationCache = createResultCache(150);
-  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, cache: summaryCache });
+  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, cache: summaryCache });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
-  const reading = initReadingTranslation({ translateText, protect });
+  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify });
   // Only a physical click starts a card request. Re-read the posts from X rather
   // than accepting text, API settings or credentials from a page message.
   let cardRequest;
@@ -1381,6 +1460,7 @@
     }
     const configChangedForCard = config && (JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
+    if (config?.glossary !== next.glossary) configureGlossary(next.glossary);
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     if (configChangedForCard) {

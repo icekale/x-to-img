@@ -30,7 +30,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 时间线上折叠的正文会先试着展开，展不开会提醒你点进帖再出。私密帖只要你自己看得见就能出。图卡从当前页读取内容。
 
-## AI 贴文总结
+## AI 贴文总结、追问和拟回复
 
 点贴文操作栏里、图卡和下载图标旁的**星光按钮**即可总结。已配置自定义翻译的用户可直接沿用同一个模型。首次配置按以下步骤操作。
 
@@ -52,8 +52,17 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要和 150 条译文。同一配置下相同内容可复用结果，重新生成会发起新请求。缓存仅存于内存，可在「AI 助手」关闭，在「数据管理」清除，刷新页面后清空。
 
+在「AI 助手 → 贴文总结」选择**一句话、要点或详细摘要**。默认使用要点，线程和图卡也沿用此设置。在摘要上方可临时切换模式，每种模式单独缓存。
+
+在摘要下方点「追问」或「拟回复」，也可以**右键点星光按钮**直接打开面板，跳过总结请求。这两项按需调用总结模型，可能产生费用。
+
+- **追问**会发送原文、当前问题和最近三轮问答。关闭面板后清空对话。线程追问会包含参与总结的整组正文。
+- **拟回复**适用于单帖。选好语气和语言，点「生成回复」预览草稿。模型收到的是原帖和回复要求。可复制草稿，也可点「填入回复框」打开本帖的空白回复框，检查后自行发布。已有草稿时可手动粘贴。
+
 ## 阅读增强
 
+- **单帖翻译和划词翻译。** 点星光旁的翻译图标翻译整帖，再点可收起。只想看某一句时，在正文中选中文字，点「翻译选中内容」。选中时只显示按钮，点击后才翻译选段。两个按钮都能在「翻译设置 → 阅读翻译」中单独关闭。手动翻译使用阅读语言，自动翻译关闭时也能用。
+- **翻译术语表。** 在「翻译设置」中每行写一组 `原词 = 译词`，例如 `AI agent = 智能体` 或 `Xink = Xink`。区分大小写，优先匹配较长的词。阅读、划词、图卡和草稿翻译共用一份术语表，所有目标语言都适用。匹配的词在本机替换为标记，译文返回后再填入指定译词。
 - **阅读翻译。** 在「翻译设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读和发帖共用翻译源，目标语言分别设置。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
 - **作者线程总结。** 在详情页，星光旁的列表图标显示当前可总结的条数。点击后将同一作者连续、已加载的贴文合并为一次请求。遇到其他作者或被过滤的贴文时停止，短线程先确认。
 - **自动展开。** 在「设置 → 阅读增强」开启。优先使用页面已有的全文，也可触发原位展开。只能跳转查看的贴文保留原链接。
@@ -154,6 +163,8 @@ Collapsed timeline text is expanded when possible. Otherwise it asks you to open
 
 Click the sparkles icon to summarize a post with your own OpenAI-compatible model. Posts up to 280 weighted characters ask for confirmation before sending. Adjust the threshold and output language in AI assistant.
 
+Choose one sentence, key points or a detailed summary in AI assistant or switch formats in the result panel. Right-click the sparkles icon to ask a question or draft a reply directly. Questions send the post, your question and up to three recent exchanges to the summary model. Closing the panel clears the conversation. To draft a reply to a single post, choose a tone and language, generate a draft, then copy it or fill the empty reply box. Review and publish it yourself.
+
 Add named profiles in AI assistant and assign them independently to summaries, custom LLM translation and smart filtering. Fetch models accepts a base URL, a chat completions URL or a `/v1/models` URL. Xink treats `https://example.com/models` as a base URL. For a service that lists models at the root path `/models`, enter `https://example.com/chat/completions`. Enter the model ID manually if your provider restricts listing. Edit or reset individual system prompts and save. The page can reuse up to 50 summaries and 150 translations in memory. Disable caching in AI assistant or clear it in Data.
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
@@ -161,6 +172,8 @@ Translate drafts from the composer toolbar. Short translations replace the draft
 **Automatic draft translation is off by default.** In Translation, select the provider and target language, enable **Auto-translate drafts** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
 
 ## Reading
+
+Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts in all target languages.
 
 In Translation, enable automatic post translation and choose bilingual or translation-only display. Reading and drafts share a provider but have separate target languages. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
 

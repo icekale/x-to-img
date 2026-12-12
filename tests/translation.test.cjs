@@ -303,6 +303,73 @@ test("thread summaries send one ordered request with a thread-specific instructi
   assert.equal(requests[0].messages[1].content, text);
 });
 
+test("manual and selected text translation have separate controls and use the reading language", async () => {
+  const { service, requests } = setup();
+  const saved = { ...config, enabled: false, readingEnabled: false };
+  const signal = new AbortController().signal;
+  for (const [type, setting] of [["manual-translation", "manualTranslation"], ["selection-translation", "selectionTranslation"]]) {
+    const job = { ...service.publicConfig(saved).reading, type, text: "selected" };
+    assert.throws(() => service.run({ ...saved, [setting]: false }, job, signal), /阅读翻译设置已变化/);
+    assert.throws(() => service.run(saved, { ...job, target: "en" }, signal), /阅读翻译设置已变化/);
+    await service.run(saved, job, signal);
+    assert.equal(requests.at(-1).messages[1].content, "selected");
+  }
+  assert.equal(requests.length, 2);
+});
+
+test("glossary changes invalidate translation jobs only, including built-in providers", async () => {
+  const { service } = userscriptStorage();
+  let saved = await service.load();
+  for (const provider of ["custom", "edge", "local"]) {
+    saved = await service.save({ ...saved, provider });
+    const before = service.publicConfig(saved);
+    const glossary = `Xink = ${provider}\nC++ = C++`;
+    saved = await service.save({ ...saved, glossary });
+    const after = service.publicConfig(saved);
+    assert.equal(after.glossary, glossary);
+    assert.equal(after.summary.revision, before.summary.revision);
+    assert.notEqual(after.reading.revision, before.reading.revision);
+    assert.throws(() => service.run(saved, { ...before.reading, type: "manual-translation", text: "test" }, new AbortController().signal), /已变化/);
+  }
+  for (const glossary of ["missing", "Xink =", " = Xink", "A=B\nA=C"]) {
+    await assert.rejects(service.save({ ...saved, glossary }), /术语表/);
+  }
+});
+
+test("each summary mode sets its format for default and custom prompts", async () => {
+  const { service, requests, post } = setup();
+  const signal = new AbortController().signal;
+  for (const prompts of [undefined, { summary: "My summary" }]) {
+    for (const [mode, pattern] of [["sentence", /一句话/], ["points", /要点/], ["detailed", /详细摘要/]]) {
+      await service.run({ ...config, prompts }, { ...post, mode }, signal);
+      const instruction = requests.at(-1).messages[0].content;
+      assert.match(instruction, pattern);
+      if (prompts) assert.match(instruction, /My summary/);
+    }
+  }
+  assert.throws(() => service.run(config, { ...post, mode: "unknown" }, signal), /总结模式/);
+});
+
+test("follow-ups and replies validate the summary route and keep conversation out of the reply", async () => {
+  const { service, post, requests } = setup();
+  const signal = new AbortController().signal;
+  const history = [["First?", "Answer"]];
+  const question = { ...post, type: "question", question: "Why?", history };
+  const reply = { ...question, type: "reply", tone: "curious", target: "ja" };
+  for (const job of [question, reply]) {
+    assert.throws(() => service.run({ ...config, summaryEnabled: false }, job, signal), /已变化/);
+    assert.throws(() => service.run(config, { ...job, model: "other" }, signal), /已变化/);
+    await service.run(config, job, signal);
+    assert.ok(!requests.at(-1).messages[0].content.includes(post.text));
+  }
+  assert.deepEqual(JSON.parse(requests[0].messages[1].content), { post: post.text, history, question: "Why?" });
+  assert.match(requests[1].messages[0].content, /真诚提问.*日语/);
+  assert.deepEqual(JSON.parse(requests[1].messages[1].content), { post: post.text });
+  assert.throws(() => service.run(config, { ...reply, tone: "unknown" }, signal), /语气/);
+  assert.throws(() => service.run(config, { ...question, history: Array(4).fill(history[0]) }, signal), /追问/);
+  assert.equal(requests.length, 2);
+});
+
 test("filter jobs recheck opt-in, configuration, daily quota and result shape", async () => {
   const { service, storage, name, requests } = userscriptStorage();
   const saved = await service.load();

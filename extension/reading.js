@@ -2,10 +2,12 @@
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { translateText, protect } = options;
+  const { translateText, protect, readPost, notify } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
+  const bodies = '[data-testid="tweetText"], [data-xink-full], [data-testid="twitterArticleRichTextView"], .x-article-body, [data-testid="twitterArticleReadView"] .public-DraftEditor-content[contenteditable="false"]';
   const rows = new Map();
   const queue = new Set();
+  const pending = new Map();
   let config;
   let running = 0;
 
@@ -31,7 +33,8 @@ function initReadingTranslation(options) {
   }
 
   function valid(node, row) {
-    return rows.get(node) === row && node.isConnected && node.dataset.xinkReading === row.id &&
+    return rows.get(node) === row && node.isConnected && node.closest("article")?.dataset.xinkPost === row.id &&
+      (Boolean(row.fullText) || node.dataset.xinkReading === row.id) &&
       node.textContent === row.original && !node.closest('[data-x2img-folded], [contenteditable="true"], [data-testid="quoteTweet"]');
   }
 
@@ -59,8 +62,7 @@ function initReadingTranslation(options) {
         if (!event.isTrusted || !valid(node, row)) return;
         panel.remove();
         row.panel = null;
-        queue.add(node);
-        drain();
+        translate(node, row, row.manual);
       };
       return;
     }
@@ -70,33 +72,88 @@ function initReadingTranslation(options) {
       toggle.textContent = show ? (config.bilingual ? "收起译文" : "显示原文") : "显示译文";
       toggle.setAttribute("aria-expanded", String(show));
     }
-    toggle.onclick = () => paint(body.hidden);
+    row.toggle = toggle.onclick = () => paint(body.hidden);
     paint(true);
   }
 
-  async function translate(node, row) {
+  function bodyText(node) {
     const copy = node.cloneNode(true);
-    copy.querySelectorAll("img").forEach((image) => image.replaceWith(image.alt));
-    const text = copy.textContent.trim();
+    copy.querySelectorAll("img").forEach(image => image.replaceWith(image.alt));
+    return copy.textContent.trim();
+  }
+
+  async function translate(node, row, manual = false) {
+    const text = row.fullText || bodyText(node);
     const from = language(node, text);
-    if (!text || from === config.target.split("-")[0]) return;
+    if (!text || (!manual && from === config.target.split("-")[0])) return;
     const protectedText = protect(text);
-    if (!protectedText.hasWords) return;
+    if (!protectedText.hasWords) {
+      if (manual) notify("没有需要翻译的文字");
+      return;
+    }
     const controller = new AbortController();
+    row.manual = manual;
     row.controller = controller;
+    const button = node.closest("article")?.querySelector("[data-xink-translate]");
+    button?.setAttribute("aria-busy", "true");
     const { signal } = controller;
     try {
-      const result = await translateText(text, protectedText, { ...config, type: "reading" }, signal, () => {}, from);
+      const type = manual ? "manual-translation" : "reading";
+      const result = await translateText(text, protectedText, { ...config, type }, signal, () => {}, from);
       if (signal.aborted || !valid(node, row)) return;
       row.text = text;
       row.result = result;
       if (result.trim() !== text) display(node, row, result);
+      else if (manual) notify("译文与原文相同");
     } catch (error) {
       if (!signal.aborted && valid(node, row)) display(node, row, "", error);
     } finally {
       row.controller = null;
+      button?.removeAttribute("aria-busy");
     }
   }
+
+  document.addEventListener("click", async event => {
+    const button = event.target.closest?.("button[data-xink-translate]");
+    if (!event.isTrusted || !config?.manual || !button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const article = button.closest('article[data-testid="tweet"]:not([data-x2img-folded])');
+    const control = button.parentElement.querySelector("[data-x2img-summary]");
+    const id = button.dataset.tweetId;
+    if (!id || article?.dataset.xinkPost !== id || control?.dataset.tweetId !== id || pending.has(button)) return;
+    const controller = new AbortController();
+    pending.set(button, controller);
+    try {
+      let node = article.querySelector(`[data-xink-reading="${CSS.escape(id)}"]`);
+      let fullText;
+      if (!node || article.querySelector('[data-testid="twitterArticleRichTextView"], .x-article-body, [data-testid="twitterArticleReadView"]')) {
+        const post = await readPost(control, controller.signal);
+        if (controller.signal.aborted || !button.isConnected || article.dataset.xinkPost !== id) return;
+        node = article.querySelector("[data-x2img-source]");
+        if (!node || post.truncated || !post.text?.trim()) throw new Error("正文仍有折叠，请打开贴文详情再翻译");
+        fullText = post.text.trim();
+      }
+      if (!node.isConnected || article.hasAttribute("data-x2img-folded")) return;
+      let row = rows.get(node);
+      if (!row || !valid(node, row) || row.fullText !== fullText) {
+        clear(node);
+        row = { id, original: node.textContent, lang: node.lang, fullText };
+        rows.set(node, row);
+      }
+      if (!valid(node, row)) return clear(node);
+      if (row.controller) return;
+      if (row.toggle) return row.toggle();
+      if (row.result) return notify("译文与原文相同");
+      row.panel?.remove();
+      row.panel = null;
+      await translate(node, row, true);
+    } catch (error) {
+      if (!controller.signal.aborted) notify(error.message);
+    } finally {
+      if (pending.get(button) === controller) pending.delete(button);
+    }
+  }, true);
 
   function drain() {
     if (document.hidden) return;
@@ -112,7 +169,7 @@ function initReadingTranslation(options) {
   function schedule(node, row) {
     clearTimeout(row.timer);
     queue.delete(node);
-    if (row.visible && !document.hidden && !row.panel && !row.controller && !row.result) {
+    if (config.enabled && row.visible && !document.hidden && !row.panel && !row.controller && !row.result) {
       row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
     }
   }
@@ -130,17 +187,25 @@ function initReadingTranslation(options) {
     const row = rows.get(node);
     if (row && valid(node, row) && row.lang === node.lang) return;
     clear(node);
-    if (!node.isConnected || !node.matches(selector)) return;
+    if (!config.enabled || !node.isConnected || !node.matches(selector)) return;
     rows.set(node, { id: node.dataset.xinkReading, original: node.textContent, lang: node.lang });
     observer.observe(node);
   }
   const changes = new MutationObserver((records) => {
+    if (!config.enabled && !rows.size && !selection) return;
     let removed = false;
     for (const record of records) {
       if (record.removedNodes.length) removed = true;
+      if (record.attributeName === "data-xink-post" || record.attributeName === "data-x2img-folded") {
+        for (const node of record.target.querySelectorAll(bodies)) {
+          const row = rows.get(node);
+          if (row && !valid(node, row)) clear(node);
+        }
+      }
       const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
-      const source = target?.closest('[data-testid="tweetText"], [data-xink-full]');
+      const source = target?.closest(bodies);
       if (source) track(source);
+      if (!config.enabled) continue;
       for (const node of record.addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE) continue;
         if (node.matches(selector)) track(node);
@@ -148,19 +213,115 @@ function initReadingTranslation(options) {
       }
     }
     if (removed) for (const node of rows.keys()) if (!node.isConnected) clear(node);
+    if (selection && !selection.valid()) dismissSelection();
   });
   document.addEventListener("visibilitychange", () => {
     // Pause queued work. Discarding an already sent request could bill it twice.
     for (const [node, row] of rows) schedule(node, row);
   });
+
+  let selection;
+  function dismissSelection() {
+    selection?.controller.abort();
+    selection?.host.remove();
+    selection = null;
+  }
+
+  function showSelection() {
+    const selected = window.getSelection();
+    if (!selected?.rangeCount || selected.isCollapsed) {
+      if (!selection?.started) dismissSelection();
+      return;
+    }
+    if (selection?.host.contains(selected.anchorNode)) return;
+    dismissSelection();
+    const range = selected.getRangeAt(0);
+    const start = range.startContainer;
+    const element = start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement;
+    const source = element?.closest(bodies);
+    const article = source?.closest('article[data-testid="tweet"]');
+    const id = article?.dataset.xinkPost;
+    if (!id || !source.contains(range.endContainer) || element.isContentEditable ||
+        source.closest('[data-testid="quoteTweet"], [data-x2img-folded], [data-xink-translation], [data-x2img-result]')) return;
+    const text = selected.toString().trim();
+    if (!text || !/\p{L}/u.test(text)) return;
+    const rect = range.getBoundingClientRect();
+    if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) return;
+    const host = document.createElement("div");
+    host.dataset.xinkSelection = "1";
+    host.style.cssText = "position:fixed;z-index:2147483647;max-width:min(390px,calc(100vw - 24px));background:#15202b;color:white;border-radius:16px;box-shadow:0 3px 18px #0003;font:15px/1.5 TwitterChirp,system-ui,sans-serif";
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      button{cursor:pointer;background:none;border:0;font:inherit;font-weight:600;color:#fff;padding:9px 14px;border-radius:18px}
+      button:hover{background:#ffffff20}button:disabled{opacity:.7}
+      section{max-height:35vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 14px 12px;user-select:text}
+      </style><button type="button">翻译选中内容</button><button hidden type="button">复制</button><button type="button" aria-label="关闭">✕</button><section hidden dir="auto" role="status"></section>`;
+    const [translate, copy, close] = root.querySelectorAll("button");
+    const output = root.querySelector("section");
+    const controller = new AbortController();
+    const original = source.textContent;
+    const valid = () => !controller.signal.aborted && source.isConnected && article.dataset.xinkPost === id &&
+      source.textContent === original && !article.hasAttribute("data-x2img-folded");
+    const state = { host, controller, valid, started: false };
+    selection = state;
+    const place = () => {
+      const left = Math.max(12, Math.min(rect.left, innerWidth - host.offsetWidth - 12));
+      const top = rect.bottom + 8 + host.offsetHeight < innerHeight ? rect.bottom + 8 : rect.top - host.offsetHeight - 8;
+      host.style.left = `${left}px`;
+      host.style.top = `${Math.max(10, top)}px`;
+    };
+    host.onmousedown = event => { if (event.composedPath()[0].matches?.("button")) event.preventDefault(); };
+    close.onclick = dismissSelection;
+    translate.onclick = async event => {
+      if (!event.isTrusted || !valid() || translate.disabled) return;
+      state.started = true;
+      translate.disabled = true;
+      translate.textContent = "正在翻译…";
+      try {
+        const job = { ...config, type: "selection-translation" };
+        const result = await translateText(text, protect(text), job, controller.signal, () => {});
+        if (!valid()) return;
+        output.textContent = result;
+        translate.textContent = "译文";
+        copy.hidden = false;
+        copy.onclick = async event => {
+          if (!event.isTrusted) return;
+          try { await navigator.clipboard.writeText(result); notify("已复制译文"); }
+          catch { notify("复制失败，请手动选择译文复制"); }
+        };
+      } catch (error) {
+        if (!valid()) return;
+        output.textContent = error.message;
+        translate.disabled = false;
+        translate.textContent = "重试翻译";
+      }
+      output.hidden = false;
+      place();
+    };
+    document.body.append(host);
+    place();
+    const opts = { signal: controller.signal, capture: true };
+    document.addEventListener("pointerdown", event => { if (event.target !== host) dismissSelection(); }, opts);
+    document.addEventListener("keydown", event => { if (event.key === "Escape") dismissSelection(); }, opts);
+    window.addEventListener("scroll", event => { if (event.target !== host) dismissSelection(); }, opts);
+    window.addEventListener("resize", dismissSelection, opts);
+  }
+
   function configure(next) {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
     changes.disconnect();
+    document.removeEventListener("selectionchange", showSelection);
+    dismissSelection();
+    for (const controller of pending.values()) controller.abort();
+    pending.clear();
     for (const node of rows.keys()) clear(node);
     config = next;
-    if (!config?.enabled) return;
-    changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-xink-reading", "lang"] });
-    document.querySelectorAll(selector).forEach(track);
+    document.documentElement.toggleAttribute("data-xink-manual", config.manual);
+    if (config.selection) document.addEventListener("selectionchange", showSelection);
+    if (!config.enabled && !config.manual && !config.selection) return;
+    changes.observe(document.body, { subtree: true, childList: true, characterData: true,
+      attributeFilter: ["data-xink-reading", "data-xink-post", "data-x2img-folded", "lang"] });
+    if (config.enabled) document.querySelectorAll(selector).forEach(track);
   }
   function existing(node, text) {
     const row = rows.get(node);
