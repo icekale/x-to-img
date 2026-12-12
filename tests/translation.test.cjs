@@ -113,6 +113,21 @@ test("stale same-origin model or path never receives the draft", async () => {
   assert.equal(requests.length, 0);
 });
 
+test("automatic drafts require explicit opt-in and the current default language", async () => {
+  const { service, requests, translation } = setup();
+  const signal = new AbortController().signal;
+  const job = { ...translation, automatic: true };
+  const enabled = { ...config, autoTranslate: true };
+  assert.equal(service.publicConfig(config).autoTranslate, false);
+  for (const saved of [config, { ...enabled, enabled: false }, { ...enabled, autoTranslate: false },
+    { ...enabled, autoTranslate: "false" }, { ...enabled, target: "ja" }]) {
+    assert.throws(() => service.run(saved, job, signal), /自动翻译设置已变化/);
+  }
+  assert.equal(requests.length, 0);
+  await service.run(enabled, job, signal);
+  assert.equal(requests.length, 1);
+});
+
 test("filtered completions and broken streams are never treated as final", async () => {
   for (const body of [
     JSON.stringify({ choices: [{ message: { content: "partial" }, finish_reason: "content_filter" }] }),

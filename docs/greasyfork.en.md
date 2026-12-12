@@ -10,6 +10,8 @@ If the timeline collapsed the text, it tries to expand first and tells you to op
 
 ## AI summaries and translation
 
+Xink's automatic draft translation is off by default. In AI Settings, choose the target language, enable **自动翻译草稿** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.
+
 Click the sparkles icon next to the card button to summarize a post with your own OpenAI-compatible model. Long posts go directly to the model. Short posts ask for confirmation. The summary appears below the post.
 
 Translate drafts from the composer toolbar, change languages or undo the translation. For long translations, rich text or changes to line breaks, use the inline preview to replace the draft in one click or copy the text. The default Microsoft Edge endpoint requires no key. You can also use on-device translation, Hunyuan via SiliconFlow or your summary model. Cloud translation sends the draft text to the selected service when you click Translate or switch target languages.
@@ -18,7 +20,7 @@ Translate drafts from the composer toolbar, change languages or undo the transla
 
 1. On x.com, open the userscript menu and choose **AI 设置** (AI Settings). Enter the endpoint and optional API key. Click **拉取模型列表** to fetch models or type the model ID.
 2. If prompted, check the script name and allow the API host once or permanently. For `https://api.example.com/v1`, allow only `api.example.com`.
-3. If Tampermonkey blocked access, open **Dashboard → Installed userscripts → X Post to Image Card → Settings → XHR Security**. Remove the host from the user domain blacklist if present, add it to **User domain whitelist**, save and reload X. In Violentmonkey, check the network access blacklist.
+3. If Tampermonkey blocked access, open **Dashboard → Installed userscripts → Xink · X Assistant → Settings → XHR Security**. Remove the host from the user domain blacklist if present, add it to **User domain whitelist**, save and reload X. In Violentmonkey, check the network access blacklist.
 4. Return to AI Settings, restore any unsaved details and click **测试连接**. When **连接成功** appears, click **保存** to save.
 
 API keys are encrypted locally. Keep full userscript backups private because they include the decryption key. [Detailed permission guide](https://github.com/icekale/x-to-img#allow-a-custom-api-host)

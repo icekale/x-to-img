@@ -183,7 +183,7 @@
         a{color:LinkText}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
       </style>
       <form autocomplete="off">
-        <header><h2>AI 设置</h2><button type="button" aria-label="关闭" title="关闭">×</button></header>
+        <header><h2>Xink · AI 设置</h2><button type="button" aria-label="关闭" title="关闭">×</button></header>
         <section>
           <div class="row"><h3>自定义 LLM</h3><button type="button" data-test>测试连接</button></div>
           <label>API 地址<input type="text" name="endpoint" spellcheck="false" placeholder="https://api.example.com/v1"></label>
@@ -217,6 +217,8 @@
           <p><a href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noreferrer">获取密钥</a> · <a href="https://www.siliconflow.cn/pricing" target="_blank" rel="noreferrer">查看价格</a></p>
         </div>
         <label>目标语言<select name="target"></select></label>
+        <label class="row">自动翻译草稿<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
+        <p id="auto-note"></p>
         </section>
         <footer><output role="status"></output><button type="submit">保存</button></footer>
       </form>`;
@@ -224,10 +226,10 @@
     const fields = form.elements;
     const output = form.querySelector("output");
     const notes = {
-      edge: "免密钥。点击翻译时将当前草稿发给 Microsoft。Edge 内部接口可能限流或调整。",
+      edge: "免密钥。由 Microsoft 提供翻译，Edge 内部接口可能限流或调整。",
       local: "在设备上翻译，首次使用可能需要下载语言包。",
-      hunyuan: "点击翻译时将草稿发给硅基流动的 tencent/Hunyuan-MT-7B。费用以平台当前价格为准。",
-      custom: "点击翻译时将草稿发给上方配置的自定义模型。",
+      hunyuan: "由硅基流动的 tencent/Hunyuan-MT-7B 翻译。费用以平台当前价格为准。",
+      custom: "使用上方配置的自定义模型。",
     };
     addChoices(fields.provider, providers, saved.provider);
     addChoices(fields.target, languages, saved.target);
@@ -235,6 +237,7 @@
     fields.summaryEnabled.checked = saved.summaryEnabled;
     fields.threshold.value = saved.threshold;
     fields.enabled.checked = saved.enabled;
+    fields.autoTranslate.checked = saved.autoTranslate === true && saved.enabled;
     for (const key of ["endpoint", "model"]) fields[key].value = saved[key];
     function showCredential(name, value) {
       saved[name] = value;
@@ -255,11 +258,18 @@
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
       form.querySelector("[data-hunyuan]").hidden = provider !== "hunyuan";
+      fields.autoTranslate.disabled = !fields.enabled.checked;
+      if (fields.autoTranslate.disabled) fields.autoTranslate.checked = false;
+      form.querySelector("#auto-note").textContent = provider === "local"
+        ? "开启后，停笔 1 秒在本机翻译并预览。"
+        : "开启后，每次停笔 1 秒会将当前草稿发给所选服务并预览译文，可能产生费用。";
     };
     update();
     fields.provider.onchange = update;
+    fields.enabled.onchange = update;
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
+      next.autoTranslate = fields.enabled.checked && fields.autoTranslate.checked;
       for (const key of ["provider", "target", "endpoint", "model", "summaryTarget"]) {
         next[key] = fields[key].value.trim();
       }
@@ -368,7 +378,7 @@
     } else if (/[ぁ-ヿ]/u.test(text)) sourceLanguage = "ja";
     else if (/[가-힣]/u.test(text)) sourceLanguage = "ko";
     const pair = { sourceLanguage, targetLanguage: target };
-    if (sourceLanguage === target) throw new Error("草稿已是目标语言");
+    if (sourceLanguage === target) return text;
     if (await browser.Translator.availability(pair) === "unavailable") throw new Error("本地翻译暂不支持这对语言");
     const translator = await browser.Translator.create({
       ...pair, signal,
@@ -581,8 +591,9 @@
   }
 
   function rememberTarget(target) {
+    if (target === config.target) return;
     config.target = target;
-    instances.forEach((item) => item.paint());
+    instances.forEach((item) => item.targetChanged());
     const saved = extension
       ? chrome.runtime.sendMessage({ type: "x2img-translation-target", target })
       : service.remember(target);
@@ -644,7 +655,11 @@
     let pending = null;
     let preview = null;
     let composing = false;
+    let composedDraft = null;
     let writing = false;
+    let editTimer;
+    let autoTimer;
+    let autoRequest = false;
     let previous = readDraft(editor);
 
     function paint() {
@@ -678,10 +693,19 @@
     }
 
     function cancel() {
+      clearTimeout(autoTimer);
       pending?.abort();
       pending = null;
+      autoRequest = false;
       dismissPreview();
       paint();
+    }
+
+    function targetChanged() {
+      clearTimeout(editTimer);
+      clearTimeout(autoTimer);
+      if (autoRequest) cancel();
+      else paint();
     }
 
     function sync() {
@@ -692,7 +716,34 @@
       cancel();
     }
 
-    async function run(target, { revert = false, prepared } = {}) {
+    function scheduleTranslation(event) {
+      if (!config.autoTranslate || writing) return;
+      if (composing || event.isComposing) {
+        if (event.isTrusted && event.type === "input") composedDraft = previous;
+        return;
+      }
+      if (!event.isTrusted && !(event.type === "compositionend" && composedDraft === previous)) return;
+      // Draft.js can consume beforeinput and paste and render without a native input event.
+      const before = previous;
+      const checkChange = event.type === "beforeinput" || event.type === "paste";
+      clearTimeout(editTimer);
+      clearTimeout(autoTimer);
+      editTimer = setTimeout(() => {
+        if (composing || writing || document.activeElement !== editor || !editor.isConnected) return;
+        sync();
+        if (!config.autoTranslate || undo || pending || preview || !protect(previous).hasWords) return;
+        if (checkChange && before === previous) return;
+        const draft = previous;
+        autoTimer = setTimeout(() => {
+          if (!config.autoTranslate || composing || writing || document.hidden || document.activeElement !== editor ||
+              !host.isConnected || !editor.isConnected || readDraft(editor) !== draft) return;
+          if (!editor.closest(tweetField) && !submit?.isConnected) return;
+          run(config.target, { automatic: true });
+        }, 1000);
+      }, 0);
+    }
+
+    async function run(target, { revert = false, prepared, automatic = false } = {}) {
       sync();
       if (writing || composing) return;
       cancel();
@@ -702,6 +753,7 @@
       if (!protectedText.hasWords) return;
       const controller = new AbortController();
       pending = controller;
+      autoRequest = automatic;
       const { signal } = controller;
       const valid = () => !signal.aborted && editor.isConnected && host.isConnected && !composing && readDraft(editor) === before;
       function showPreview(text) {
@@ -712,7 +764,7 @@
         }, dismissPreview);
         preview = panel;
         placePreview();
-        panel.scrollIntoView({ block: "nearest" });
+        if (!automatic) panel.scrollIntoView({ block: "nearest" });
       }
       paint();
       try {
@@ -721,13 +773,14 @@
           const translated = config.provider === "local"
             ? await localTranslate(protectedText.masked, target, signal, (s) => { label.textContent = s; button.title = s; })
             : await cloudRequest({
-              text: protectedText.masked, target, provider: config.provider, origin: config.origin,
+              text: protectedText.masked, target, provider: config.provider, origin: config.origin, automatic,
               endpoint: config.endpoint, model: config.model,
             }, signal);
           if (!valid()) return;
           result = protectedText.restore(translated);
+          if (automatic && result.trim() === original.trim()) return;
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
-          if (needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
+          if (automatic || needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
             showPreview(result);
             return;
           }
@@ -775,18 +828,36 @@
     };
     const lifetime = new AbortController();
     const opts = { signal: lifetime.signal };
-    editor.addEventListener("input", sync, opts);
+    editor.addEventListener("input", (event) => { sync(); scheduleTranslation(event); }, opts);
+    editor.addEventListener("paste", scheduleTranslation, opts);
     editor.addEventListener("beforeinput", (event) => {
       if (writing && event.isTrusted && event.inputType !== "insertText") cancel();
+      scheduleTranslation(event);
     }, opts);
-    editor.addEventListener("compositionstart", () => { composing = true; cancel(); }, opts);
-    editor.addEventListener("compositionend", () => { composing = false; sync(); paint(); }, opts);
+    editor.addEventListener("blur", () => {
+      clearTimeout(editTimer);
+      clearTimeout(autoTimer);
+    }, opts);
+    editor.addEventListener("compositionstart", () => {
+      composing = true;
+      composedDraft = null;
+      cancel();
+    }, opts);
+    editor.addEventListener("compositionend", (event) => {
+      composing = false;
+      sync();
+      paint();
+      scheduleTranslation(event);
+      composedDraft = null;
+    }, opts);
     const watch = new MutationObserver(sync);
     watch.observe(editor, { subtree: true, childList: true, characterData: true });
     paint();
     return {
-      place, paint, cancel,
+      place, paint, cancel, targetChanged,
       remove() {
+        clearTimeout(editTimer);
+        clearTimeout(autoTimer);
         lifetime.abort();
         pending?.abort();
         dismissPreview();
@@ -830,7 +901,7 @@
       return;
     }
     if (!next || refresh !== latestRefresh) return;
-    const changed = config && (config.provider !== next.provider || config.origin !== next.origin ||
+    const changed = config && (config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     config = next;
     configureSummary(next.summary);

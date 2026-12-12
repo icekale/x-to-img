@@ -1,12 +1,12 @@
 // ==UserScript==
-// @name         X 贴文转图卡
-// @name:en      X Post to Image Card
-// @name:zh-CN   X 贴文转图卡
+// @name         Xink · X 增强助手
+// @name:en      Xink · X Assistant
+// @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.8.6
-// @description  AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
-// @description:en Summarize posts, translate drafts, make image cards, filter spam and ads, download media and focus on posts.
-// @description:zh-CN AI 总结贴文，发帖一键翻译，分享旁边出图卡，还能藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖
+// @version      0.9.0
+// @description  AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
+// @description:en Summarize posts, translate drafts as you type, create image cards, download media, filter spam and ads, and focus on posts.
+// @description:zh-CN AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -3461,7 +3461,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!pageIsDark()) panel.dataset.light = "1";
     panel.innerHTML = `
       <div class="head">
-        <h2>设置</h2>
+        <h2>Xink · 设置</h2>
         <button type="button" class="x" data-close aria-label="关闭" title="关闭">×</button>
       </div>
       <div class="body">

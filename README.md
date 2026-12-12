@@ -1,15 +1,15 @@
-# X 贴文转图卡
+# Xink · X 增强助手
 
 在 X 分享按钮旁点一下，把贴文转成图卡，直接粘贴到微信或微博。还可以在贴文下方看 **AI 总结**，在发帖和回复时**翻译草稿**，下载原图、视频和 GIF，或用「聚光」专注阅读当前贴文。
 
-[安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#x-post-to-image-card)
+[安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
 <img src="docs/demo-light.jpg" width="280" alt="浅色图卡">
 <img src="docs/demo-dark.jpg" width="280" alt="深色图卡">
 
 ## 安装与上手
 
-选择一种安装方式，完成后刷新 x.com。同一浏览器只启用一个版本，避免按钮重复。
+Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别为新脚本，先停用旧版，确认新脚本中的设置后再清理旧版。安装完成后刷新 x.com，同一浏览器只启用一个版本。
 
 - **脚本版**　先安装 [Tampermonkey](https://www.tampermonkey.net/) 或 [Violentmonkey](https://violentmonkey.github.io/)，再打开 [GitHub 最新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) 或 [Greasy Fork 安装页](https://greasyfork.org/zh-CN/scripts/595869)，按提示安装。
 - **Chrome、Edge 或 Arc 扩展**　下载并解压仓库，在扩展管理页启用「开发者模式」，点「加载已解压的扩展程序」，选择 `extension/` 文件夹。[详细步骤](extension/README.md)
@@ -28,7 +28,7 @@
 
 点贴文操作栏里、图卡和下载图标旁的**星光按钮**即可总结。已配置自定义翻译的用户可直接沿用同一个模型。首次配置按以下步骤操作。
 
-1. 在 x.com 打开脚本管理器菜单，找到「X 贴文转图卡」，点「AI 设置」。扩展版从工具栏图标进入「设置 → AI 设置」。
+1. 在 x.com 打开脚本管理器菜单，找到「Xink · X 增强助手」，点「AI 设置」。扩展版从工具栏图标进入「设置 → AI 设置」。
 2. 填写服务商提供的 OpenAI Chat Completions 兼容地址和 API Key。免密钥服务可留空。更换地址后需要重新填写密钥。
 3. 点「拉取模型列表」。输入关键词筛选，只有一个匹配项时按回车或移开焦点即可填入完整 ID。服务商未提供列表时，直接填写模型 ID。
 4. 点「测试连接」，看到「连接成功」后点「保存」。若出现跨域请求提示，按下方的[域名授权步骤](#自定义-api-域名授权)操作。
@@ -39,6 +39,10 @@
 摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要，收起再展开直接使用缓存，刷新页面后清空。
 
 ## 发帖翻译
+
+**自动翻译草稿默认关闭。** 在「AI 设置 → 发帖翻译」选择翻译源和目标语言，勾选「自动翻译草稿」并保存。发帖或回复时停笔约 1 秒，输入框下方会出现译文。继续输入会取消旧译文，中文输入法会等选词结束再翻译。点「一键填入」替换草稿，点「撤销翻译」恢复原文。
+
+使用云端翻译时，每次符合条件的停顿都会将当前草稿发给所选服务，可能产生费用。选择「浏览器本地翻译」可在本机处理。
 
 写好草稿，点发帖工具栏里的「译成英语」立即翻译。普通短译文直接替换原文。遇到长译文、富文本或换行变化，输入框下方会显示预览，点「一键填入」替换整段草稿，也可以复制译文。箭头可换语言，切换时从原文重新翻译。点「撤销翻译」恢复原文，手动编辑后撤销记录自动清除。翻译中再点一次即可取消。发帖仍由你操作。
 
@@ -66,7 +70,7 @@
 **请求被拦截、没有出现提示或曾点过拒绝时**，可在这个脚本的设置里手动授权。
 
 1. 点浏览器工具栏的 Tampermonkey 图标，打开「管理面板」。
-2. 在「已安装脚本」中点「X 贴文转图卡」的名称或编辑图标，打开该脚本的「设置」标签页。
+2. 在「已安装脚本」中点「Xink · X 增强助手」的名称或编辑图标，打开该脚本的「设置」标签页。
 3. 找到「XHR 安全」（XHR Security）。如果「用户域黑名单」里有目标域名，先移除该条目。
 4. 在「用户域白名单」（User domain whitelist）里添加实际主机名并保存。只授权需要的域名，避免使用 `*`。
 5. 回到 X，刷新页面，重新打开「AI 设置」。若刚才的内容还没保存，重新填写后点「测试连接」，看到「连接成功」后保存。[Tampermonkey 域名权限说明](https://www.tampermonkey.net/documentation.php?q=connect)
@@ -100,7 +104,7 @@
 
 开发时修改主脚本、`extension/translation.js`、`extension/summary.js` 或 `extension/composer.js` 后，运行 `./extension/prepare.sh`。它会将 AI 模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
 
-# X Post to Image Card
+# Xink · X Assistant
 
 Turn an X post into a shareable image, summarize a long post, translate a reply, or download the original media. Click the card icon next to Share to copy an image. It follows X's theme unless you choose one in Settings. If the clipboard is blocked, it downloads a PNG.
 
@@ -114,11 +118,13 @@ Click the sparkles icon to summarize a post with your own OpenAI-compatible mode
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 
+**Automatic draft translation is off by default.** In AI Settings, select the translation provider and target language, enable **自动翻译草稿** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
+
 ## Allow a custom API host
 
 1. On x.com, open the userscript menu and choose **AI 设置** (AI Settings). Enter the full endpoint and your API key if required. For example, an endpoint of `https://api.example.com/v1` has the hostname `api.example.com`.
 2. Click **拉取模型列表** (Fetch models) or enter the model ID manually and click **测试连接** (Test connection). If prompted, verify the script and hostname. Allow that host once for a test or permanently for repeated use.
-3. If Tampermonkey blocks the request or you previously denied it, open **Dashboard → Installed userscripts → X Post to Image Card → Settings → XHR Security**. Remove the host from the user domain blacklist if present. Add only the hostname to **User domain whitelist**, save and reload X. [Tampermonkey permissions](https://www.tampermonkey.net/documentation.php?q=connect)
+3. If Tampermonkey blocks the request or you previously denied it, open **Dashboard → Installed userscripts → Xink · X Assistant → Settings → XHR Security**. Remove the host from the user domain blacklist if present. Add only the hostname to **User domain whitelist**, save and reload X. [Tampermonkey permissions](https://www.tampermonkey.net/documentation.php?q=connect)
 4. In Violentmonkey, check the [network access blacklist](https://github.com/violentmonkey/violentmonkey/releases/tag/v2.21.0) if the request is blocked. The standalone browser extension asks for host access directly in the browser.
 5. Reopen AI Settings, re-enter any unsaved details, choose a model and test the connection. When **连接成功** appears, click **保存** (Save). A 401 or 403 response means the service rejected the request. Check the endpoint, key and account permissions.
 

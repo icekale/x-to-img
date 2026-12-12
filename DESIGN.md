@@ -1,5 +1,5 @@
 ---
-name: X 贴文转图卡
+name: Xink · X 增强助手
 description: 页内把 X 贴文做成可带走的 600px 图卡
 colors:
   ink: "#1b1540"

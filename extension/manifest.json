@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "X 贴文转图卡",
-  "short_name": "x-to-img",
-  "version": "0.8.6",
-  "description": "AI 总结贴文，发帖一键翻译，分享旁边出图卡。藏黄推广告、下原图视频、揭开年龄遮罩、整页聚光跟帖。",
+  "name": "Xink · X 增强助手",
+  "short_name": "Xink",
+  "version": "0.9.0",
+  "description": "AI 贴文总结、草稿自动翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。",
   "options_page": "translation.html",
   "homepage_url": "https://github.com/icekale/x-to-img",
   "icons": {
@@ -13,7 +13,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "X 贴文转图卡",
+    "default_title": "Xink · X 增强助手",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",

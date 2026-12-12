@@ -12,7 +12,7 @@ const X2Translation = (() => {
   const targetKey = "x2img-language";
   const extension = typeof GM_getValue !== "function" && Boolean(globalThis.chrome?.runtime?.id);
   const defaults = {
-    enabled: true, provider: "edge", target: "en", endpoint: "", model: "", customKey: "", hunyuanKey: "",
+    enabled: true, autoTranslate: false, provider: "edge", target: "en", endpoint: "", model: "", customKey: "", hunyuanKey: "",
     summaryEnabled: true, summaryTarget: "zh-Hans", threshold: 280,
   };
 
@@ -160,7 +160,8 @@ const X2Translation = (() => {
     }
     const origin = provider === "local" ? "" : endpointFor(config).origin;
     const custom = provider === "custom" ? { endpoint: summary.endpoint, model: config.model } : {};
-    return { enabled, provider, target, origin, ...custom, summary };
+    const autoTranslate = enabled && config.autoTranslate === true;
+    return { enabled, autoTranslate, provider, target, origin, ...custom, summary };
   }
 
   async function authorize(config, action = "save") {
@@ -378,6 +379,9 @@ const X2Translation = (() => {
           target !== summary.target || job.threshold !== summary.threshold) throw new Error("总结设置已变化，请重试");
       const instruction = summaryPrompt(languages[target], job.short);
       return request(config, "custom", [{ role: "system", content: instruction }, { role: "user", content: text }], signal, onDelta);
+    }
+    if (job.automatic && (!current.autoTranslate || target !== current.target)) {
+      throw new Error("自动翻译设置已变化");
     }
     if (!config.enabled || provider !== config.provider || origin !== current.origin ||
         (provider === "custom" && (job.endpoint !== current.endpoint || job.model !== current.model))) {
