@@ -423,7 +423,14 @@
     data.setData("text/plain", text);
     const paste = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
     if (editor.dispatchEvent(paste) && !editor.querySelector('[data-block="true"]') && valid()) {
-      document.execCommand("insertText", false, text);
+      if (text.includes("\n") && editor.contentEditable !== "plaintext-only") {
+        // insertText creates extra paragraph breaks for consecutive newlines.
+        const lines = document.createElement("div");
+        lines.innerText = text;
+        document.execCommand("insertHTML", false, lines.innerHTML);
+      } else {
+        document.execCommand("insertText", false, text);
+      }
     }
     await nextFrame();
     await nextFrame();
@@ -464,39 +471,89 @@
     return { parent: wrapper.parentElement, before: wrapper.nextSibling };
   }
 
-  function notify(message, preview) {
+  function notify(message) {
     document.querySelector('[data-x2img-notice]')?.remove();
     const box = document.createElement("div");
     box.dataset.x2imgNotice = "1";
     box.style.cssText = "position:fixed;bottom:26px;left:50%;transform:translateX(-50%);max-width:min(440px,90vw);z-index:2147483647;padding:14px 16px;border-radius:14px;color:white;background:#15202b;font:14px/1.5 TwitterChirp,system-ui,sans-serif;box-shadow:0 8px 30px #0003;overflow-wrap:anywhere";
     box.setAttribute("role", "status");
     box.textContent = message;
-    if (preview) {
-      const field = document.createElement("textarea");
-      field.readOnly = true;
-      field.setAttribute("aria-label", "译文");
-      field.value = preview;
-      field.style.cssText = "display:block;width:100%;min-height:100px;box-sizing:border-box;margin:10px 0;padding:8px;font:inherit";
-      box.append(field);
-      const copy = document.createElement("button");
-      copy.textContent = "复制译文";
-      copy.onclick = async () => {
-        try { await navigator.clipboard.writeText(preview); box.remove(); }
-        catch { field.select(); copy.textContent = "已选中，请手动复制"; }
-      };
-      box.append(copy);
-    } else setTimeout(() => box.remove(), 4200);
+    setTimeout(() => box.remove(), 4200);
     const close = document.createElement("button");
+    close.type = "button";
     close.textContent = "关闭";
+    close.style.cssText = "background:transparent;color:#8dd2ff;cursor:pointer;border:0;padding:4px 8px;font:inherit";
     close.onclick = () => box.remove();
     box.append(close);
-    for (const button of box.querySelectorAll("button")) {
-      button.style.cssText = "background:transparent;color:#8dd2ff;cursor:pointer;border:0;padding:4px 8px;font:inherit";
-    }
     document.documentElement.append(box);
   }
 
-  const consented = new Set();
+  function translationPreview(editor, text, title, fill, dismiss) {
+    const panel = document.createElement("div");
+    panel.dataset.x2imgTranslationPreview = "1";
+    // X can use a different theme from the OS, including its dim blue theme.
+    for (let node = editor; node; node = node.parentElement) {
+      const rgb = getComputedStyle(node).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+      if (!rgb) continue;
+      panel.toggleAttribute("data-dark", +rgb[1] * 299 + +rgb[2] * 587 + +rgb[3] * 114 < 128000);
+      break;
+    }
+    const root = panel.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <style>
+        :host{display:block;box-sizing:border-box;min-width:0;width:100%;margin:8px 0;container-type:inline-size;
+          color:#0f1419;--border:#cfd9de;--hover:#0f141910;--surface:#f7f9f9;--on-primary:white;
+          font:16px/1.5 TwitterChirp,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
+        :host([data-dark]){color-scheme:dark;color:#e7e9ea;--border:#536471;--hover:#ffffff14;--surface:#ffffff0a;--on-primary:#0f1419}
+        section{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:8px 16px 14px}
+        header,footer,button{display:flex;align-items:center;gap:8px}
+        header{font-weight:700;margin-bottom:6px}
+        svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+        header>svg{color:#1d9bf0}
+        .text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:min(40vh,320px);overflow:auto;scrollbar-width:thin;font-size:17px}
+        footer{justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+        button{justify-content:center;box-sizing:border-box;min-height:38px;padding:0 16px;border:1px solid var(--border);border-radius:999px;
+          cursor:pointer;background:transparent;font:inherit;font-size:15px;font-weight:700;line-height:1.3;color:inherit}
+        button:hover{background:var(--hover)}
+        :focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
+        .close{width:36px;min-height:36px;border:0;margin:0 -8px 0 auto;padding:0}
+        .fill{background:#0f1419;color:var(--on-primary);border:0}
+        :host([data-dark]) .fill{background:#eff3f4}
+        .fill:hover{opacity:.85}
+        @container (max-width:320px){section{padding:6px 12px 12px}button{padding:0 12px}.text{font-size:16px}}
+      </style>
+      <section aria-labelledby="title">
+        <header>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg>
+          <span id="title"></span>
+          <button type="button" class="close" title="关闭预览" aria-label="关闭预览"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="text" dir="auto" tabindex="0" aria-label="译文"></div>
+        <footer>
+          <button type="button" class="copy" aria-live="polite">复制译文</button>
+          <button type="button" class="fill" title="替换输入框中的文字">一键填入</button>
+        </footer>
+      </section>`;
+    root.querySelector("#title").textContent = title;
+    const content = root.querySelector(".text");
+    content.textContent = text;
+    root.querySelector(".close").onclick = dismiss;
+    root.querySelector(".fill").onclick = (event) => { if (event.isTrusted) fill(); };
+    const copy = root.querySelector(".copy");
+    copy.onclick = async (event) => {
+      if (!event.isTrusted) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copy.textContent = "已复制";
+        setTimeout(() => { copy.textContent = "复制译文"; }, 1800);
+      } catch {
+        if (!panel.isConnected) return;
+        window.getSelection().selectAllChildren(content);
+        notify("已选中译文，请手动复制");
+      }
+    };
+    return panel;
+  }
 
   function rememberTarget(target) {
     config.target = target;
@@ -514,15 +571,15 @@
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
-        :host{font:600 13px/1.3 TwitterChirp,-apple-system,"PingFang SC",sans-serif;color:#1d9bf0}
-        button,label{display:inline-flex;align-items:center;justify-content:center;height:34px;background:transparent;color:inherit;cursor:pointer;border:0;position:relative;box-sizing:border-box}
+        :host{font:600 14px/1.3 TwitterChirp,-apple-system,"PingFang SC",sans-serif;color:#1d9bf0}
+        button,label{display:inline-flex;align-items:center;justify-content:center;height:36px;background:transparent;color:inherit;cursor:pointer;border:0;position:relative;box-sizing:border-box}
         button{gap:5px;padding:0 5px 0 8px;border-radius:20px 0 0 20px;font:inherit;white-space:nowrap}
-        label{width:26px;border-radius:0 20px 20px 0}
+        label{width:30px;border-radius:0 20px 20px 0}
         label:hover,button:enabled:hover{background:rgba(29,155,240,.12)}button:disabled{opacity:.45;cursor:default}
         select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
         button:focus-visible,label:focus-within{outline:2px solid currentColor;outline-offset:1px}
         svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-        label svg{width:15px} :host([data-compact]) span{display:none}
+        label svg{width:17px} :host([data-compact]) span{display:none}
       </style>
       <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></button>
       <label title="选择语言或翻译设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><select aria-label="选择语言并翻译"></select></label>`;
@@ -552,11 +609,15 @@
         submit = post;
         resize.observe(parent);
         if (submit) resize.observe(submit);
-      } else if (before === host || before === host.nextSibling) return;
-      parent.insertBefore(host, before);
+      }
+      if (parent !== host.parentElement || (before !== host && before !== host.nextSibling)) {
+        parent.insertBefore(host, before);
+      }
+      if (preview) placePreview();
     }
     let undo = null;
     let pending = null;
+    let preview = null;
     let composing = false;
     let writing = false;
     let previous = readDraft(editor);
@@ -573,9 +634,28 @@
       path.setAttribute("d", pending ? "M6 6l12 12M18 6 6 18" : undo ? "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" : "m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6");
     }
 
+    function placePreview() {
+      // Use the column shared by this editor and its controls, outside Draft.js.
+      let branch = editor;
+      while (!branch.parentElement.contains(host)) branch = branch.parentElement;
+      const layout = getComputedStyle(branch.parentElement);
+      if (layout.display.includes("flex") && layout.flexDirection.startsWith("row")) {
+        branch = branch.parentElement;
+      }
+      // When the toolbar is still loading, the fallback button follows the field.
+      if (branch.nextSibling === host) branch = host;
+      if (branch.nextSibling !== preview) branch.after(preview);
+    }
+
+    function dismissPreview() {
+      preview?.remove();
+      preview = null;
+    }
+
     function cancel() {
       pending?.abort();
       pending = null;
+      dismissPreview();
       paint();
     }
 
@@ -587,7 +667,7 @@
       cancel();
     }
 
-    async function run(target, revert = false) {
+    async function run(target, { revert = false, prepared } = {}) {
       sync();
       if (writing || composing) return;
       cancel();
@@ -595,18 +675,24 @@
       const original = undo?.original ?? before;
       const protectedText = protect(original);
       if (!protectedText.hasWords) return;
-      if (!revert && config.origin && !consented.has(config.origin)) {
-        if (!window.confirm(`翻译时会将当前草稿文字发送至 ${config.origin}。本页后续使用此服务时直接翻译。继续吗？`)) return;
-        consented.add(config.origin);
-      }
       const controller = new AbortController();
       pending = controller;
       const { signal } = controller;
       const valid = () => !signal.aborted && editor.isConnected && host.isConnected && !composing && readDraft(editor) === before;
+      function showPreview(text) {
+        const title = revert ? "原文" : `${languages[target]}译文`;
+        const panel = translationPreview(editor, text, title, () => {
+          if (preview !== panel || !valid()) return;
+          run(target, { revert, prepared: text });
+        }, dismissPreview);
+        preview = panel;
+        placePreview();
+        panel.scrollIntoView({ block: "nearest" });
+      }
       paint();
       try {
-        let result = original;
-        if (!revert) {
+        let result = prepared ?? original;
+        if (!revert && prepared === undefined) {
           const translated = config.provider === "local"
             ? await localTranslate(protectedText.masked, target, signal, (s) => { label.textContent = s; button.title = s; })
             : await cloudRequest({
@@ -617,7 +703,7 @@
           result = protectedText.restore(translated);
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
           if (needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
-            notify("译文较长或格式有变化，请核对后粘贴", result);
+            showPreview(result);
             return;
           }
         }
@@ -627,10 +713,11 @@
         const success = await replaceDraft(editor, result, valid);
         if (signal.aborted) return;
         if (!success) {
-          if (readDraft(editor) !== before) return;
+          if (!valid()) return;
           const selection = window.getSelection();
           if (editor.contains(selection.anchorNode)) selection.collapseToEnd();
-          notify("编辑器未接受替换，请核对后粘贴", result);
+          showPreview(result);
+          notify("编辑器未接受替换，请重试或复制后粘贴");
           return;
         }
         undo = revert ? null : { original };
@@ -651,7 +738,7 @@
     button.onclick = (event) => {
       if (!event.isTrusted) return;
       if (pending) cancel();
-      else run(config.target, Boolean(undo));
+      else run(config.target, { revert: Boolean(undo) });
     };
     select.onchange = (event) => {
       const target = select.value;
@@ -677,6 +764,7 @@
       remove() {
         lifetime.abort();
         pending?.abort();
+        dismissPreview();
         watch.disconnect();
         resize.disconnect();
         host.remove();
@@ -732,7 +820,7 @@
   document.addEventListener("focusin", (event) => {
     if (config?.enabled && event.target.matches?.(editorSelector)) scan();
   });
-  const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer]`;
+  const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer], [data-x2img-translation-preview]`;
   let scheduled = false;
   new MutationObserver((records) => {
     if (scheduled || !config?.enabled) return;
