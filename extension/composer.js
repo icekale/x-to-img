@@ -390,7 +390,7 @@
     }
     let profiles = service.profilesFor(saved);
     let current = profiles[0];
-    const routes = Object.fromEntries(tasks.map(task => [task, saved.routes?.[task] || current.id]));
+    const routes = Object.fromEntries(tasks.map(task => [task, saved.profiles ? saved.routes?.[task] : current.id]));
     function updateChoices() {
       const choices = Object.fromEntries(profiles.map(p => [p.id, p.name || p.model || label("未命名", "Untitled")]));
       fields.profile.replaceChildren();
@@ -399,6 +399,11 @@
         const select = fields[`route-${task}`];
         select.replaceChildren();
         addChoices(select, choices, routes[task]);
+        if (select.selectedIndex === -1) {
+          const missing = new Option(label("请重新选择配置", "Select a profile"), "", true, true);
+          missing.disabled = true;
+          select.add(missing, 0);
+        }
         select.onchange = () => { routes[task] = select.value; };
       }
       form.querySelector("[data-remove]").disabled = profiles.length === 1;
@@ -421,9 +426,16 @@
       };
     }
     let keyEndpoint = "";
+    function clearStaleKey() {
+      if (!keyEndpoint || fields.endpoint.value.trim() === keyEndpoint) return false;
+      current.customKey = "";
+      keyEndpoint = "";
+      showCredential("customKey", "");
+      return true;
+    }
     function readProfile() {
       const endpoint = fields.endpoint.value.trim();
-      if (keyEndpoint && keyEndpoint !== endpoint) throw new Error(label("地址已变化，请重新填写密钥", "Endpoint changed. Re-enter the API key."));
+      if (clearStaleKey()) throw new Error(label("地址已变化，请重新填写密钥", "Endpoint changed. Re-enter the API key."));
       if (fields.customKey.value.trim()) keyEndpoint = endpoint;
       const stored = typeof current.customKey === "object" && endpoint === current.endpoint ? current.customKey : "";
       return { id: current.id, name: fields.profileName.value.trim(), endpoint, model: fields.model.value.trim(), customKey: fields.customKey.value.trim() || stored };
@@ -445,23 +457,27 @@
     fields.customKey.addEventListener("input", () => {
       keyEndpoint = fields.customKey.value.trim() ? fields.endpoint.value.trim() : current.customKey ? current.endpoint : "";
     });
-    fields.endpoint.addEventListener("input", () => {
-      if (keyEndpoint && fields.endpoint.value.trim() !== keyEndpoint) {
-        current.customKey = "";
-        keyEndpoint = "";
-        showCredential("customKey", "");
-      }
-    });
+    fields.endpoint.addEventListener("input", clearStaleKey);
     fields.profileName.oninput = () => {
       current.name = fields.profileName.value.trim();
       updateChoices();
     };
+    function captureProfile() {
+      try {
+        Object.assign(current, readProfile());
+        return true;
+      } catch (error) {
+        fields.profile.value = current.id;
+        output.textContent = error.message;
+        return false;
+      }
+    }
     fields.profile.onchange = () => {
-      Object.assign(current, readProfile());
+      if (!captureProfile()) return;
       selectProfile(profiles.find(p => p.id === fields.profile.value));
     };
     form.querySelector("[data-add]").onclick = () => {
-      Object.assign(current, readProfile());
+      if (!captureProfile()) return;
       const profile = { id: crypto.randomUUID(), name: label(`配置 ${profiles.length + 1}`, `Profile ${profiles.length + 1}`), model: "", endpoint: "", customKey: "" };
       profiles.push(profile);
       selectProfile(profile);
@@ -1133,12 +1149,12 @@
   function translateText(text, protectedText, job, signal, status, from) {
     const { provider, endpoint, model, target, revision } = job;
     const key = JSON.stringify([text, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
-    return translationCache.run(key, signal, async shared => {
+    return translationCache.run(key, signal, async (shared, report) => {
       const output = provider === "local"
-        ? await localTranslate(protectedText.masked, target, shared, status, from)
+        ? await localTranslate(protectedText.masked, target, shared, report, from)
         : await cloudRequest({ ...job, text: protectedText.masked }, shared);
       return protectedText.restore(output);
-    });
+    }, false, status);
   }
 
   const summaryCache = createResultCache(50);
@@ -1160,11 +1176,16 @@
     let next;
     try {
       next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
+      if (!next) throw new Error();
     } catch {
-      notify("读取或加密设置失败，请检查浏览器存储权限后重试");
+      if (refresh === latestRefresh) notify("读取或加密设置失败，请检查浏览器存储权限后重试");
       return;
     }
-    if (!next || refresh !== latestRefresh) return;
+    if (refresh !== latestRefresh) return;
+    if (next.invalidRoutes?.length && next.invalidRoutes.join() !== config?.invalidRoutes?.join()) {
+      const names = { summary: "贴文总结", translation: "翻译", filter: "智能过滤" };
+      notify(`请在 AI 助手中重新分配模型：${next.invalidRoutes.map(task => names[task]).join("、")}`);
+    }
     const changed = config && (config.revision !== next.revision || config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     if (!config || config.summary.revision !== next.summary.revision || config.cacheEnabled !== next.cacheEnabled) {

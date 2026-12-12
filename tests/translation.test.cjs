@@ -60,6 +60,78 @@ test("model discovery accepts base, completion and model URLs independently of d
     assert.deepEqual([...ids], ["a", "z"]);
     assert.equal(seen.at(-1), "https://example.org/v1/models");
   }
+  const base = { ...config, endpoint: "https://example.org/models", customKey: "fixture" };
+  assert.equal(service.publicConfig(base).endpoint, "https://example.org/models/chat/completions");
+  await service.listModels(base, new AbortController().signal);
+  assert.equal(seen.at(-1), "https://example.org/models/models");
+});
+
+test("extension requests only assigned origins and stops before fetch or save on denial", async () => {
+  const storage = {};
+  const permissions = [];
+  const requests = [];
+  let allowed = true;
+  const { service } = setup({
+    crypto: webcrypto,
+    chrome: {
+      runtime: { id: "test" },
+      permissions: { request: async ({ origins }) => { permissions.push([...origins]); return allowed; } },
+      storage: { local: {
+        get: async () => structuredClone(storage),
+        set: async data => Object.assign(storage, structuredClone(data)),
+      } },
+    },
+    fetch: async (url, options) => {
+      requests.push([url.href, options.method]);
+      return Response.json({ data: [{ id: "first" }] });
+    },
+  });
+  assert.equal(service.extension, true);
+  const profiles = [
+    ...service.profilesFor(config),
+    { id: "local", endpoint: "http://localhost:11434/v1", model: "fast" },
+    { id: "unused", endpoint: "https://unused.example.org", model: "other" },
+  ];
+  const routes = { summary: "default", translation: "local", filter: "unused" };
+  const saved = await service.save({ ...config, profiles, routes });
+  assert.deepEqual(permissions[0], ["https://example.org/*", "http://localhost/*"]);
+  const signal = new AbortController().signal;
+  const profile = { endpoint: profiles[1].endpoint };
+  assert.deepEqual([...await service.listModels(profile, signal)], ["first"]);
+  assert.deepEqual(permissions[1], ["http://localhost/*"]);
+  allowed = false;
+  await assert.rejects(service.listModels(profile, signal), /允许访问/);
+  await assert.rejects(service.save({ ...saved, threshold: 500 }), /允许访问/);
+  assert.deepEqual(requests, [["http://localhost:11434/v1/models", "GET"]]);
+  assert.equal((await service.load()).threshold, config.threshold);
+});
+
+test("missing assignments disable only the affected task and can be repaired without pinning default prompts", async () => {
+  const { service, storage, name, requests } = userscriptStorage();
+  const old = await service.load();
+  const profiles = service.profilesFor(old);
+  const routes = { summary: "default", translation: "default", filter: "default" };
+  const draft = { ...old, profiles, routes, filterEnabled: true, readingEnabled: true };
+  const signal = new AbortController().signal;
+  for (const task of Object.keys(routes)) {
+    const broken = { ...draft, routes: { ...routes, [task]: "missing" } };
+    const view = service.publicConfig(broken);
+    assert.deepEqual([...view.invalidRoutes], [task]);
+    assert.equal(view.summary.enabled, task !== "summary");
+    assert.equal(view.filter.enabled, task !== "filter");
+    assert.equal(view.enabled, task !== "translation");
+    assert.equal(view.reading.enabled, task !== "translation");
+    if (task === "translation") assert.throws(() => service.run(broken, { ...view, text: "draft" }, signal), /已变化/);
+    await assert.rejects(service.save(broken), /模型分配/);
+    storage.set(name, broken);
+  }
+  assert.equal(requests.length, 0);
+  const prompts = { ...service.promptDefaults, filter: "  custom  " };
+  const repaired = await service.save({ ...draft, prompts });
+  assert.equal(service.publicConfig(repaired).filter.enabled, true);
+  assert.deepEqual(storage.get(name).prompts, { filter: "custom" });
+  await service.save({ ...repaired, prompts: service.promptDefaults });
+  assert.deepEqual(storage.get(name).prompts, {});
 });
 
 test("profiles migrate encrypted credentials, isolate requests, prompts and stale saves", async () => {
@@ -126,6 +198,29 @@ test("page cache shares work, isolates cancellation, retries, evicts and respect
   assert.equal(cache.get("a"), undefined);
 });
 
+test("shared progress replays the latest snapshot to late readers and stops on cancellation", async () => {
+  const code = readFileSync(require.resolve("../extension/cache.js"), "utf8");
+  const cache = vm.runInNewContext(`${code}\ncreateResultCache(1)`, { AbortController });
+  const first = new AbortController();
+  const second = new AbortController();
+  const seen = [[], []];
+  let report, finish;
+  const produce = (signal, update) => new Promise(resolve => {
+    report = update;
+    finish = resolve;
+    update("one");
+  });
+  const a = cache.run("post", first.signal, produce, false, text => seen[0].push(text));
+  await Promise.resolve();
+  const b = cache.run("post", second.signal, () => assert.fail("duplicate request"), false, text => seen[1].push(text));
+  first.abort();
+  report("one two");
+  finish("one two");
+  await assert.rejects(a, /abort/i);
+  assert.equal(await b, "one two");
+  assert.deepEqual(seen, [["one"], ["one", "one two"]]);
+});
+
 test("reading translations require independent opt-in and recheck the reading target and provider", async () => {
   const { service, requests } = setup();
   const saved = { ...config, enabled: false, readingEnabled: true, readingTarget: "zh-Hans" };
@@ -175,7 +270,7 @@ test("legacy API keys migrate once and only the selected provider receives its c
   assert.notDeepEqual(saved.customKey.iv, saved.hunyuanKey.iv);
   assert.ok(!JSON.stringify(service.publicConfig(saved)).includes('"iv"'));
   const signal = new AbortController().signal;
-  await service.save({ ...saved, threshold: 100 });
+  const updated = await service.save({ ...saved, threshold: 100 });
   assert.deepEqual(storage.get(name).customKey, structuredClone(saved.customKey));
   await service.listModels(await service.load(), signal);
   await service.run(saved, translation, signal);
@@ -189,7 +284,8 @@ test("legacy API keys migrate once and only the selected provider receives its c
     assert.equal(request.anonymous, true);
     assert.equal(request.redirect, "error");
   }
-  await service.save({ ...saved, customKey: "" });
+  await assert.rejects(service.save({ ...saved, customKey: "" }), /其他页面/);
+  await service.save({ ...updated, customKey: "" });
   await service.listModels(await service.load(), signal);
   assert.equal(requests.at(-1).headers.Authorization, undefined);
 });

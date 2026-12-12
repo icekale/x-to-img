@@ -4750,7 +4750,7 @@ const X2Translation = (() => {
     if (url.protocol !== "https:" && !(local && url.protocol === "http:")) throw new Error("远程 API 请使用 HTTPS");
     if (url.username || url.password || url.search || url.hash) throw new Error("API 地址中请移除账号、参数和片段");
     const base = url.pathname.replace(/\/+$/, "") || "/v1";
-    const path = base.replace(/\/models$/, "");
+    const path = base === "/models" ? base : base.replace(/\/models$/, "");
     url.pathname = path.endsWith("/chat/completions") ? path : `${path}/chat/completions`;
     return url;
   }
@@ -4758,19 +4758,18 @@ const X2Translation = (() => {
   const tasks = ["summary", "translation", "filter"];
 
   function profilesFor(config) {
-    if (config.profiles) return config.profiles;
+    if (config.profiles?.length) return config.profiles;
     const { endpoint, model, customKey } = config;
     return [{ id: "default", name: "Default", endpoint, model, customKey }];
   }
 
   function selectedProfile(config, task) {
     if (!config.profiles) return config;
-    const profile = config.profiles.find(item => item.id === config.routes?.[task]);
-    if (!profile) throw new Error("请重新选择功能使用的模型配置");
-    return profile;
+    // A missing assignment must never send content to a different account.
+    return config.profiles.find(item => item.id === config.routes?.[task]);
   }
 
-  function modelInfo(profile) {
+  function modelInfo(profile = {}) {
     let endpoint = "";
     if (profile.model && profile.endpoint) {
       try { endpoint = endpointFor(profile, "custom").href; } catch { /* Allow editing incomplete legacy profiles. */ }
@@ -4784,6 +4783,7 @@ const X2Translation = (() => {
       return [config.provider, config.provider === "hunyuan" ? config.hunyuanKey : null];
     }
     const profile = selectedProfile(config, task);
+    if (!profile) return null;
     return [profile.id || "default", profile.endpoint, profile.model, profile.customKey,
       config.prompts?.[task] || promptDefaults[task]];
   }
@@ -4793,16 +4793,20 @@ const X2Translation = (() => {
   }
 
   function publicConfig(config) {
-    const { enabled, provider, target } = config;
+    const { provider, target } = config;
+    const invalidRoutes = tasks.filter(task => !selectedProfile(config, task));
     const revision = taskRevision(config, "translation");
-    const translator = provider === "custom" ? selectedProfile(config, "translation") : config;
+    const custom = provider === "custom" ? modelInfo(selectedProfile(config, "translation")) : {};
+    const canTranslate = provider !== "custom" || Boolean(custom.endpoint);
+    const enabled = config.enabled && canTranslate;
     const reviewer = modelInfo(selectedProfile(config, "filter"));
     const summary = {
-      enabled: config.summaryEnabled, target: config.summaryTarget, threshold: config.threshold,
+      enabled: config.summaryEnabled && !invalidRoutes.includes("summary"), target: config.summaryTarget, threshold: config.threshold,
       ...modelInfo(selectedProfile(config, "summary")), revision: taskRevision(config, "summary"),
     };
-    const origin = provider === "local" ? "" : endpointFor(translator, provider).origin;
-    const custom = provider === "custom" ? modelInfo(translator) : {};
+    let origin = "";
+    if (custom.endpoint) origin = new URL(custom.endpoint).origin;
+    else if (provider === "edge" || provider === "hunyuan") origin = endpointFor(config).origin;
     const autoTranslate = enabled && config.autoTranslate === true;
     const filter = {
       enabled: config.filterEnabled === true && Boolean(reviewer.endpoint),
@@ -4812,10 +4816,10 @@ const X2Translation = (() => {
       limit: Number.isInteger(config.filterLimit) ? Math.max(1, Math.min(500, config.filterLimit)) : 20,
     };
     const reading = {
-      enabled: config.readingEnabled === true, target: config.readingTarget || defaults.readingTarget,
+      enabled: config.readingEnabled === true && canTranslate, target: config.readingTarget || defaults.readingTarget,
       bilingual: config.bilingual !== false, provider, origin, ...custom, revision,
     };
-    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading, revision, cacheEnabled: config.cacheEnabled !== false };
+    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading, revision, invalidRoutes, cacheEnabled: config.cacheEnabled !== false };
   }
 
   async function authorize(config, action = "save") {
@@ -4853,16 +4857,21 @@ const X2Translation = (() => {
     }
     await authorize(config);
     return withSettingsLock(async () => {
-      if (!config.profiles) return persist(config);
       const latest = await readSettings();
       if (latest.revision !== config.revision) throw new Error("其他页面已修改配置，请重新打开设置");
       const revision = crypto.randomUUID();
       const taskRevisions = {};
+      const prompts = {};
       for (const task of tasks) {
-        const same = JSON.stringify(taskInputs(latest, task)) === JSON.stringify(taskInputs(config, task));
+        const prompt = config.prompts?.[task]?.trim();
+        if (prompt && prompt !== promptDefaults[task]) prompts[task] = prompt;
+      }
+      const next = { ...config, prompts, revision, taskRevisions };
+      for (const task of tasks) {
+        const same = JSON.stringify(taskInputs(latest, task)) === JSON.stringify(taskInputs(next, task));
         taskRevisions[task] = same ? taskRevision(latest, task) : revision;
       }
-      return persist({ ...config, revision, taskRevisions });
+      return persist(next);
     });
   }
 
@@ -5134,7 +5143,7 @@ const X2Translation = (() => {
     if (!reading && job.automatic && (!current.autoTranslate || target !== current.target)) {
       throw new Error("自动翻译设置已变化");
     }
-    if ((!reading && !config.enabled) || provider !== config.provider || origin !== current.origin ||
+    if ((!reading && !current.enabled) || provider !== config.provider || origin !== current.origin ||
         (provider === "custom" && (job.endpoint !== current.endpoint || job.model !== current.model))) {
       throw new Error("翻译设置已变化，请重试");
     }
@@ -5176,16 +5185,23 @@ function createResultCache(limit) {
     return value;
   }
 
-  async function run(key, signal, produce, retry = false) {
+  async function run(key, signal, produce, retry = false, onProgress) {
     signal.throwIfAborted();
-    if (!enabled) return produce(signal);
+    const update = value => {
+      if (!signal.aborted) onProgress?.(value);
+    };
+    if (!enabled) return produce(signal, update);
     if (retry) results.delete(key);
     if (results.has(key)) return get(key);
     let entry = pending.get(key);
     if (!entry || retry || entry.controller.signal.aborted) {
-      entry = { controller: new AbortController(), readers: 0 };
+      entry = { controller: new AbortController(), readers: new Set() };
       pending.set(key, entry);
-      entry.promise = Promise.resolve().then(() => produce(entry.controller.signal)).then(value => {
+      const report = value => {
+        entry.progress = value;
+        for (const reader of entry.readers) reader(value);
+      };
+      entry.promise = Promise.resolve().then(() => produce(entry.controller.signal, report)).then(value => {
         if (pending.get(key) === entry && !entry.controller.signal.aborted) {
           results.set(key, value);
           if (results.size > limit) results.delete(results.keys().next().value);
@@ -5195,17 +5211,19 @@ function createResultCache(limit) {
         if (pending.get(key) === entry) pending.delete(key);
       });
     }
-    entry.readers++;
+    entry.readers.add(update);
     let cancel;
     const cancelled = new Promise((_, reject) => {
       cancel = () => reject(signal.reason);
       signal.addEventListener("abort", cancel, { once: true });
     });
     try {
+      if (entry.progress !== undefined) update(entry.progress);
       return await Promise.race([entry.promise, cancelled]);
     } finally {
       signal.removeEventListener("abort", cancel);
-      if (--entry.readers === 0 && signal.aborted) entry.controller.abort();
+      entry.readers.delete(update);
+      if (!entry.readers.size && signal.aborted) entry.controller.abort();
     }
   }
   return { get, run, clear };
@@ -5414,11 +5432,10 @@ function initSummaries(options) {
       display("正在总结…", true);
       let partial = "";
       const job = { ...config, type: "summary", text, short, thread: Boolean(ids) };
-      const result = await cache.run(key, signal, shared => cloudRequest(job, shared, (delta) => {
-        if (signal.aborted) return;
+      const result = await cache.run(key, signal, (shared, report) => cloudRequest(job, shared, (delta) => {
         partial += delta;
-        display(partial, true);
-      }), retry);
+        report(partial);
+      }), retry, progress => display(progress, true));
       signal.throwIfAborted();
       display(result, false);
     } catch (err) {
@@ -6124,7 +6141,7 @@ function initReadingTranslation(options) {
     }
     let profiles = service.profilesFor(saved);
     let current = profiles[0];
-    const routes = Object.fromEntries(tasks.map(task => [task, saved.routes?.[task] || current.id]));
+    const routes = Object.fromEntries(tasks.map(task => [task, saved.profiles ? saved.routes?.[task] : current.id]));
     function updateChoices() {
       const choices = Object.fromEntries(profiles.map(p => [p.id, p.name || p.model || label("未命名", "Untitled")]));
       fields.profile.replaceChildren();
@@ -6133,6 +6150,11 @@ function initReadingTranslation(options) {
         const select = fields[`route-${task}`];
         select.replaceChildren();
         addChoices(select, choices, routes[task]);
+        if (select.selectedIndex === -1) {
+          const missing = new Option(label("请重新选择配置", "Select a profile"), "", true, true);
+          missing.disabled = true;
+          select.add(missing, 0);
+        }
         select.onchange = () => { routes[task] = select.value; };
       }
       form.querySelector("[data-remove]").disabled = profiles.length === 1;
@@ -6155,9 +6177,16 @@ function initReadingTranslation(options) {
       };
     }
     let keyEndpoint = "";
+    function clearStaleKey() {
+      if (!keyEndpoint || fields.endpoint.value.trim() === keyEndpoint) return false;
+      current.customKey = "";
+      keyEndpoint = "";
+      showCredential("customKey", "");
+      return true;
+    }
     function readProfile() {
       const endpoint = fields.endpoint.value.trim();
-      if (keyEndpoint && keyEndpoint !== endpoint) throw new Error(label("地址已变化，请重新填写密钥", "Endpoint changed. Re-enter the API key."));
+      if (clearStaleKey()) throw new Error(label("地址已变化，请重新填写密钥", "Endpoint changed. Re-enter the API key."));
       if (fields.customKey.value.trim()) keyEndpoint = endpoint;
       const stored = typeof current.customKey === "object" && endpoint === current.endpoint ? current.customKey : "";
       return { id: current.id, name: fields.profileName.value.trim(), endpoint, model: fields.model.value.trim(), customKey: fields.customKey.value.trim() || stored };
@@ -6179,23 +6208,27 @@ function initReadingTranslation(options) {
     fields.customKey.addEventListener("input", () => {
       keyEndpoint = fields.customKey.value.trim() ? fields.endpoint.value.trim() : current.customKey ? current.endpoint : "";
     });
-    fields.endpoint.addEventListener("input", () => {
-      if (keyEndpoint && fields.endpoint.value.trim() !== keyEndpoint) {
-        current.customKey = "";
-        keyEndpoint = "";
-        showCredential("customKey", "");
-      }
-    });
+    fields.endpoint.addEventListener("input", clearStaleKey);
     fields.profileName.oninput = () => {
       current.name = fields.profileName.value.trim();
       updateChoices();
     };
+    function captureProfile() {
+      try {
+        Object.assign(current, readProfile());
+        return true;
+      } catch (error) {
+        fields.profile.value = current.id;
+        output.textContent = error.message;
+        return false;
+      }
+    }
     fields.profile.onchange = () => {
-      Object.assign(current, readProfile());
+      if (!captureProfile()) return;
       selectProfile(profiles.find(p => p.id === fields.profile.value));
     };
     form.querySelector("[data-add]").onclick = () => {
-      Object.assign(current, readProfile());
+      if (!captureProfile()) return;
       const profile = { id: crypto.randomUUID(), name: label(`配置 ${profiles.length + 1}`, `Profile ${profiles.length + 1}`), model: "", endpoint: "", customKey: "" };
       profiles.push(profile);
       selectProfile(profile);
@@ -6867,12 +6900,12 @@ function initReadingTranslation(options) {
   function translateText(text, protectedText, job, signal, status, from) {
     const { provider, endpoint, model, target, revision } = job;
     const key = JSON.stringify([text, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
-    return translationCache.run(key, signal, async shared => {
+    return translationCache.run(key, signal, async (shared, report) => {
       const output = provider === "local"
-        ? await localTranslate(protectedText.masked, target, shared, status, from)
+        ? await localTranslate(protectedText.masked, target, shared, report, from)
         : await cloudRequest({ ...job, text: protectedText.masked }, shared);
       return protectedText.restore(output);
-    });
+    }, false, status);
   }
 
   const summaryCache = createResultCache(50);
@@ -6894,11 +6927,16 @@ function initReadingTranslation(options) {
     let next;
     try {
       next = extension ? await chrome.runtime.sendMessage({ type: "x2img-translation-config" }) : service.publicConfig(await service.load());
+      if (!next) throw new Error();
     } catch {
-      notify("读取或加密设置失败，请检查浏览器存储权限后重试");
+      if (refresh === latestRefresh) notify("读取或加密设置失败，请检查浏览器存储权限后重试");
       return;
     }
-    if (!next || refresh !== latestRefresh) return;
+    if (refresh !== latestRefresh) return;
+    if (next.invalidRoutes?.length && next.invalidRoutes.join() !== config?.invalidRoutes?.join()) {
+      const names = { summary: "贴文总结", translation: "翻译", filter: "智能过滤" };
+      notify(`请在 AI 助手中重新分配模型：${next.invalidRoutes.map(task => names[task]).join("、")}`);
+    }
     const changed = config && (config.revision !== next.revision || config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     if (!config || config.summary.revision !== next.summary.revision || config.cacheEnabled !== next.cacheEnabled) {

@@ -91,6 +91,7 @@ for (const extension of [false, true]) {
       if (!extension) return page;
       const [options] = await Promise.all([context.waitForEvent('page'), panel.locator('[data-service=ai] button').click()]);
       options.setDefaultTimeout(5000);
+      options.on('pageerror', error => errors.push(error.message));
       await options.route('https://edge.microsoft.com/v1/models', route => {
         const valid = route.request().headers().authorization === 'Bearer fixture';
         const models = Array.from('abcdefghijklmnop', suffix => `model-${suffix}`);
@@ -166,6 +167,15 @@ for (const extension of [false, true]) {
     await options.locator('#model-options [role=option]').first().waitFor();
     await options.locator('[name=endpoint]').fill('https://edge.microsoft.com/another/v1');
     assert.equal(await options.locator('[name=customKey]').getAttribute('placeholder'), '');
+    for (const action of ['switch', 'add']) {
+      await options.locator('[name=customKey]').fill('fixture');
+      await options.locator('[name=endpoint]').evaluate(input => { input.value += '/changed'; });
+      if (action === 'switch') await options.locator('[name=profile]').selectOption({ label: 'Fast' });
+      else await options.locator('[data-add]').click();
+      assert.match(await options.locator('footer output').textContent(), /地址已变化/);
+      assert.equal(await options.locator('[name=profile]').inputValue(), 'default');
+      assert.equal(await options.locator('[name=customKey]').inputValue(), '');
+    }
     assert.deepEqual(errors, []);
   });
 }

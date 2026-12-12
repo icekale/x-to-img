@@ -161,7 +161,7 @@ const X2Translation = (() => {
     if (url.protocol !== "https:" && !(local && url.protocol === "http:")) throw new Error("远程 API 请使用 HTTPS");
     if (url.username || url.password || url.search || url.hash) throw new Error("API 地址中请移除账号、参数和片段");
     const base = url.pathname.replace(/\/+$/, "") || "/v1";
-    const path = base.replace(/\/models$/, "");
+    const path = base === "/models" ? base : base.replace(/\/models$/, "");
     url.pathname = path.endsWith("/chat/completions") ? path : `${path}/chat/completions`;
     return url;
   }
@@ -169,19 +169,18 @@ const X2Translation = (() => {
   const tasks = ["summary", "translation", "filter"];
 
   function profilesFor(config) {
-    if (config.profiles) return config.profiles;
+    if (config.profiles?.length) return config.profiles;
     const { endpoint, model, customKey } = config;
     return [{ id: "default", name: "Default", endpoint, model, customKey }];
   }
 
   function selectedProfile(config, task) {
     if (!config.profiles) return config;
-    const profile = config.profiles.find(item => item.id === config.routes?.[task]);
-    if (!profile) throw new Error("请重新选择功能使用的模型配置");
-    return profile;
+    // A missing assignment must never send content to a different account.
+    return config.profiles.find(item => item.id === config.routes?.[task]);
   }
 
-  function modelInfo(profile) {
+  function modelInfo(profile = {}) {
     let endpoint = "";
     if (profile.model && profile.endpoint) {
       try { endpoint = endpointFor(profile, "custom").href; } catch { /* Allow editing incomplete legacy profiles. */ }
@@ -195,6 +194,7 @@ const X2Translation = (() => {
       return [config.provider, config.provider === "hunyuan" ? config.hunyuanKey : null];
     }
     const profile = selectedProfile(config, task);
+    if (!profile) return null;
     return [profile.id || "default", profile.endpoint, profile.model, profile.customKey,
       config.prompts?.[task] || promptDefaults[task]];
   }
@@ -204,16 +204,20 @@ const X2Translation = (() => {
   }
 
   function publicConfig(config) {
-    const { enabled, provider, target } = config;
+    const { provider, target } = config;
+    const invalidRoutes = tasks.filter(task => !selectedProfile(config, task));
     const revision = taskRevision(config, "translation");
-    const translator = provider === "custom" ? selectedProfile(config, "translation") : config;
+    const custom = provider === "custom" ? modelInfo(selectedProfile(config, "translation")) : {};
+    const canTranslate = provider !== "custom" || Boolean(custom.endpoint);
+    const enabled = config.enabled && canTranslate;
     const reviewer = modelInfo(selectedProfile(config, "filter"));
     const summary = {
-      enabled: config.summaryEnabled, target: config.summaryTarget, threshold: config.threshold,
+      enabled: config.summaryEnabled && !invalidRoutes.includes("summary"), target: config.summaryTarget, threshold: config.threshold,
       ...modelInfo(selectedProfile(config, "summary")), revision: taskRevision(config, "summary"),
     };
-    const origin = provider === "local" ? "" : endpointFor(translator, provider).origin;
-    const custom = provider === "custom" ? modelInfo(translator) : {};
+    let origin = "";
+    if (custom.endpoint) origin = new URL(custom.endpoint).origin;
+    else if (provider === "edge" || provider === "hunyuan") origin = endpointFor(config).origin;
     const autoTranslate = enabled && config.autoTranslate === true;
     const filter = {
       enabled: config.filterEnabled === true && Boolean(reviewer.endpoint),
@@ -223,10 +227,10 @@ const X2Translation = (() => {
       limit: Number.isInteger(config.filterLimit) ? Math.max(1, Math.min(500, config.filterLimit)) : 20,
     };
     const reading = {
-      enabled: config.readingEnabled === true, target: config.readingTarget || defaults.readingTarget,
+      enabled: config.readingEnabled === true && canTranslate, target: config.readingTarget || defaults.readingTarget,
       bilingual: config.bilingual !== false, provider, origin, ...custom, revision,
     };
-    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading, revision, cacheEnabled: config.cacheEnabled !== false };
+    return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading, revision, invalidRoutes, cacheEnabled: config.cacheEnabled !== false };
   }
 
   async function authorize(config, action = "save") {
@@ -264,16 +268,21 @@ const X2Translation = (() => {
     }
     await authorize(config);
     return withSettingsLock(async () => {
-      if (!config.profiles) return persist(config);
       const latest = await readSettings();
       if (latest.revision !== config.revision) throw new Error("其他页面已修改配置，请重新打开设置");
       const revision = crypto.randomUUID();
       const taskRevisions = {};
+      const prompts = {};
       for (const task of tasks) {
-        const same = JSON.stringify(taskInputs(latest, task)) === JSON.stringify(taskInputs(config, task));
+        const prompt = config.prompts?.[task]?.trim();
+        if (prompt && prompt !== promptDefaults[task]) prompts[task] = prompt;
+      }
+      const next = { ...config, prompts, revision, taskRevisions };
+      for (const task of tasks) {
+        const same = JSON.stringify(taskInputs(latest, task)) === JSON.stringify(taskInputs(next, task));
         taskRevisions[task] = same ? taskRevision(latest, task) : revision;
       }
-      return persist({ ...config, revision, taskRevisions });
+      return persist(next);
     });
   }
 
@@ -545,7 +554,7 @@ const X2Translation = (() => {
     if (!reading && job.automatic && (!current.autoTranslate || target !== current.target)) {
       throw new Error("自动翻译设置已变化");
     }
-    if ((!reading && !config.enabled) || provider !== config.provider || origin !== current.origin ||
+    if ((!reading && !current.enabled) || provider !== config.provider || origin !== current.origin ||
         (provider === "custom" && (job.endpoint !== current.endpoint || job.model !== current.model))) {
       throw new Error("翻译设置已变化，请重试");
     }

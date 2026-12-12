@@ -38,7 +38,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 展开「系统提示词」可分别编辑三个任务的指令，或逐项恢复默认。`{language}` 代表目标语言。翻译提示词用于自定义 LLM。修改后点「保存」。
 
-拉取模型使用同一服务的 `GET /v1/models`，可填基础地址、完整的 `/chat/completions` 或 `/models` 地址。服务商可能单独限制模型列表权限。遇到 401 或 403 请检查密钥和授权，遇到 404 请核对接口路径，也可以手动输入模型 ID 测试连接。
+拉取模型默认请求 `GET /v1/models`，可填基础地址、完整的 `/v1/chat/completions` 或 `/v1/models` 地址。若地址是 `https://example.com/models`，Xink 会把 `/models` 作为服务前缀。若要请求根路径下的 `GET /models`，请填写 `https://example.com/chat/completions`。服务商可能单独限制模型列表权限。遇到 401 或 403 请检查密钥和授权，遇到 404 请核对接口路径，也可以手动输入模型 ID 测试连接。
 
 长文点击后直接发送当前贴文正文，短文会先询问是否继续。默认阈值为 280，一个汉字计 2，英文字母计 1，等于阈值时也会询问。折叠帖会优先读取全文，仍被截断时请打开详情重试。可在 AI 设置中调整阈值、总结语言或关闭按钮。
 
@@ -142,7 +142,7 @@ Collapsed timeline text is expanded when possible. Otherwise it asks you to open
 
 Click the sparkles icon to summarize a post with your own OpenAI-compatible model. Posts up to 280 weighted characters ask for confirmation before sending. Adjust the threshold and output language in AI assistant.
 
-Add named profiles in AI assistant and assign them independently to summaries, custom LLM translation and smart filtering. Fetch models accepts a base URL, a chat completions URL or a models URL. Enter the model ID manually if your provider restricts listing. Edit or reset individual system prompts and save. The page can reuse up to 50 summaries and 150 translations in memory. Disable caching in AI assistant or clear it in Data.
+Add named profiles in AI assistant and assign them independently to summaries, custom LLM translation and smart filtering. Fetch models accepts a base URL, a chat completions URL or a `/v1/models` URL. Xink treats `https://example.com/models` as a base URL. For a service that lists models at the root path `/models`, enter `https://example.com/chat/completions`. Enter the model ID manually if your provider restricts listing. Edit or reset individual system prompts and save. The page can reuse up to 50 summaries and 150 translations in memory. Disable caching in AI assistant or clear it in Data.
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 

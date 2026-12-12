@@ -201,11 +201,10 @@ function initSummaries(options) {
       display("正在总结…", true);
       let partial = "";
       const job = { ...config, type: "summary", text, short, thread: Boolean(ids) };
-      const result = await cache.run(key, signal, shared => cloudRequest(job, shared, (delta) => {
-        if (signal.aborted) return;
+      const result = await cache.run(key, signal, (shared, report) => cloudRequest(job, shared, (delta) => {
         partial += delta;
-        display(partial, true);
-      }), retry);
+        report(partial);
+      }), retry, progress => display(progress, true));
       signal.throwIfAborted();
       display(result, false);
     } catch (err) {

@@ -20,16 +20,23 @@ function createResultCache(limit) {
     return value;
   }
 
-  async function run(key, signal, produce, retry = false) {
+  async function run(key, signal, produce, retry = false, onProgress) {
     signal.throwIfAborted();
-    if (!enabled) return produce(signal);
+    const update = value => {
+      if (!signal.aborted) onProgress?.(value);
+    };
+    if (!enabled) return produce(signal, update);
     if (retry) results.delete(key);
     if (results.has(key)) return get(key);
     let entry = pending.get(key);
     if (!entry || retry || entry.controller.signal.aborted) {
-      entry = { controller: new AbortController(), readers: 0 };
+      entry = { controller: new AbortController(), readers: new Set() };
       pending.set(key, entry);
-      entry.promise = Promise.resolve().then(() => produce(entry.controller.signal)).then(value => {
+      const report = value => {
+        entry.progress = value;
+        for (const reader of entry.readers) reader(value);
+      };
+      entry.promise = Promise.resolve().then(() => produce(entry.controller.signal, report)).then(value => {
         if (pending.get(key) === entry && !entry.controller.signal.aborted) {
           results.set(key, value);
           if (results.size > limit) results.delete(results.keys().next().value);
@@ -39,17 +46,19 @@ function createResultCache(limit) {
         if (pending.get(key) === entry) pending.delete(key);
       });
     }
-    entry.readers++;
+    entry.readers.add(update);
     let cancel;
     const cancelled = new Promise((_, reject) => {
       cancel = () => reject(signal.reason);
       signal.addEventListener("abort", cancel, { once: true });
     });
     try {
+      if (entry.progress !== undefined) update(entry.progress);
       return await Promise.race([entry.promise, cancelled]);
     } finally {
       signal.removeEventListener("abort", cancel);
-      if (--entry.readers === 0 && signal.aborted) entry.controller.abort();
+      entry.readers.delete(update);
+      if (!entry.readers.size && signal.aborted) entry.controller.abort();
     }
   }
   return { get, run, clear };
