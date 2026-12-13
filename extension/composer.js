@@ -874,7 +874,8 @@
   async function localTranslate(text, target, signal, status, language) {
     const browser = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
     if (!browser.Translator) throw new Error("此浏览器没有本地翻译，请切换翻译源");
-    let sourceLanguage = /\p{Script=Han}/u.test(text) ? "zh" : "en";
+    const script = draftLanguage(text);
+    let sourceLanguage = script && script !== "latin" ? script : "en";
     if (language) sourceLanguage = language;
     else if (browser.LanguageDetector && await browser.LanguageDetector.availability() === "available") {
       const detector = await browser.LanguageDetector.create({ signal });
@@ -882,8 +883,7 @@
         const [guess] = await detector.detect(text, { signal });
         if (guess?.confidence >= 0.6) sourceLanguage = guess.detectedLanguage;
       } finally { detector.destroy(); }
-    } else if (/[ぁ-ヿ]/u.test(text)) sourceLanguage = "ja";
-    else if (/[가-힣]/u.test(text)) sourceLanguage = "ko";
+    }
     const pair = { sourceLanguage, targetLanguage: target };
     if (sourceLanguage === target) return text;
     if (await browser.Translator.availability(pair) === "unavailable") throw new Error("本地翻译暂不支持这对语言");
@@ -1157,6 +1157,11 @@
     return column.querySelector('[data-testid="tweetButtonInline"]') ? column : null;
   }
 
+  function replyIdentity(editor) {
+    const parent = replyParent(editor);
+    return parent?.matches("article") ? parent.querySelector('a[href*="/status/"] time')?.closest("a").pathname || parent : parent;
+  }
+
   function parentBody(parent) {
     if (!parent?.matches("article") || parent.hasAttribute("data-x2img-folded")) return null;
     return [...parent.querySelectorAll('[data-testid="tweetText"]')].find(node =>
@@ -1165,9 +1170,11 @@
 
   function draftLanguage(text) {
     const words = text.replace(new RegExp(protectedTokens.source, "gu"), "");
-    if (/[ぁ-ヿ]/u.test(words)) return "ja";
+    if (/[ぁ-ゖァ-ヺ]/u.test(words)) return "ja";
     if (/[가-힣]/u.test(words)) return "ko";
-    if (/\p{Script=Han}/u.test(words)) return "zh";
+    const han = words.match(/\p{Script=Han}/gu)?.length || 0;
+    // A brand name in a Chinese sentence is common. Switch only for a clearly dominant Latin phrase.
+    if (han && (words.match(/\p{Script=Latin}+/gu)?.length || 0) < Math.max(4, han * 2)) return "zh";
     if (/\p{Script=Arabic}/u.test(words)) return "ar";
     if (/\p{Script=Cyrillic}/u.test(words)) return "ru";
     if (/\p{Script=Thai}/u.test(words)) return "th";
@@ -1363,12 +1370,23 @@
       if (parent !== host.parentElement || (before !== host && before !== host.nextSibling)) {
         parent.insertBefore(host, before);
       }
+      syncParent();
       if (preview) placePreview();
+    }
+    function syncParent() {
+      const identity = replyIdentity(editor);
+      if (identity !== parentIdentity) {
+        parentIdentity = identity;
+        manualTarget = "";
+        undo = null;
+        cancel();
+      }
     }
     let undo = null;
     let pending = null;
     let preview = null;
     let previewRequest;
+    let parentIdentity = replyIdentity(editor);
     let manualTarget = "";
     let composing = false;
     let composedDraft = null;
@@ -1430,6 +1448,7 @@
     }
 
     function sync() {
+      syncParent();
       const current = readDraft(editor);
       if (previous === current || writing) return;
       previous = current;
@@ -1667,6 +1686,9 @@
   function scan() {
     const editors = config?.enabled ? document.querySelectorAll(editorSelector) : [];
     const active = new Set();
+    for (const [editor, item] of instances) {
+      if (!editor.isConnected) item.remove();
+    }
     for (const editor of editors) {
       if (editor.parentElement.isContentEditable) continue;
       const slot = composerSlot(editor);
@@ -1692,7 +1714,11 @@
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
         : await cloudRequest({ ...job, text: protectedText.masked }, shared);
-      return protectedText.restore(output);
+      const restored = protectedText.restore(output);
+      if (restored.trim() === text.trim() && !job.operation && !job.automatic && (!job.type || job.type === "manual-translation")) {
+        throw new Error("译文与原文相同，请检查目标语言或重试");
+      }
+      return restored;
     }, job.operation === "shorten" || job.operation === "polish", status);
   }
 

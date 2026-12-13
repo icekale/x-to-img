@@ -68,6 +68,22 @@ test('smart replies, rewriting, back-translation, undo and two-way post translat
   const last = await page.evaluate(() => requests.at(-1));
   assert.match(last.url, /edge\.microsoft\.com.*to=zh-Hans/);
   assert.deepEqual(last.body, ['Good morning']);
+  await page.evaluate(() => {
+    const dialog = document.querySelector('[role=dialog]');
+    const other = dialog.cloneNode(true);
+    other.querySelectorAll('[data-x2img-composer], [data-x2img-translation-preview]').forEach(node => node.remove());
+    dialog.after(other);
+  });
+  const second = page.locator('[role=dialog]').last();
+  await second.locator('[contenteditable]').fill('Hello from a small town in 中国');
+  await second.getByRole('button', { name: '译成简体中文' }).waitFor();
+  await second.locator('[contenteditable]').fill('我的 Xink 笔记');
+  await second.getByRole('button', { name: '译成英语' }).waitFor();
+  assert.equal(await editor.first().innerText(), 'Good morning');
+  assert.equal(await panel.count(), 1);
+  await second.locator('[contenteditable]').evaluate(node => node.replaceWith(node.cloneNode(true)));
+  await second.locator('[contenteditable]').fill('こんにちは');
+  await second.getByRole('button', { name: '译成英语' }).waitFor();
   assert.deepEqual(errors, []);
 });
 

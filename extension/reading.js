@@ -13,7 +13,8 @@ function initReadingTranslation(options) {
 
   function language(node, text) {
     const tag = node.lang.toLowerCase().split("-")[0];
-    if (tag && tag !== "und" && tag !== "zxx") return tag;
+    if (tag === "in") return "id";
+    if (tag && !["und", "zxx", "qme"].includes(tag)) return tag;
     if (/[ぁ-ヿ]/u.test(text)) return "ja";
     if (/[가-힣]/u.test(text)) return "ko";
     if (/\p{Script=Han}/u.test(text)) return "zh";
@@ -49,7 +50,7 @@ function initReadingTranslation(options) {
   function valid(node, row) {
     return rows.get(node) === row && node.isConnected && node.closest("article")?.dataset.xinkPost === row.id &&
       (Boolean(row.fullText) || node.dataset.xinkReading === row.id) &&
-      node.textContent === row.original && !node.closest('[data-x2img-folded], [contenteditable="true"], [data-testid="quoteTweet"]');
+      node.textContent === row.original && node.lang === row.lang && !node.closest('[data-x2img-folded], [contenteditable="true"], [data-testid="quoteTweet"]');
   }
 
   function display(node, row, result, error) {
@@ -126,8 +127,10 @@ function initReadingTranslation(options) {
       if (!signal.aborted && valid(node, row)) display(node, row, "", error);
     } finally {
       row.controller = null;
-      button?.removeAttribute("aria-busy");
-      if (button) button.title = "翻译贴文";
+      if (button?.dataset.tweetId === row.id && !rows.get(node)?.controller) {
+        button.removeAttribute("aria-busy");
+        button.title = "翻译贴文";
+      }
     }
   }
 
@@ -171,7 +174,7 @@ function initReadingTranslation(options) {
       if (!valid(node, row)) return clear(node);
       if (row.controller) return;
       if (row.toggle) return row.toggle();
-      if (row.result) return notify("译文与原文相同");
+      row.result = null;
       row.panel?.remove();
       row.panel = null;
       await translate(node, row, true);
@@ -212,7 +215,7 @@ function initReadingTranslation(options) {
 
   function track(node) {
     const row = rows.get(node);
-    if (row && valid(node, row) && row.lang === node.lang) return;
+    if (row && valid(node, row)) return;
     clear(node);
     if (!config.enabled || !node.isConnected || !node.matches(selector)) return;
     rows.set(node, { id: node.dataset.xinkReading, original: node.textContent, lang: node.lang });

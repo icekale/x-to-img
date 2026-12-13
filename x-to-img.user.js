@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.32.0
+// @version      0.32.1
 // @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
@@ -7667,7 +7667,8 @@ function initReadingTranslation(options) {
 
   function language(node, text) {
     const tag = node.lang.toLowerCase().split("-")[0];
-    if (tag && tag !== "und" && tag !== "zxx") return tag;
+    if (tag === "in") return "id";
+    if (tag && !["und", "zxx", "qme"].includes(tag)) return tag;
     if (/[ぁ-ヿ]/u.test(text)) return "ja";
     if (/[가-힣]/u.test(text)) return "ko";
     if (/\p{Script=Han}/u.test(text)) return "zh";
@@ -7703,7 +7704,7 @@ function initReadingTranslation(options) {
   function valid(node, row) {
     return rows.get(node) === row && node.isConnected && node.closest("article")?.dataset.xinkPost === row.id &&
       (Boolean(row.fullText) || node.dataset.xinkReading === row.id) &&
-      node.textContent === row.original && !node.closest('[data-x2img-folded], [contenteditable="true"], [data-testid="quoteTweet"]');
+      node.textContent === row.original && node.lang === row.lang && !node.closest('[data-x2img-folded], [contenteditable="true"], [data-testid="quoteTweet"]');
   }
 
   function display(node, row, result, error) {
@@ -7780,8 +7781,10 @@ function initReadingTranslation(options) {
       if (!signal.aborted && valid(node, row)) display(node, row, "", error);
     } finally {
       row.controller = null;
-      button?.removeAttribute("aria-busy");
-      if (button) button.title = "翻译贴文";
+      if (button?.dataset.tweetId === row.id && !rows.get(node)?.controller) {
+        button.removeAttribute("aria-busy");
+        button.title = "翻译贴文";
+      }
     }
   }
 
@@ -7825,7 +7828,7 @@ function initReadingTranslation(options) {
       if (!valid(node, row)) return clear(node);
       if (row.controller) return;
       if (row.toggle) return row.toggle();
-      if (row.result) return notify("译文与原文相同");
+      row.result = null;
       row.panel?.remove();
       row.panel = null;
       await translate(node, row, true);
@@ -7866,7 +7869,7 @@ function initReadingTranslation(options) {
 
   function track(node) {
     const row = rows.get(node);
-    if (row && valid(node, row) && row.lang === node.lang) return;
+    if (row && valid(node, row)) return;
     clear(node);
     if (!config.enabled || !node.isConnected || !node.matches(selector)) return;
     rows.set(node, { id: node.dataset.xinkReading, original: node.textContent, lang: node.lang });
@@ -9653,7 +9656,8 @@ function initLibrary(options) {
   async function localTranslate(text, target, signal, status, language) {
     const browser = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
     if (!browser.Translator) throw new Error("此浏览器没有本地翻译，请切换翻译源");
-    let sourceLanguage = /\p{Script=Han}/u.test(text) ? "zh" : "en";
+    const script = draftLanguage(text);
+    let sourceLanguage = script && script !== "latin" ? script : "en";
     if (language) sourceLanguage = language;
     else if (browser.LanguageDetector && await browser.LanguageDetector.availability() === "available") {
       const detector = await browser.LanguageDetector.create({ signal });
@@ -9661,8 +9665,7 @@ function initLibrary(options) {
         const [guess] = await detector.detect(text, { signal });
         if (guess?.confidence >= 0.6) sourceLanguage = guess.detectedLanguage;
       } finally { detector.destroy(); }
-    } else if (/[ぁ-ヿ]/u.test(text)) sourceLanguage = "ja";
-    else if (/[가-힣]/u.test(text)) sourceLanguage = "ko";
+    }
     const pair = { sourceLanguage, targetLanguage: target };
     if (sourceLanguage === target) return text;
     if (await browser.Translator.availability(pair) === "unavailable") throw new Error("本地翻译暂不支持这对语言");
@@ -9936,6 +9939,11 @@ function initLibrary(options) {
     return column.querySelector('[data-testid="tweetButtonInline"]') ? column : null;
   }
 
+  function replyIdentity(editor) {
+    const parent = replyParent(editor);
+    return parent?.matches("article") ? parent.querySelector('a[href*="/status/"] time')?.closest("a").pathname || parent : parent;
+  }
+
   function parentBody(parent) {
     if (!parent?.matches("article") || parent.hasAttribute("data-x2img-folded")) return null;
     return [...parent.querySelectorAll('[data-testid="tweetText"]')].find(node =>
@@ -9944,9 +9952,11 @@ function initLibrary(options) {
 
   function draftLanguage(text) {
     const words = text.replace(new RegExp(protectedTokens.source, "gu"), "");
-    if (/[ぁ-ヿ]/u.test(words)) return "ja";
+    if (/[ぁ-ゖァ-ヺ]/u.test(words)) return "ja";
     if (/[가-힣]/u.test(words)) return "ko";
-    if (/\p{Script=Han}/u.test(words)) return "zh";
+    const han = words.match(/\p{Script=Han}/gu)?.length || 0;
+    // A brand name in a Chinese sentence is common. Switch only for a clearly dominant Latin phrase.
+    if (han && (words.match(/\p{Script=Latin}+/gu)?.length || 0) < Math.max(4, han * 2)) return "zh";
     if (/\p{Script=Arabic}/u.test(words)) return "ar";
     if (/\p{Script=Cyrillic}/u.test(words)) return "ru";
     if (/\p{Script=Thai}/u.test(words)) return "th";
@@ -10142,12 +10152,23 @@ function initLibrary(options) {
       if (parent !== host.parentElement || (before !== host && before !== host.nextSibling)) {
         parent.insertBefore(host, before);
       }
+      syncParent();
       if (preview) placePreview();
+    }
+    function syncParent() {
+      const identity = replyIdentity(editor);
+      if (identity !== parentIdentity) {
+        parentIdentity = identity;
+        manualTarget = "";
+        undo = null;
+        cancel();
+      }
     }
     let undo = null;
     let pending = null;
     let preview = null;
     let previewRequest;
+    let parentIdentity = replyIdentity(editor);
     let manualTarget = "";
     let composing = false;
     let composedDraft = null;
@@ -10209,6 +10230,7 @@ function initLibrary(options) {
     }
 
     function sync() {
+      syncParent();
       const current = readDraft(editor);
       if (previous === current || writing) return;
       previous = current;
@@ -10446,6 +10468,9 @@ function initLibrary(options) {
   function scan() {
     const editors = config?.enabled ? document.querySelectorAll(editorSelector) : [];
     const active = new Set();
+    for (const [editor, item] of instances) {
+      if (!editor.isConnected) item.remove();
+    }
     for (const editor of editors) {
       if (editor.parentElement.isContentEditable) continue;
       const slot = composerSlot(editor);
@@ -10471,7 +10496,11 @@ function initLibrary(options) {
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
         : await cloudRequest({ ...job, text: protectedText.masked }, shared);
-      return protectedText.restore(output);
+      const restored = protectedText.restore(output);
+      if (restored.trim() === text.trim() && !job.operation && !job.automatic && (!job.type || job.type === "manual-translation")) {
+        throw new Error("译文与原文相同，请检查目标语言或重试");
+      }
+      return restored;
     }, job.operation === "shorten" || job.operation === "polish", status);
   }
 
