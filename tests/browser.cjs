@@ -336,6 +336,13 @@ for (const extension of [false, true]) {
     const termsData = JSON.parse(await readFile(await terms.path(), 'utf8'));
     assert.equal(termsData.glossaries['zh-Hans'], 'C++ = 加加语言');
     assert.deepEqual(Object.keys(termsData).sort(), ['glossaries', 'glossary']);
+    await options.locator('[name=glossary]').fill('wrong');
+    options.once('dialog', dialog => dialog.accept());
+    await options.locator('[data-terms-file]').setInputFiles({
+      name: 'terms.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(termsData)),
+    });
+    await options.locator('output').filter({ hasText: '已导入，请保存' }).waitFor();
+    assert.equal(await options.locator('[name=glossary]').inputValue(), 'C++ = 加加语言');
     assert.equal(await options.locator('[name=readingEnabled]').isChecked(), false);
     if (!extension) await panel.locator('[name=autoTranslate]').check();
     await options.locator('form [type=submit]').click();

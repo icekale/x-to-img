@@ -2,6 +2,7 @@
 function initLibrary(options) {
   "use strict";
   const { extension, summaries, reading, notify } = options;
+  if (!extension && typeof GM_getValue !== "function") return;
   const statusNames = { unread: "未读", read: "已读", archived: "已归档" };
   const tabs = { saved: "收藏", later: "稍后阅读", history: "阅读历史" };
   const formats = { text: "纯文本", markdown: "Markdown", bilingual: "双语 Markdown", summary: "摘要与原文", custom: "自定义模板", json: "JSON" };
@@ -93,6 +94,7 @@ function initLibrary(options) {
   function formatPost(post, format, template) {
     const { author, handle, date, text, url, translation, summary, note } = post;
     const title = [author, handle && `@${handle}`].filter(Boolean).join(" ");
+    const labels = [post.group, post.tags].filter(Boolean).join(" · ");
     if (format === "json") return JSON.stringify(post, null, 2);
     if (format === "custom") {
       const fields = { author: title, handle, date, text, url, translation, summary, note, group: post.group, tags: post.tags };
@@ -104,10 +106,10 @@ function initLibrary(options) {
         return value;
       });
     }
-    if (format === "text") return [title, date, text, url].filter(Boolean).join("\n\n");
+    if (format === "text") return [title, date, text, labels, note, url].filter(Boolean).join("\n\n");
     return [`# ${title || "X"}`, date, format === "summary" && `## AI 摘要\n\n${summary}`,
       `## 原文\n\n${text}`, format === "bilingual" && `## 译文\n\n${translation}`,
-      note && `## 备注\n\n${note}`, url].filter(Boolean).join("\n\n");
+      labels, note && `## 备注\n\n${note}`, url].filter(Boolean).join("\n\n");
   }
 
   async function capture(button) {
@@ -128,9 +130,11 @@ function initLibrary(options) {
     }
     if (!article.isConnected || article.dataset.xinkPost !== id || article.hasAttribute("data-x2img-folded")) throw new Error("贴文已更新，请重试");
     const text = post.text.trim();
-    const source = article.querySelector("[data-xink-reading]") || article.querySelector("[data-x2img-source]");
+    const source = article.querySelector('[data-x2img-source="article"]') ||
+      article.querySelector("[data-xink-reading]") || article.querySelector("[data-x2img-source]");
     const handle = post.handle || article.dataset.xinkAuthor;
-    return { id, text, author: post.author, handle, date: post.date, url: `https://x.com/${handle || "i"}/status/${id}`,
+    const author = post.author || article.querySelector('[data-testid="User-Name"] a')?.textContent.trim() || "";
+    return { id, text, author, handle, date: post.date, url: `https://x.com/${handle || "i"}/status/${id}`,
       summary: summaries.existing(control, text), translation: source && reading.existing(source, text) || "" };
   }
 
@@ -175,6 +179,10 @@ function initLibrary(options) {
     input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid #1d9bf0}
     textarea,input:not([type=checkbox]){width:100%;font-weight:400}textarea{display:block;resize:vertical}
     .row>*{flex:1 1 120px}.row>button,.row>a{flex:0 0 auto}
+    article .row{gap:4px}article .row select{flex:0 1 auto;padding:6px 8px;font-size:14px}
+    article .row button,article .row a{font-size:14px;padding-inline:7px}
+    .bar input[type=search]{flex:2 1 160px;border-radius:22px;padding-inline:15px}
+    .bar .row:first-child select{flex:1 1 90px}
     .bar{padding:12px 18px;border-bottom:1px solid var(--rule)}
     section{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 18px 16px}
     section:focus{outline:none}
@@ -301,8 +309,8 @@ function initLibrary(options) {
       const row = node(bar, "div", "", "row");
       const search = node(row, "input");
       search.type = "search";
-      search.placeholder = history ? "搜索作者或正文" : "搜索全文、作者、标签或备注";
-      search.setAttribute("aria-label", search.placeholder);
+      search.placeholder = history ? "搜索作者或正文" : "搜索阅读库";
+      search.setAttribute("aria-label", history ? search.placeholder : "搜索全文、作者、标签或备注");
       search.value = query;
       search.oninput = () => { query = search.value; render(); };
       if (history) {
@@ -473,6 +481,8 @@ function initLibrary(options) {
       const format = select(bar, "导出格式", formats, "text");
       format.querySelector('[value=bilingual]').disabled = !item.translation;
       format.querySelector('[value=summary]').disabled = !item.summary;
+      const includeNotes = check(bar, "包含个人备注、分组和标签", false);
+      includeNotes.parentElement.hidden = !(item.note || item.group || item.tags);
       const custom = node(body, "label", "自定义模板");
       const template = node(custom, "textarea");
       template.maxLength = 4000;
@@ -483,11 +493,18 @@ function initLibrary(options) {
       const refresh = () => {
         custom.hidden = format.value !== "custom";
         output.textContent = "";
-        try { preview.textContent = formatPost(item, format.value, template.value); }
+        const exported = { ...item };
+        delete exported.revision;
+        if (!includeNotes.checked) {
+          delete exported.note;
+          delete exported.group;
+          delete exported.tags;
+        }
+        try { preview.textContent = formatPost(exported, format.value, template.value); }
         catch (error) { preview.textContent = ""; report(error); }
         for (const control of footer.children) control.disabled = !preview.textContent.trim();
       };
-      template.oninput = format.onchange = refresh;
+      template.oninput = format.onchange = includeNotes.onchange = refresh;
       const remember = async () => {
         if (format.value === "custom" && template.value !== data.template) {
           await store("template", { value: template.value });

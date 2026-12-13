@@ -58,3 +58,35 @@ test("read-later and saved metadata coexist, stale edits are rejected and import
   assert.equal(records["124"].unknown, undefined);
   assert.equal(records["123"].status, "read");
 });
+
+test("worker serializes simultaneous saves, and a storage failure leaves the previous revision editable", async () => {
+  let stored = {};
+  let rejectWrite = false;
+  let tail = Promise.resolve();
+  const service = vm.runInNewContext(`${source}\nXinkLibraryStore`, {
+    crypto: webcrypto,
+    navigator: { locks: { request(key, fn) {
+      const result = tail.then(fn);
+      tail = result.catch(() => {});
+      return result;
+    } } },
+    chrome: { storage: { local: {
+      get: async () => structuredClone(stored),
+      set: async data => {
+        if (rejectWrite) throw new Error("quota");
+        stored = structuredClone(data);
+      },
+    } } },
+  });
+  const save = (id, note, revision) => service.request({ type: "save", id, revision, item: { id, note, starred: true, status: "" } });
+  await Promise.all([save("1", "one"), save("2", "two")]);
+  const { entries } = await service.request({ type: "list" });
+  assert.equal(Object.keys(entries).length, 2);
+  const original = entries["1"].revision;
+  rejectWrite = true;
+  await assert.rejects(save("1", "discarded", original), /quota/);
+  rejectWrite = false;
+  const writes = await Promise.allSettled([save("1", "third", original), save("1", "fourth", original)]);
+  assert.deepEqual(writes.map(item => item.status), ["fulfilled", "rejected"]);
+  assert.equal((await service.request({ type: "list" })).entries["1"].note, "third");
+});

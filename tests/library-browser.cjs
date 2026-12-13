@@ -70,6 +70,10 @@ for (const extension of [false, true]) {
     await dialog.getByText("没有匹配的记录").waitFor();
     await dialog.getByRole("searchbox").fill("private");
     await click("复制与导出");
+    await dialog.getByLabel("导出格式").selectOption("json");
+    assert.doesNotMatch(await dialog.locator("pre").textContent(), /private library note|Research/);
+    await dialog.getByLabel(/包含个人备注/).check();
+    assert.match(await dialog.locator("pre").textContent(), /private library note/);
     await dialog.getByLabel("导出格式").selectOption("custom");
     await dialog.locator("textarea").fill("{handle} + {text}");
     assert.equal(await dialog.locator("pre").textContent(), "alice + Library example");
@@ -89,6 +93,18 @@ for (const extension of [false, true]) {
     assert.equal(json.entries[0].note, "private library note");
     assert.equal(json.entries[0].status, "archived");
     assert.equal(json.history, undefined);
+    await click("编辑");
+    page.once("dialog", popup => popup.accept());
+    await click("删除记录");
+    await dialog.getByText(/从贴文的漏斗菜单/).waitFor();
+    page.once("dialog", popup => popup.accept());
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "library.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(json)),
+    });
+    await dialog.getByText("已导入 1 条").waitFor();
+    await click("Library example");
+    await dialog.getByText("private library note").waitFor();
+    await click("返回");
     await click("阅读历史");
     assert.equal(await dialog.getByLabel("记录贴文详情").isChecked(), false);
     await dialog.getByLabel("记录贴文详情").check();
@@ -98,11 +114,14 @@ for (const extension of [false, true]) {
     await page.waitForTimeout(800);
     await nav.click();
     await click("阅读历史");
+    await dialog.getByRole("searchbox").fill("@alice");
     await click("Library example");
     await click("返回");
     page.once("dialog", popup => popup.accept());
     await click("清空历史");
     await dialog.getByText("暂无阅读历史").waitFor();
+    await dialog.getByLabel("记录贴文详情").uncheck();
+    await dialog.locator("main:not([inert])").waitFor();
     await close();
     await menu("export");
     await dialog.getByLabel("导出格式").selectOption("markdown");
