@@ -8,7 +8,8 @@ const { chromium } = require('playwright-core');
 test('timeline work follows content changes, yields between batches and releases removed rows', async t => {
   const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.XINK_CHROMIUM });
   t.after(() => browser.close());
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => route.request().isNavigationRequest()
@@ -95,6 +96,17 @@ test('timeline work follows content changes, yields between batches and releases
     await ready();
     assert.deepEqual(await page.evaluate(() => [X2IMG.readingRows.size, X2IMG.highlightRows.size]), [32, 32]);
   }
+  await page.evaluate(() => {
+    for (let i = 0; i < 10; i++) X2IMG.injectAll();
+  });
+  assert.equal(await page.evaluate(() => CSS.highlights.get('xink-words').size), 32);
+  const peer = await context.newPage();
+  await peer.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+  await peer.goto('https://x.com/home');
+  const settings = await page.evaluate(() => X2IMG.loadSettings());
+  await peer.evaluate(values => localStorage.setItem('x2img-settings-v1', JSON.stringify(values)), { ...settings, rules: [] });
+  await page.waitForFunction(() => !X2IMG.highlightRows.size);
+  await peer.close();
   await page.evaluate(() => document.querySelector('main').replaceChildren());
   await page.waitForFunction(() => !X2IMG.readingRows.size && !X2IMG.highlightRows.size);
 

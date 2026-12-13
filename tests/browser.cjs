@@ -121,6 +121,7 @@ for (const extension of [false, true]) {
     assert.doesNotMatch(json, /Private tag/);
     assert.equal(previousBackup.settings.rules.length, 1);
     for (const key of ['duplicateLevel', 'languageMode', 'filterLanguages', 'hideWeakReplies']) delete previousBackup.settings[key];
+    delete previousBackup.settings.filterZones.replies;
     delete previousBackup.settings.rules;
     delete previousBackup.settings.cardTemplate;
     await page.evaluate(() => X2IMG.saveSettings({ cardTemplate: 'reading' }));
@@ -130,6 +131,7 @@ for (const extension of [false, true]) {
     });
     await panel.getByText('配置已导入').waitFor();
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().cardTemplate), 'classic');
+    assert.equal(await page.evaluate(() => X2IMG.loadSettings().filterZones.replies), true);
     assert.equal(await page.locator('[data-xink-tags]').count(), 1);
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().rules[0].label), 'Private tag');
     await page.evaluate(() => X2IMG.saveSettings({ rules: [{ ...X2IMG.loadSettings().rules[0], label: 'Updated' }] }));

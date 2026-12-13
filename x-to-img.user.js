@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.34.0
+// @version      0.34.1
 // @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
@@ -2449,11 +2449,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function parseBackup(text) {
     const backup = JSON.parse(text);
     const values = backup?.settings;
-    if (values && typeof values === "object" && !Object.hasOwn(values, "cardTemplate")) values.cardTemplate = "classic";
-    if (values && typeof values === "object") {
-      for (const key of ["rules", "duplicateLevel", "hideWeakReplies", "languageMode", "filterLanguages"]) {
+    if (values && typeof values === "object" && !Array.isArray(values)) {
+      for (const key of ["cardTemplate", "rules", "duplicateLevel", "hideWeakReplies", "languageMode", "filterLanguages"]) {
         if (!Object.hasOwn(values, key)) values[key] = structuredClone(DEFAULT_SETTINGS[key]);
       }
+    }
+    // Older backups can contain only the locations available at export time.
+    const zones = values?.filterZones;
+    if (zones && typeof zones === "object" && !Array.isArray(zones) && Object.keys(zones).every(key => Object.hasOwn(FILTER_ZONES, key))) {
+      for (const key of Object.keys(FILTER_ZONES)) if (!Object.hasOwn(zones, key)) zones[key] = true;
     }
     if (backup?.format !== "xink-settings" || backup.version !== 1 || !values ||
         Object.keys(values).length !== backupKeys.length || !backupKeys.every(key => validPreference(key, values[key])) ||
@@ -2522,7 +2526,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       ["blockedHandles", "customWords"].includes(item?.list) && typeof item.value === "string" &&
       item.value.trim() && Number.isFinite(item.until) && item.until > Date.now()) : [];
     return {
-      rules: validPreference("rules", values.rules) ? values.rules : [],
+      rules: Array.isArray(values.rules) ? values.rules.slice(0, 80).filter(validRule) : [],
       hideDuplicates: values.hideDuplicates === true,
       duplicateLevel: validPreference("duplicateLevel", values.duplicateLevel) ? values.duplicateLevel : "balanced",
       hideWeakReplies: values.hideWeakReplies === true,
@@ -2935,17 +2939,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
-  function postLanguage(article) {
+  function postLanguage(article, tweet) {
+    if (tweet.language !== undefined) return tweet.language;
     const code = mainTweetText(article)?.lang?.toLowerCase().split("-")[0];
-    if (!code || !/^[a-z]{2,3}$/.test(code) || /^q[a-t][a-z]$/.test(code) || ["und", "zxx", "mul", "art", "mis"].includes(code)) return "";
-    return code === "in" ? "id" : code;
+    const unknown = !code || !/^[a-z]{2,3}$/.test(code) || /^q[a-t][a-z]$/.test(code) || ["und", "zxx", "mul", "art", "mis"].includes(code);
+    tweet.language = unknown ? "" : code === "in" ? "id" : code;
+    return tweet.language;
   }
 
   function weakReply(article, tweet) {
     if (!tweet.text || !tweet.handle || tweet.truncated || tweet.text.length > 100) return false;
-    const text = tweet.text.trim().normalize("NFKC");
+    const text = tweet.text.normalize("NFKC").replace(/[\u200b\ufeff]/g, "").trim().replace(/\s+/g, " ");
     const repeated = /^(\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)(?:\s*\1){2,}$/u.test(text);
-    const formula = /^(?:follow (?:me|back)|check (?:out )?my (?:bio|profile)|link in bio|互关|求回关|看我主页|主页有福利|关注我回关|nice post|great post|支持一下)[!！.。\s]*$/iu.test(text);
+    const formula = /^(?:follow (?:me|back)|check (?:out )?my (?:bio|profile)|link in bio|互关|求回关|看我主页|主页有福利|关注我回关|私信我领(?:资料|福利)|点我主页|nice post|great post|支持一下)[!！.。\s]*$/iu.test(text);
     if (!repeated && !formula) return false;
     const mainId = tweetIdFromHref(location.pathname);
     const main = document.querySelector(`article[data-xink-post="${mainId}"]`);
@@ -2954,18 +2960,29 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return !article.querySelector('[data-testid="tweetPhoto"],video,[data-testid="card.wrapper"],[data-testid="poll"],[data-testid="cardPoll"],[data-testid="pollResults"],article') && !parseQuote(article);
   }
 
+  // Cached only as long as the corresponding settings snapshot lives.
+  const normalizedRules = new WeakMap();
+  function normalizedRule(rule) {
+    if (!normalizedRules.has(rule)) {
+      normalizedRules.set(rule, {
+        author: rule.author.toLowerCase(), word: compactText(rule.word),
+        second: compactText(rule.second), exclude: compactText(rule.exclude),
+      });
+    }
+    return normalizedRules.get(rule);
+  }
+
   function matchesRule(rule, tweet, zone, text, language) {
     if (!rule.enabled || (rule.zone !== "all" && rule.zone !== zone)) return false;
-    if (rule.exclude && text.includes(compactText(rule.exclude))) return false;
-    const conditions = [];
-    if (rule.author) conditions.push(rule.author.toLowerCase() === tweet.handle.toLowerCase());
-    const first = rule.word && text.includes(compactText(rule.word));
-    const second = rule.second && text.includes(compactText(rule.second));
-    if (rule.word) conditions.push(first);
-    if (rule.second) conditions.push(second);
-    if (rule.language) conditions.push(rule.language === language);
-    if (rule.action === "highlight" && !first && !second) return false;
-    return rule.mode === "any" ? conditions.some(Boolean) : conditions.every(Boolean);
+    const { author, word, second, exclude } = normalizedRule(rule);
+    if (exclude && text.includes(exclude)) return false;
+    const firstHit = word && text.includes(word);
+    const secondHit = second && text.includes(second);
+    if (rule.action === "highlight" && !firstHit && !secondHit) return false;
+    const authorHit = author && author === tweet.handle.toLowerCase();
+    const languageHit = rule.language && rule.language === language;
+    if (rule.mode === "any") return firstHit || secondHit || authorHit || languageHit;
+    return (!word || firstHit) && (!second || secondHit) && (!author || authorHit) && (!rule.language || languageHit);
   }
 
   function ruleKey(rule) {
@@ -3075,7 +3092,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     const source = settings.rules.length && (ownedElement(article, "[data-xink-full]") || mainTweetText(article));
     const text = source ? compactText(source.textContent) : "";
-    const language = settings.rules.some(rule => rule.language) ? postLanguage(article) : "";
+    const language = settings.rules.some(rule => rule.language) ? postLanguage(article, tweet) : "";
     const matches = settings.rules.filter(rule => matchesRule(rule, tweet, zone, text, language));
     renderPostFilter(article, tweet, zone, matches.filter(rule => rule.action === "fold"));
     const visible = !article.hasAttribute("data-x2img-folded");
@@ -3088,7 +3105,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const anchor = labels.length && (source || ownedElement(article, '[data-testid="User-Name"]'));
     renderTags(article, anchor, anchor === source, labels);
     const words = unique(matches.filter(rule => rule.action === "highlight")
-      .flatMap(rule => [rule.word, rule.second]).map(compactText).filter(word => word && text.includes(word)));
+      .flatMap(rule => [normalizedRule(rule).word, normalizedRule(rule).second]).filter(word => word && text.includes(word)));
     article.toggleAttribute("data-dark-watch", visible && !!words.length && pageIsDark());
     article.toggleAttribute("data-xink-watched", visible && !!words.length);
     if (visible && words.length && source) highlightWords(article, source, words, text);
@@ -3162,7 +3179,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         const tweet = timelinePost(article);
         const location = postZone(zone, tweet);
         const source = ownedElement(article, "[data-xink-full]") || mainTweetText(article);
-        if (matchesRule(rule, tweet, location, compactText(source?.textContent), postLanguage(article))) {
+        if (matchesRule(rule, tweet, location, compactText(source?.textContent), postLanguage(article, tweet))) {
           // A supplied fold returns before the stateful duplicate check.
           if (rule.action === "fold" && postFilter(article, tweet, location, rule)?.reason !== "rule") continue;
           if (rule.action !== "fold" && article.hasAttribute("data-x2img-folded")) continue;
@@ -3226,7 +3243,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (fold) return { reason: "rule", rule: fold, value: [fold.author && `@${fold.author}`, fold.word, fold.second, fold.language]
       .filter(Boolean).join(fold.mode === "any" ? " / " : " · ") };
     if (settings.languageMode !== "off" && settings.filterLanguages.length) {
-      const code = postLanguage(article);
+      const code = postLanguage(article, tweet);
       if (code && settings.filterLanguages.includes(code) === (settings.languageMode === "hide")) return { reason: "language", value: code };
     }
     if (settings.hideWeakReplies && zone === "replies" && weakReply(article, tweet)) return { reason: "weak" };
@@ -5583,7 +5600,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.34.0</small></div>
+      <div class="brand">Xink <small>v0.34.1</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
