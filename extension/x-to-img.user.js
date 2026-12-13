@@ -3,10 +3,10 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.34.1
-// @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
-// @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
-// @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
+// @version      0.35.0
+// @description  贴文导出、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
+// @description:en Export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
+// @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -250,7 +250,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-spot .dock{position:absolute;right:16px;bottom:max(12px,env(safe-area-inset-bottom));z-index:4;display:flex;pointer-events:auto;}
     #x2img-spot .dock button.tbtn{border:0;border-radius:999px;padding:7px 14px;background:rgba(var(--pf),.92);color:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(139,152,165,.35);font:650 12px/1 TwitterChirp,"PingFang SC",sans-serif;}
     #x2img-spot[data-light="1"] .dock button.tbtn{box-shadow:inset 0 0 0 1px rgba(15,20,25,.12);}
-    [data-x2img-nav-spot],[data-xink-nav-library]{cursor:pointer;}
+    [data-x2img-nav-spot]{cursor:pointer;}
     [data-xink-watched][data-dark-watch] ::highlight(xink-words){background:#e9c966;color:#191100;}
     [data-xink-watched]{box-shadow:inset 3px 0 #1d9bf0;}
     ::highlight(xink-words){background:#ffe28c;color:#302200;}
@@ -263,11 +263,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-panel [data-rule-preview]>div{border-top:1px solid var(--line);padding:8px 0;}
     #x2img-panel [data-rule-stats]{display:block;color:var(--mute);font-size:14px;margin-top:4px;}
     #x2img-panel [data-rule-form] button[type=submit]{padding:0 18px;border-radius:24px;background:var(--ink);color:var(--paper);font-weight:700;}
-    :is(#xink-analysis,#xink-media,#xink-library){border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
-    @media(max-width:520px){:is(#xink-analysis,#xink-media,#xink-library){border-radius:0}}
-    :is(#xink-analysis,#xink-media,#xink-library)::backdrop{background:rgba(15,20,25,.48)}
+    :is(#xink-analysis,#xink-media,#xink-export){border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
+    @media(max-width:520px){:is(#xink-analysis,#xink-media,#xink-export){border-radius:0}}
+    :is(#xink-analysis,#xink-media,#xink-export)::backdrop{background:rgba(15,20,25,.48)}
     #xink-queue-progress{position:fixed;right:18px;bottom:24px;background:#006cb5;color:white;font:600 15px/1.4 TwitterChirp,sans-serif;border:0;cursor:pointer;padding:12px 18px;border-radius:30px;z-index:2147483645;}
-    #x2img-filter-menu [data-xink-library="open"]{border-bottom:1px solid #8395a645;color:#1d9bf0;}
+    #x2img-filter-menu [data-xink-export]{border-bottom:1px solid #8395a645;color:#1d9bf0;}
     [data-x2img-nav-spot] a,[data-x2img-nav-spot] button{color:inherit;text-decoration:none;}
     [data-x2img-nav-spot][data-on="1"],[data-x2img-nav-spot][data-on="1"] span{font-weight:700;}
   `;
@@ -2351,7 +2351,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function refreshNavigation() {
     document.querySelectorAll("[data-x2img-nav-settings]").forEach((el) => el.remove());
     mountNavSpot();
-    mountLibraryNav();
     if (spot.root && (!spot.sourceEl?.isConnected || !listRootTweets().includes(spot.sourceEl))) {
       const tweet = firstVisibleTweet();
       if (tweet) applyTweetBand(tweet, { snap: false });
@@ -3377,11 +3376,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       menu.append(entry);
       return entry;
     }
-    for (const [action, title] of [["save", "收藏到 Xink"], ["later", "加入稍后阅读"], ["export", "复制与导出"], ["open", "打开阅读库"]]) {
-      if (!tweet.id && action !== "open") continue;
-      const entry = item(title, () => {});
-      entry.dataset.xinkLibrary = action;
-      entry.dataset.tweetId = tweet.id;
+    if (tweet.id) {
+      const entry = item(ui("复制与导出", "Copy and export"), () => {});
+      Object.assign(entry.dataset, { xinkExport: "", tweetId: tweet.id, theme: panelTheme(), lang: settings.uiLanguage });
     }
     if (tweet.id && handle) {
       const entry = item(ui(`@${handle} 的翻译偏好`, `Translation for @${handle}`), () => {});
@@ -3492,7 +3489,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       button = document.createElement("button");
       button.type = "button";
       button.dataset.x2imgFilter = "1";
-      button.title = "收藏、稍后阅读与快捷过滤";
+      button.title = ui("复制与导出、快捷过滤", "Copy, export and filter");
       button.setAttribute("aria-label", button.title);
       button.setAttribute("aria-expanded", "false");
       // Lucide funnel.
@@ -4342,29 +4339,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     navInsertBeforeMore(root);
     syncNavSpot();
-  }
-
-  function mountLibraryNav() {
-    const more = findMoreNavItem();
-    if (!more) return;
-    const anchor = document.querySelector("[data-x2img-nav-spot]") || navItemRoot(more);
-    const existing = document.querySelector("[data-xink-nav-library]");
-    if (existing) {
-      if (existing.nextElementSibling !== anchor) anchor.before(existing);
-      return;
-    }
-    const root = navItemRoot(more).cloneNode(true);
-    root.dataset.xinkNavLibrary = "1";
-    replaceNavIcon(root, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v16H4zM12 4v16m4-15 4 15"/></svg>`);
-    replaceNavLabel(root, "阅读库");
-    const control = navControl(root);
-    for (const attr of ["href", "data-testid", "aria-expanded", "aria-haspopup"]) control.removeAttribute(attr);
-    control.dataset.xinkLibrary = "open";
-    control.title = "Xink 阅读库";
-    control.setAttribute("aria-label", control.title);
-    control.setAttribute("role", "button");
-    control.tabIndex = 0;
-    anchor.before(root);
   }
 
   function applyMediaGrid(article) {
@@ -5366,7 +5340,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function editingText() {
-    return document.querySelector("#xink-card-editor, #xink-library, #xink-analysis, #xink-media") || document.activeElement?.isContentEditable ||
+    return document.querySelector("#xink-card-editor, #xink-export, #xink-analysis, #xink-media") || document.activeElement?.isContentEditable ||
       document.activeElement?.closest("[data-xink-selection], [data-x2img-result]") ||
       document.activeElement?.matches("input, textarea, select, [data-x2img-ai-settings], [data-x2img-composer]");
   }
@@ -5600,7 +5574,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.34.1</small></div>
+      <div class="brand">Xink <small>v0.35.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -5665,7 +5639,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           <h3>${ui("媒体显示", "Display")}</h3>${toggle("mediaGrid", ui("多媒体网格视图", "Media grid"))}${toggle("unmaskAge", ui("本地去掉年龄遮罩", "Remove age covers locally"))}
         </section>
         <section data-page="reading">
-          <button class="link" data-xink-library="open">${ui("打开阅读库 · 收藏、稍后阅读与历史", "Open library · Saved, read later and history")}</button>
           <h3>${ui("时间线", "Timeline")}</h3>
           ${Object.entries(readingOptions).map(([key, name]) => toggle(key, ui(name, reading[key]))).join("")}
           <h3>${ui("聚光阅读", "Spotlight")}</h3>
@@ -5678,7 +5651,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <section data-page="data">
           <h3>${ui("使用统计", "Usage")}</h3><div data-stats></div><div data-usage></div><div data-history></div>
           <h3>${ui("配置备份", "Settings backup")}</h3>
-          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥和阅读历史仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, keys and reading history stay on this device.")}</p>
+          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, and keys stay on this device.")}</p>
           <label class="row">${ui("备份含作者和关键词。另附私人标签规则", "Backups include authors and keywords. Include private label rules")}<input type="checkbox" data-export-tags></label>
           <div class="tools"><button class="link" data-export>${panelIcon("download")}${ui("导出配置", "Export settings")}</button>
           <button class="link" data-import>${panelIcon("upload")}${ui("导入配置", "Import settings")}</button><input type="file" hidden accept=".json,application/json"></div>
@@ -5924,7 +5897,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
     const tweetSelector = 'article[data-testid="tweet"]';
-    const chrome = '#xink-queue-progress, [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-xink-nav-library], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
+    const chrome = '#xink-queue-progress, [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
     const route = () => `${location.pathname}${location.search}:${pageZone()}`;
     const counters = 'time, [data-testid="like"], [data-testid="unlike"], [data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"], [data-testid="bookmark"], [data-testid="removeBookmark"], a[href$="/analytics"]';
     let lastRoute = route();

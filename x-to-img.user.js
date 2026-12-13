@@ -3,10 +3,10 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.34.1
-// @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
-// @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
-// @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
+// @version      0.35.0
+// @description  贴文导出、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
+// @description:en Export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
+// @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -250,7 +250,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-spot .dock{position:absolute;right:16px;bottom:max(12px,env(safe-area-inset-bottom));z-index:4;display:flex;pointer-events:auto;}
     #x2img-spot .dock button.tbtn{border:0;border-radius:999px;padding:7px 14px;background:rgba(var(--pf),.92);color:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(139,152,165,.35);font:650 12px/1 TwitterChirp,"PingFang SC",sans-serif;}
     #x2img-spot[data-light="1"] .dock button.tbtn{box-shadow:inset 0 0 0 1px rgba(15,20,25,.12);}
-    [data-x2img-nav-spot],[data-xink-nav-library]{cursor:pointer;}
+    [data-x2img-nav-spot]{cursor:pointer;}
     [data-xink-watched][data-dark-watch] ::highlight(xink-words){background:#e9c966;color:#191100;}
     [data-xink-watched]{box-shadow:inset 3px 0 #1d9bf0;}
     ::highlight(xink-words){background:#ffe28c;color:#302200;}
@@ -263,11 +263,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-panel [data-rule-preview]>div{border-top:1px solid var(--line);padding:8px 0;}
     #x2img-panel [data-rule-stats]{display:block;color:var(--mute);font-size:14px;margin-top:4px;}
     #x2img-panel [data-rule-form] button[type=submit]{padding:0 18px;border-radius:24px;background:var(--ink);color:var(--paper);font-weight:700;}
-    :is(#xink-analysis,#xink-media,#xink-library){border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
-    @media(max-width:520px){:is(#xink-analysis,#xink-media,#xink-library){border-radius:0}}
-    :is(#xink-analysis,#xink-media,#xink-library)::backdrop{background:rgba(15,20,25,.48)}
+    :is(#xink-analysis,#xink-media,#xink-export){border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
+    @media(max-width:520px){:is(#xink-analysis,#xink-media,#xink-export){border-radius:0}}
+    :is(#xink-analysis,#xink-media,#xink-export)::backdrop{background:rgba(15,20,25,.48)}
     #xink-queue-progress{position:fixed;right:18px;bottom:24px;background:#006cb5;color:white;font:600 15px/1.4 TwitterChirp,sans-serif;border:0;cursor:pointer;padding:12px 18px;border-radius:30px;z-index:2147483645;}
-    #x2img-filter-menu [data-xink-library="open"]{border-bottom:1px solid #8395a645;color:#1d9bf0;}
+    #x2img-filter-menu [data-xink-export]{border-bottom:1px solid #8395a645;color:#1d9bf0;}
     [data-x2img-nav-spot] a,[data-x2img-nav-spot] button{color:inherit;text-decoration:none;}
     [data-x2img-nav-spot][data-on="1"],[data-x2img-nav-spot][data-on="1"] span{font-weight:700;}
   `;
@@ -2351,7 +2351,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function refreshNavigation() {
     document.querySelectorAll("[data-x2img-nav-settings]").forEach((el) => el.remove());
     mountNavSpot();
-    mountLibraryNav();
     if (spot.root && (!spot.sourceEl?.isConnected || !listRootTweets().includes(spot.sourceEl))) {
       const tweet = firstVisibleTweet();
       if (tweet) applyTweetBand(tweet, { snap: false });
@@ -3377,11 +3376,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       menu.append(entry);
       return entry;
     }
-    for (const [action, title] of [["save", "收藏到 Xink"], ["later", "加入稍后阅读"], ["export", "复制与导出"], ["open", "打开阅读库"]]) {
-      if (!tweet.id && action !== "open") continue;
-      const entry = item(title, () => {});
-      entry.dataset.xinkLibrary = action;
-      entry.dataset.tweetId = tweet.id;
+    if (tweet.id) {
+      const entry = item(ui("复制与导出", "Copy and export"), () => {});
+      Object.assign(entry.dataset, { xinkExport: "", tweetId: tweet.id, theme: panelTheme(), lang: settings.uiLanguage });
     }
     if (tweet.id && handle) {
       const entry = item(ui(`@${handle} 的翻译偏好`, `Translation for @${handle}`), () => {});
@@ -3492,7 +3489,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       button = document.createElement("button");
       button.type = "button";
       button.dataset.x2imgFilter = "1";
-      button.title = "收藏、稍后阅读与快捷过滤";
+      button.title = ui("复制与导出、快捷过滤", "Copy, export and filter");
       button.setAttribute("aria-label", button.title);
       button.setAttribute("aria-expanded", "false");
       // Lucide funnel.
@@ -4342,29 +4339,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     navInsertBeforeMore(root);
     syncNavSpot();
-  }
-
-  function mountLibraryNav() {
-    const more = findMoreNavItem();
-    if (!more) return;
-    const anchor = document.querySelector("[data-x2img-nav-spot]") || navItemRoot(more);
-    const existing = document.querySelector("[data-xink-nav-library]");
-    if (existing) {
-      if (existing.nextElementSibling !== anchor) anchor.before(existing);
-      return;
-    }
-    const root = navItemRoot(more).cloneNode(true);
-    root.dataset.xinkNavLibrary = "1";
-    replaceNavIcon(root, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v16H4zM12 4v16m4-15 4 15"/></svg>`);
-    replaceNavLabel(root, "阅读库");
-    const control = navControl(root);
-    for (const attr of ["href", "data-testid", "aria-expanded", "aria-haspopup"]) control.removeAttribute(attr);
-    control.dataset.xinkLibrary = "open";
-    control.title = "Xink 阅读库";
-    control.setAttribute("aria-label", control.title);
-    control.setAttribute("role", "button");
-    control.tabIndex = 0;
-    anchor.before(root);
   }
 
   function applyMediaGrid(article) {
@@ -5366,7 +5340,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function editingText() {
-    return document.querySelector("#xink-card-editor, #xink-library, #xink-analysis, #xink-media") || document.activeElement?.isContentEditable ||
+    return document.querySelector("#xink-card-editor, #xink-export, #xink-analysis, #xink-media") || document.activeElement?.isContentEditable ||
       document.activeElement?.closest("[data-xink-selection], [data-x2img-result]") ||
       document.activeElement?.matches("input, textarea, select, [data-x2img-ai-settings], [data-x2img-composer]");
   }
@@ -5600,7 +5574,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.34.1</small></div>
+      <div class="brand">Xink <small>v0.35.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -5665,7 +5639,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           <h3>${ui("媒体显示", "Display")}</h3>${toggle("mediaGrid", ui("多媒体网格视图", "Media grid"))}${toggle("unmaskAge", ui("本地去掉年龄遮罩", "Remove age covers locally"))}
         </section>
         <section data-page="reading">
-          <button class="link" data-xink-library="open">${ui("打开阅读库 · 收藏、稍后阅读与历史", "Open library · Saved, read later and history")}</button>
           <h3>${ui("时间线", "Timeline")}</h3>
           ${Object.entries(readingOptions).map(([key, name]) => toggle(key, ui(name, reading[key]))).join("")}
           <h3>${ui("聚光阅读", "Spotlight")}</h3>
@@ -5678,7 +5651,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <section data-page="data">
           <h3>${ui("使用统计", "Usage")}</h3><div data-stats></div><div data-usage></div><div data-history></div>
           <h3>${ui("配置备份", "Settings backup")}</h3>
-          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥和阅读历史仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, keys and reading history stay on this device.")}</p>
+          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, and keys stay on this device.")}</p>
           <label class="row">${ui("备份含作者和关键词。另附私人标签规则", "Backups include authors and keywords. Include private label rules")}<input type="checkbox" data-export-tags></label>
           <div class="tools"><button class="link" data-export>${panelIcon("download")}${ui("导出配置", "Export settings")}</button>
           <button class="link" data-import>${panelIcon("upload")}${ui("导入配置", "Import settings")}</button><input type="file" hidden accept=".json,application/json"></div>
@@ -5924,7 +5897,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
     const tweetSelector = 'article[data-testid="tweet"]';
-    const chrome = '#xink-queue-progress, [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-xink-nav-library], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
+    const chrome = '#xink-queue-progress, [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
     const route = () => `${location.pathname}${location.search}:${pageZone()}`;
     const counters = 'time, [data-testid="like"], [data-testid="unlike"], [data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"], [data-testid="bookmark"], [data-testid="removeBookmark"], a[href$="/analytics"]';
     let lastRoute = route();
@@ -6115,7 +6088,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 })();
 
-/* Bundled from extension/translation.js, cache.js, summary.js, analysis.js, filter.js, reading.js, library-store.js, library.js and composer.js by extension/prepare.sh */
+/* Bundled from extension/translation.js, cache.js, summary.js, analysis.js, filter.js, reading.js, export.js and composer.js by extension/prepare.sh */
 (() => {
 // Shared by the extension worker, isolated content script and userscript sandbox.
 const X2Translation = (() => {
@@ -8648,281 +8621,19 @@ function initReadingTranslation(options) {
   return { configure, refreshTerms, existing, language, sameLanguage };
 }
 
-// Only the extension worker and the userscript sandbox read the library.
-const XinkLibraryStore = (() => {
-  "use strict";
-  const key = "xink-library-v1";
-  const visitKey = "xink-visits-v1";
-  const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
-  const day = 86400000;
-  const expiry = [7, 30, 90];
-  const states = ["", "unread", "read", "archived"];
-  const defaultTemplate = "# {author}\n\n{date}\n\n{summary}\n\n{text}\n\n{translation}\n\n{note}\n\n{url}";
-  const empty = () => ({ entries: {}, history: {}, enabled: false, days: 30, epoch: "", template: defaultTemplate });
-  const fields = { author: 300, handle: 50, date: 60, text: 500000, group: 100, tags: 500, note: 10000,
-    summary: 100000, translation: 500000 };
-
-  function check(condition) {
-    if (!condition) throw new Error("阅读库数据格式有误");
-  }
-
-  function clean(item) {
-    check(item && typeof item.id === "string" && /^\d{1,25}$/.test(item.id));
-    const entry = { id: item.id };
-    for (const [name, max] of Object.entries(fields)) {
-      const value = item[name] ?? "";
-      check(typeof value === "string" && value.length <= max);
-      entry[name] = value;
-    }
-    check(/^\w{0,30}$/.test(entry.handle));
-    entry.url = `https://x.com/${entry.handle || "i"}/status/${entry.id}`;
-    return entry;
-  }
-
-  function savedEntry(item) {
-    const entry = clean(item);
-    check(typeof item.starred === "boolean" && states.includes(item.status) && (item.starred || item.status));
-    check(Number.isFinite(item.progress) && item.progress >= 0 && item.progress <= 1);
-    check(Number.isSafeInteger(item.saved) && item.saved > 0 && item.saved < 8640000000000000);
-    return { ...entry, starred: item.starred, status: item.status, progress: item.progress,
-      saved: item.saved, revision: crypto.randomUUID() };
-  }
-
-  function change(data, action, now) {
-    const { type, id } = action;
-    const entry = data.entries[id];
-    const policy = () => ({ enabled: data.enabled, days: data.days, epoch: data.epoch });
-    let changed = false;
-    function expire() {
-      for (const [postId, visit] of Object.entries(data.history)) {
-        if (now - visit.visited >= data.days * day) {
-          delete data.history[postId];
-          changed = true;
-        }
-      }
-    }
-    expire();
-    if (type === "policy") return { changed, result: policy() };
-    if (type === "list") return { changed, result: data };
-    if (type === "visit") {
-      if (!data.enabled || action.epoch !== data.epoch) return { changed, result: false };
-      const post = clean(action.post);
-      data.history[post.id] = { ...post, visited: now };
-      const visits = Object.values(data.history).sort((a, b) => a.visited - b.visited);
-      let size = bytes(data.history);
-      while (visits.length > 1000 || size > 2 * 1024 * 1024) {
-        const oldest = visits.shift();
-        size -= bytes(oldest);
-        delete data.history[oldest.id];
-      }
-    } else if (type === "history" || type === "clear-history") {
-      if (type === "clear-history") data.history = {};
-      else {
-        check(expiry.includes(action.days) && typeof action.enabled === "boolean");
-        data.days = action.days;
-        data.enabled = action.enabled;
-        expire();
-      }
-      data.epoch = crypto.randomUUID();
-      return { changed: true, result: policy() };
-    } else if (type === "import") {
-      const backup = action.backup;
-      check(backup?.format === "xink-library-v1" && Array.isArray(backup.entries));
-      const items = backup.entries.map(savedEntry);
-      let count = 0;
-      for (const item of items) {
-        if (data.entries[item.id]) continue;
-        data.entries[item.id] = item;
-        count++;
-      }
-      return { changed: count > 0 || changed, result: count };
-    } else if (type === "template") {
-      check(typeof action.value === "string" && action.value.length <= 4000);
-      data.template = action.value.trim() || defaultTemplate;
-    } else if (type === "later") {
-      const post = clean(action.post);
-      const old = data.entries[post.id];
-      if (old?.status) return { changed, result: false };
-      data.entries[post.id] = savedEntry({ starred: false, saved: now, ...post, ...old, status: "unread", progress: 0 });
-    } else {
-      check(typeof id === "string" && /^\d{1,25}$/.test(id));
-      if (entry?.revision !== action.revision) throw new Error("记录已更新，请重新打开后再试");
-      if (type === "save") {
-        check(action.item.id === id);
-        data.entries[id] = savedEntry({ ...action.item, saved: entry?.saved || now, progress: entry?.progress || 0 });
-      } else if (type === "delete" && entry) {
-        delete data.entries[id];
-      } else if (type === "progress" && entry?.status) {
-        check(Number.isFinite(action.value) && action.value >= 0 && action.value <= 1);
-        entry.progress = action.value;
-        entry.revision = crypto.randomUUID();
-        if (action.value === 1 && entry.status === "unread") entry.status = "read";
-        return { changed: true, result: entry.revision };
-      } else throw new Error("记录已移除");
-    }
-    return { changed: true, result: true };
-  }
-
-  async function request(action) {
-    const extension = typeof GM_getValue !== "function";
-    const run = async () => {
-      const get = async name => extension ? (await chrome.storage.local.get(name))[name] : GM_getValue(name, null);
-      const set = async (name, value) => extension ? chrome.storage.local.set({ [name]: value }) : GM_setValue(name, value);
-      const historyOnly = ["policy", "visit", "history", "clear-history"].includes(action.type);
-      let visits = await get(visitKey);
-      let saved;
-      if (!visits || !historyOnly) saved = await get(key);
-      if (!visits) {
-        const { enabled, days, epoch, history } = { ...empty(), ...saved };
-        visits = { enabled, days, epoch, history };
-        if (extension && saved?.history) {
-          // Replace the legacy blob atomically. Duplicating history temporarily
-          // could exceed the storage quota and prevent opening the library.
-          saved = { entries: saved.entries, template: saved.template };
-          await chrome.storage.local.set({ [key]: saved, [visitKey]: visits });
-        } else {
-          // Userscript managers can write just one key at a time.
-          await set(visitKey, visits);
-        }
-      }
-      if (saved?.history) {
-        saved = { entries: saved.entries, template: saved.template };
-        await set(key, saved);
-      }
-      const data = { ...empty(), ...saved, ...visits, entries: { ...saved?.entries } };
-      if (action.type === "progress" && data.entries[action.id]) data.entries[action.id] = { ...data.entries[action.id] };
-      const { changed, result } = change(data, action, Date.now());
-      if (changed) {
-        const { history, enabled, days, epoch, entries, template } = data;
-        if (historyOnly || action.type === "list") await set(visitKey, { history, enabled, days, epoch });
-        else {
-          const library = { entries, template };
-          const size = bytes(library);
-          if (size > 6 * 1024 * 1024 && (!saved || size > bytes(saved))) throw new Error("阅读库超过 6 MiB，请导出并清理后重试");
-          await set(key, library);
-        }
-      }
-      return result;
-    };
-    return globalThis.navigator?.locks ? navigator.locks.request(key, run) : run();
-  }
-
-  return { request };
-})();
-
-// Private, page-local UI. Pass only post snapshots and explicit edits to storage.
-function initLibrary(options) {
+// Single-post export runs in the isolated world. Only the custom template persists.
+function initPostExport(options) {
   "use strict";
   const { extension, summaries, reading, notify } = options;
-  if (!extension && typeof GM_getValue !== "function") return;
-  const statusNames = { unread: "未读", read: "已读", archived: "已归档" };
-  const tabs = { saved: "收藏", later: "稍后阅读", history: "阅读历史" };
-  const formats = { text: "纯文本", markdown: "Markdown", bilingual: "双语 Markdown", summary: "摘要与原文", custom: "自定义模板", json: "JSON" };
-  const incognito = extension ? chrome.extension?.inIncognitoContext : typeof GM_info !== "undefined" && GM_info.isIncognito;
-  let dialog;
-  let policy;
-  let lastVisit = "";
-  let visitTimer;
-  let tracking = false;
-  let policyRequest = 0;
+  const defaultTemplate = "# {author}\n\n{date}\n\n{summary}\n\n{text}\n\n{translation}\n\n{url}";
+  let active = false;
 
-  async function store(type, params = {}) {
-    const action = { type, ...params };
-    if (!extension) return XinkLibraryStore.request(action);
-    const response = await chrome.runtime.sendMessage({ type: "xink-library", action });
-    if (!response || response.error) throw new Error(response?.error || "无法连接阅读库");
-    return response.result;
-  }
-
-  function detailId() {
-    return location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1] || "";
-  }
-
-  function scheduleVisit() {
-    const id = detailId();
-    if (id !== lastVisit) lastVisit = "";
-    if (incognito || !policy?.enabled || document.hidden || !id || lastVisit === id || visitTimer) return;
-    visitTimer = setTimeout(async () => {
-      visitTimer = null;
-      if (detailId() !== id) return scheduleVisit();
-      if (!policy.enabled || document.hidden) return;
-      const article = document.querySelector(`article[data-xink-post="${id}"]:not([data-x2img-folded])`);
-      if (!article) return;
-      const own = selector => [...article.querySelectorAll(selector)].find(node =>
-        node.closest("article") === article && !node.closest('[data-testid="quoteTweet"]'));
-      const time = own("time");
-      const handle = time?.closest("a")?.pathname.match(/^\/(\w+)\/status\//)?.[1] || article.dataset.xinkAuthor || "";
-      const body = own('[data-xink-full], [data-testid="twitterArticleRichTextView"], .x-article-body') || own('[data-testid="tweetText"]');
-      if (!body && !time) return;
-      const name = own('[data-testid="User-Name"]');
-      const post = { id, handle, author: name?.querySelector("a")?.textContent.trim().slice(0, 300) || handle,
-        date: time?.dateTime || "", text: (body?.textContent || "").slice(0, 3000) };
-      lastVisit = id;
-      try { await store("visit", { post, epoch: policy.epoch }); }
-      catch { notify("阅读历史保存失败，请检查本地存储空间"); }
-    }, 400);
-  }
-  const observer = new MutationObserver(scheduleVisit);
-  function configureHistory(next) {
-    policyRequest++;
-    policy = next;
-    if (next.enabled !== tracking) {
-      tracking = next.enabled;
-      if (tracking) observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-xink-post"] });
-      else observer.disconnect();
-    }
-    scheduleVisit();
-  }
-  async function refreshPolicy() {
-    const request = ++policyRequest;
-    try {
-      const next = await store("policy");
-      if (request === policyRequest) configureHistory(next);
-    }
-    catch { notify("无法读取本机阅读历史设置"); }
-  }
-  window.navigation?.addEventListener("currententrychange", scheduleVisit);
-  window.addEventListener("popstate", scheduleVisit);
-  window.addEventListener("pagehide", () => { clearTimeout(visitTimer); visitTimer = null; });
-  setInterval(() => { if (!document.hidden) refreshPolicy(); }, 3600000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPolicy(); });
-  if (!extension && typeof GM_addValueChangeListener === "function") {
-    GM_addValueChangeListener("xink-visits-v1", (_, before, after, remote) => {
-      if (remote && before?.epoch !== after?.epoch) refreshPolicy();
-    });
-  }
-  if (extension) chrome.runtime.onMessage.addListener(message => {
-    if (message?.type === "xink-refresh-history") refreshPolicy();
-  });
-  refreshPolicy();
-
-  function download(name, content) {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([content], { type: name.endsWith(".json") ? "application/json" : "text/plain;charset=utf-8" }));
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-  }
-
-  function formatPost(post, format, template) {
-    const { author, handle, date, text, url, translation, summary, note } = post;
-    const title = [author, handle && `@${handle}`].filter(Boolean).join(" ");
-    const labels = [post.group, post.tags].filter(Boolean).join(" · ");
-    if (format === "json") return JSON.stringify(post, null, 2);
-    if (format === "custom") {
-      const fields = { author: title, handle, date, text, url, translation, summary, note, group: post.group, tags: post.tags };
-      let length = 0;
-      return template.replace(/\{(\w+)\}/g, (match, name) => {
-        const value = Object.hasOwn(fields, name) ? fields[name] || "" : match;
-        length += value.length;
-        if (length > 3000000) throw new Error("模板生成的内容过长，请减少重复字段");
-        return value;
-      });
-    }
-    if (format === "text") return [title, date, text, labels, note, url].filter(Boolean).join("\n\n");
-    return [`# ${title || "X"}`, date, format === "summary" && `## AI 摘要\n\n${summary}`,
-      `## 原文\n\n${text}`, format === "bilingual" && `## 译文\n\n${translation}`,
-      labels, note && `## 备注\n\n${note}`, url].filter(Boolean).join("\n\n");
+  async function templateStore(value) {
+    if (extension) return chrome.runtime.sendMessage({ type: "xink-export-template", value });
+    if (value === undefined) return typeof GM_getValue === "function" ? GM_getValue("xink-export-template-v1", "") : "";
+    if (typeof GM_setValue !== "function") return false;
+    GM_setValue("xink-export-template-v1", value);
+    return true;
   }
 
   async function capture(button) {
@@ -8934,7 +8645,7 @@ function initLibrary(options) {
     let post;
     if (control) {
       post = await summaries.readPost(control, AbortSignal.timeout(5000));
-      if (post.truncated) throw new Error("请打开贴文详情后保存完整正文");
+      if (post.truncated) throw new Error("请打开贴文详情后导出完整正文");
       if (post.id !== id || !post.text?.trim()) throw new Error("读取正文失败，请重试");
     } else {
       const time = article.querySelector("time");
@@ -8951,420 +8662,118 @@ function initLibrary(options) {
       summary: summaries.existing(control, text), translation: source && reading.existing(source, text) || "" };
   }
 
-  async function activate(event) {
-    const button = event.target.closest?.("[data-xink-library]");
-    if (!event.isTrusted || !button || dialog || (event.type === "keydown" && !["Enter", " "].includes(event.key))) return;
-    if (event.type === "keydown" && button.tagName === "BUTTON") return;
-    event.preventDefault();
-    const action = button.dataset.xinkLibrary;
-    const returnFocus = button.closest("#x2img-filter-menu") ? document.querySelector('[data-x2img-filter][aria-expanded="true"]') : button;
-    try {
-      if (action === "open") return await open(action, null, returnFocus);
-      const post = await capture(button);
-      if (action === "later") {
-        const added = await store("later", { post: { ...post, summary: "", translation: "" } });
-        notify(added ? "已加入稍后阅读" : "已在稍后阅读中");
-      } else await open(action, post, returnFocus);
-    } catch (error) { notify(error.message); }
+  function formatPost(post, format, template, english) {
+    const { author, handle, date, text, url, translation, summary } = post;
+    const title = [author, handle && `@${handle}`].filter(Boolean).join(" ");
+    if (format === "json") return JSON.stringify(post, null, 2);
+    if (format === "custom") {
+      const fields = { author: title, handle, date, text, url, translation, summary };
+      let length = 0;
+      return template.replace(/\{(\w+)\}/g, (match, name) => {
+        const value = Object.hasOwn(fields, name) ? fields[name] || "" : match;
+        length += value.length;
+        if (length > 3000000) throw new Error(english ? "Template result too long" : "模板生成的内容过长，请减少重复字段");
+        return value;
+      });
+    }
+    if (format === "text") return [title, date, text, url].filter(Boolean).join("\n\n");
+    return [`# ${title || "X"}`, date, format === "summary" && `## ${english ? "AI summary" : "AI 摘要"}\n\n${summary}`,
+      `## ${english ? "Original" : "原文"}\n\n${text}`, format === "bilingual" && `## ${english ? "Translation" : "译文"}\n\n${translation}`,
+      url].filter(Boolean).join("\n\n");
   }
-  document.addEventListener("click", activate, true);
-  document.addEventListener("keydown", activate, true);
 
-  const css = `
-    :host{--ink:#0f1419;--paper:#fff;--muted:#536471;--rule:#cfd9de;--blue:#0069b2;--hover:#1d9bf016;color-scheme:light}
-    :host([data-dark]){--ink:#eff3f4;--paper:#15202b;--muted:#a7b6c2;--rule:#40505e;--blue:#64bcff;color-scheme:dark}
-    :host([data-black]){--paper:#000;--rule:#333639}
-    *{box-sizing:border-box}
-    main{display:flex;flex-direction:column;width:min(660px,96vw);height:min(800px,92dvh);color:var(--ink);background:var(--paper);font:15px/1.55 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
-    header,nav,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    header{padding:12px 16px;border-bottom:1px solid var(--rule)}
-    h2{font-size:20px;line-height:1.4;margin:0;flex:1}
-    button,a{min-height:44px;cursor:pointer;font:inherit;color:var(--blue);text-decoration:none;font-weight:600;background:transparent;border:0;border-radius:22px;padding:7px 12px}
-    button:hover,a:hover{background:var(--hover)}
-    header button{font-size:20px;line-height:1}
-    button.primary{background:var(--ink);color:var(--paper)}
-    button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -3px #1d9bf0;border-radius:0}
-    nav{justify-content:space-evenly;border-bottom:1px solid var(--rule);gap:0}
-    nav button{color:var(--muted);padding:12px}
-    button.danger{color:#eb3653}
-    button:disabled{opacity:.55;cursor:default}
-    fieldset{padding:0;margin:0;border:0;min-width:0}
-    label{display:block;font-weight:600;margin:12px 0 6px}
-    label:has(input[type=checkbox]){display:flex;align-items:center;min-height:44px;gap:6px;margin:0}
-    input,textarea,select{font:inherit;color:inherit;background:var(--paper);max-width:100%;min-width:0;border:1px solid var(--rule);padding:9px 10px;border-radius:12px;accent-color:#1d9bf0}
-    input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid #1d9bf0}
-    textarea,input:not([type=checkbox]){width:100%;font-weight:400}textarea{display:block;resize:vertical}
-    .row>*{flex:1 1 120px}.row>button,.row>a{flex:0 0 auto}
-    article .row{gap:4px}article .row select{flex:0 1 auto;padding:6px 8px;font-size:14px}
-    article .row button,article .row a{font-size:14px;padding-inline:7px}
-    .bar input[type=search]{flex:2 1 160px;border-radius:22px;padding-inline:15px}
-    .bar .row:first-child select{flex:1 1 90px}
-    .bar{padding:12px 18px;border-bottom:1px solid var(--rule)}
-    section{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 18px 16px}
-    section:focus{outline:none}
-    article{padding:14px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
-    article>button{display:block;text-align:start;font-size:16px;font-weight:400;color:inherit;padding:6px 0;width:100%;border-radius:6px}
-    small,.hint{display:block;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
-    footer{padding:10px 16px;border-top:1px solid var(--rule)}
-    output{padding:0 16px;color:var(--blue);overflow-wrap:anywhere}
-    pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;line-height:1.7;user-select:text}
-    .reader{font-size:17px;line-height:1.8}
-    [hidden],:is(nav,footer,.bar,output):empty{display:none!important}
-    @media(max-width:460px){main{height:100dvh;width:100vw}footer,header,.bar{padding:8px 10px}button,a{padding:7px 9px}section{padding-inline:14px}nav button{padding:10px 6px}input,textarea{font-size:16px}}
-  `;
-
-  async function open(action, post, returnFocus) {
-    const initial = await store("list");
-    if (dialog) return;
+  function open(post, saved, button, returnFocus) {
+    const english = button.dataset.lang === "en";
+    const tr = (zh, en) => english ? en : zh;
     const host = document.createElement("dialog");
-    host.id = "xink-library";
-    host.setAttribute("aria-label", "Xink 阅读库");
-    const background = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.slice(0, 3).map(Number);
+    host.id = "xink-export";
+    host.setAttribute("aria-label", tr("复制与导出", "Copy and export"));
     const privateRoot = document.createElement("div");
-    privateRoot.toggleAttribute("data-dark", background?.[0] < 128);
-    privateRoot.toggleAttribute("data-black", background?.every(channel => channel < 10));
     const root = privateRoot.attachShadow({ mode: "closed" });
-    root.innerHTML = `<style>${css}</style><main>
-      <header><button aria-label="返回" hidden>←</button><h2></h2><button aria-label="关闭">✕</button></header>
-      <nav></nav><fieldset class="bar"></fieldset><section tabindex="0"></section><output role="status"></output><footer></footer>
-      </main>`;
+    privateRoot.dataset.theme = button.dataset.theme;
+    root.innerHTML = `<style>
+      :host{--ink:#0f1419;--paper:#fff;--muted:#536471;--rule:#cfd9de;color-scheme:light}
+      :host([data-theme=dim]),:host([data-theme=black]){--ink:#eff3f4;--paper:#15202b;--muted:#a7b6c2;--rule:#40505e;color-scheme:dark}
+      :host([data-theme=black]){--paper:#000;--rule:#333639}
+      *{box-sizing:border-box}
+      main{display:flex;flex-direction:column;width:min(660px,96vw);max-height:92dvh;color:var(--ink);background:var(--paper);font:15px/1.55 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
+      header,footer{display:flex;align-items:center;gap:12px;padding:10px 18px}
+      header{border-bottom:1px solid var(--rule);font-size:20px;font-weight:700;justify-content:space-between}
+      footer{border-top:1px solid var(--rule);justify-content:end}
+      section{padding:16px 18px;overflow:auto;overscroll-behavior:contain}
+      select,textarea,button{font:inherit;min-height:44px;color:inherit;background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:8px 12px}
+      select,textarea{width:100%}textarea{resize:vertical;margin-top:12px}
+      button{cursor:pointer;min-width:44px;font-weight:700;border-radius:24px}button:hover{background:#1d9bf01a}
+      header button{border:none}footer button:last-child{background:var(--ink);color:var(--paper)}button:disabled{opacity:.5}
+      pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;line-height:1.7;user-select:text}
+      small,output{font-size:14px;color:var(--muted);overflow-wrap:anywhere}output{flex:1}
+      @media(max-width:520px){main{width:100vw;height:100dvh;max-height:100dvh}section{flex:1}}
+    </style><main><header>${tr("复制与导出", "Copy and export")}<button aria-label="${tr("关闭", "Close")}">✕</button></header>
+      <section><select aria-label="${tr("导出格式", "Export format")}"></select>
+      <label hidden><textarea maxlength="4000" rows="5" aria-label="${tr("自定义模板", "Custom template")}"></textarea>
+      <small>{author} {handle} {date} {text} {translation} {summary} {url}</small></label><pre dir="auto"></pre></section>
+      <footer><output role="status"></output><button>${tr("下载", "Download")}</button><button>${tr("复制", "Copy")}</button></footer></main>`;
     host.append(privateRoot);
-    dialog = host;
-    const [back, close] = root.querySelectorAll("header button");
-    const nav = root.querySelector("nav");
-    const bar = root.querySelector("fieldset");
-    const body = root.querySelector("section");
-    const footer = root.querySelector("footer");
+    const [close, download, copy] = root.querySelectorAll("button");
+    const format = root.querySelector("select");
+    const template = root.querySelector("textarea");
+    const preview = root.querySelector("pre");
     const output = root.querySelector("output");
-    let data = initial;
-    let tab = "saved";
-    let query = "", group = "", date = "", status = "";
-    let finish;
-    let progressWrite = Promise.resolve();
-    let busy = false;
-    let view = 0;
-    const report = error => { output.textContent = error.message || "保存失败，请检查本机存储空间"; };
-    const clear = () => {
-      finish?.();
-      finish = null;
+    const formats = { text: tr("纯文本", "Plain text"), markdown: "Markdown", bilingual: tr("双语 Markdown", "Bilingual Markdown"),
+      summary: tr("摘要与原文", "Summary and original"), custom: tr("自定义模板", "Custom template"), json: "JSON" };
+    for (const [key, label] of Object.entries(formats)) format.add(new Option(label, key));
+    format.querySelector('[value=bilingual]').disabled = !post.translation;
+    format.querySelector('[value=summary]').disabled = !post.summary;
+    template.value = saved || defaultTemplate;
+    function refresh() {
+      template.parentElement.hidden = format.value !== "custom";
+      output.textContent = "";
+      try { preview.textContent = formatPost(post, format.value, template.value, english); }
+      catch (error) { preview.textContent = ""; output.textContent = error.message; }
+      copy.disabled = download.disabled = !preview.textContent.trim();
+    }
+    template.oninput = format.onchange = refresh;
+    copy.onclick = download.onclick = async event => {
+      if (!event.isTrusted) return;
+      const custom = format.value === "custom" ? template.value : null;
+      try {
+        if (event.currentTarget === copy) {
+          await navigator.clipboard.writeText(preview.textContent);
+          output.textContent = tr("已复制", "Copied");
+        } else {
+          const ext = format.value === "json" ? "json" : format.value === "text" ? "txt" : "md";
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(new Blob([preview.textContent], { type: ext === "json" ? "application/json" : "text/plain;charset=utf-8" }));
+          link.download = `xink-${post.id}.${ext}`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+        }
+        if (custom !== null && !await templateStore(custom)) output.textContent = tr("模板保存失败", "Template not saved");
+      } catch (error) { output.textContent = error.message; }
     };
+    close.onclick = () => host.close();
+    host.addEventListener("keydown", event => event.stopPropagation());
     host.onclose = () => {
-      clear();
+      active = false;
       host.remove();
-      dialog = null;
       returnFocus?.focus({ preventScroll: true });
     };
-    close.onclick = () => { clear(); host.close(); };
-    host.oncancel = clear;
-    host.addEventListener("keydown", event => event.stopPropagation());
-    function screen(title, parent) {
-      clear();
-      view++;
-      root.querySelector("h2").textContent = title;
-      back.hidden = !parent;
-      back.onclick = parent || null;
-      for (const node of [nav, bar, body, output, footer]) node.replaceChildren();
-      body.onscroll = null;
-      body.scrollTop = 0;
-    }
-    function node(parent, tag, text, className) {
-      const el = document.createElement(tag);
-      if (text) el.textContent = text;
-      if (className) el.className = className;
-      parent.append(el);
-      return el;
-    }
-    function button(parent, title, run, style) {
-      const el = node(parent, "button", title, style);
-      el.onclick = async event => {
-        if (!event.isTrusted || busy) return;
-        try { await run(); } catch (error) { report(error); }
-      };
-      return el;
-    }
-    function select(parent, name, options, value) {
-      const el = node(parent, "select");
-      el.setAttribute("aria-label", name);
-      for (const [key, title] of Object.entries(options)) el.add(new Option(title, key));
-      el.value = value;
-      return el;
-    }
-    function check(parent, label, checked) {
-      const wrap = node(parent, "label");
-      const el = node(wrap, "input");
-      el.type = "checkbox";
-      el.checked = checked;
-      wrap.append(` ${label}`);
-      return el;
-    }
-    function link(parent, item) {
-      const a = node(parent, "a", "查看原帖");
-      a.href = item.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-    }
-    async function update(type, params, then) {
-      if (busy) return;
-      busy = true;
-      const here = view;
-      root.querySelector("main").inert = true;
-      try {
-        await progressWrite;
-        if (params.id) params.revision = data.entries[params.id]?.revision;
-        const result = await store(type, params);
-        data = await store("list");
-        if (here === view && host.open) then(result);
-      } catch (error) { report(error); }
-      finally { busy = false; root.querySelector("main").inert = false; }
-    }
-    function list() {
-      screen("阅读库");
-      for (const [key, label] of Object.entries(tabs)) {
-        button(nav, label, () => {
-          tab = key;
-          resetFilters();
-          list();
-        }).setAttribute("aria-pressed", String(tab === key));
-      }
-      const history = tab === "history";
-      const later = tab === "later";
-      const items = Object.values(history ? data.history : data.entries)
-        .filter(item => history || (later ? item.status : item.starred))
-        .sort((a, b) => history ? b.visited - a.visited : b.saved - a.saved);
-      const row = node(bar, "div", "", "row");
-      const search = node(row, "input");
-      search.type = "search";
-      search.placeholder = history ? "搜索作者或正文" : "搜索阅读库";
-      search.setAttribute("aria-label", history ? search.placeholder : "搜索全文、作者、标签或备注");
-      search.value = query;
-      search.oninput = () => { query = search.value; render(); };
-      if (history) {
-        const day = node(row, "input");
-        day.type = "date";
-        day.setAttribute("aria-label", "访问日期");
-        day.value = date;
-        day.onchange = () => { date = day.value; render(); };
-        const prefs = node(bar, "div", "", "row");
-        const enabled = check(prefs, "记录贴文详情", data.enabled);
-        const days = select(prefs, "保留时间", { 7: "保留 7 天", 30: "保留 30 天", 90: "保留 90 天" }, data.days);
-        enabled.onchange = days.onchange = () => {
-          if (+days.value < data.days && !confirm(`缩短至 ${days.value} 天会立即删除更早的记录，继续吗？`)) {
-            days.value = data.days;
-            return;
-          }
-          return update("history", { enabled: enabled.checked, days: +days.value }, next => {
-            configureHistory(next);
-            list();
-          });
-        };
-        button(prefs, "清空历史", () => {
-          if (!confirm("清空本机阅读历史？")) return;
-          lastVisit = detailId();
-          return update("clear-history", {}, next => { configureHistory(next); list(); });
-        }, "danger");
-        node(bar, "small", "仅记录详情页，最多 1000 条或 2 MiB。关闭后暂停新增。");
-      } else if (later) {
-        const filter = select(row, "阅读状态", { "": "全部状态", ...statusNames }, status);
-        filter.onchange = () => { status = filter.value; render(); };
-      } else {
-        const groups = [...new Set(items.map(item => item.group).filter(Boolean))];
-        if (!groups.includes(group)) group = "";
-        const filter = select(row, "分组", Object.fromEntries([["", "全部分组"], ...groups.map(name => [name, name])]), group);
-        filter.onchange = () => { group = filter.value; render(); };
-      }
-      function render() {
-        body.replaceChildren();
-        body.scrollTop = 0;
-        const matches = items.filter(item => {
-          if (group && item.group !== group || status && item.status !== status) return false;
-          if (date) {
-            const visit = new Date(item.visited);
-            const local = new Date(visit.getTime() - visit.getTimezoneOffset() * 60000);
-            if (local.toISOString().slice(0, 10) !== date) return false;
-          }
-          return [item.author, `@${item.handle}`, item.text, item.tags, item.group, item.note, item.summary, item.translation]
-            .join("\n").toLowerCase().includes(query.trim().toLowerCase());
-        });
-        if (!matches.length) node(body, "p", items.length ? "没有匹配的记录" : history ? "暂无阅读历史" : "从贴文的漏斗菜单收藏或加入稍后阅读。", "hint");
-        let offset = 0;
-        function more() {
-          for (const item of matches.slice(offset, offset + 40)) {
-            const card = node(body, "article");
-            const when = new Date(history ? item.visited : item.saved).toLocaleDateString();
-            node(card, "strong", `${item.author} @${item.handle}`);
-            node(card, "small", [when, item.group, item.tags, later && `${statusNames[item.status]} · ${Math.round(item.progress * 100)}%`].filter(Boolean).join(" · "));
-            button(card, (item.text || "媒体贴文").slice(0, 160), () => read(item, history));
-            const controls = node(card, "div", "", "row");
-            if (!history) button(controls, "编辑", () => edit(item));
-            if (later) {
-              const choice = select(controls, "更改阅读状态", statusNames, item.status);
-              choice.onchange = () => update("save", { id: item.id, revision: item.revision, item: { ...item, status: choice.value } }, list);
-            }
-            if (!history) button(controls, "复制与导出", () => exportPost(item));
-            link(controls, item);
-          }
-          offset += 40;
-          if (offset < matches.length) {
-            const next = button(body, "加载更多", () => { next.remove(); more(); });
-          }
-        }
-        more();
-      }
-      render();
-      if (history) return;
-      button(footer, "导出阅读库", () => {
-        const entries = Object.values(data.entries);
-        download("xink-library.json", JSON.stringify({ format: "xink-library-v1", entries }, null, 2));
-      });
-      const file = node(footer, "input");
-      file.type = "file";
-      file.hidden = true;
-      file.accept = ".json";
-      file.onchange = async () => {
-        const selected = file.files[0];
-        file.value = "";
-        if (!selected) return;
-        try {
-          if (selected.size > 20000000) throw new Error("文件超过 20 MB");
-          const backup = JSON.parse(await selected.text());
-          if (!file.isConnected || !confirm("合并收藏和稍后阅读？已存在的记录会跳过。")) return;
-          await update("import", { backup }, count => { list(); output.textContent = `已导入 ${count} 条`; });
-        } catch (err) { report(err); }
-      };
-      button(footer, "导入阅读库", () => file.click());
-    }
-
-    function read(item, history) {
-      screen(history ? "历史片段" : "阅读", list);
-      node(body, "h3", `${item.author} @${item.handle}`);
-      node(body, "small", item.date);
-      for (const [label, value] of [["摘要", item.summary], ["正文", item.text], ["译文", item.translation], ["备注", item.note]]) {
-        if (!value) continue;
-        node(body, "strong", label);
-        node(body, "pre", value, "reader").dir = "auto";
-      }
-      link(footer, item);
-      if (history) return;
-      button(footer, "编辑", () => edit(item));
-      button(footer, "复制与导出", () => exportPost(item));
-      if (!item.status) return;
-      let timer;
-      let last = item.progress;
-      const persist = () => {
-        clearTimeout(timer);
-        const height = body.scrollHeight - body.clientHeight;
-        const progress = height <= 1 || height - body.scrollTop <= 2 ? 1 : Math.max(0, body.scrollTop / height);
-        if (!body.clientHeight || progress === last) return;
-        last = item.progress = progress;
-        if (progress === 1 && item.status === "unread") item.status = "read";
-        progressWrite = progressWrite.then(async () => {
-          item.revision = await store("progress", { id: item.id, revision: item.revision, value: progress });
-        }).catch(error => notify(error.message));
-      };
-      body.scrollTop = item.progress * (body.scrollHeight - body.clientHeight);
-      body.onscroll = () => { clearTimeout(timer); timer = setTimeout(persist, 400); };
-      finish = persist;
-    }
-
-    function edit(item, snapshot) {
-      screen("编辑收藏", list);
-      node(body, "h3", `${item.author} @${item.handle}`);
-      node(body, "p", (item.text || "媒体贴文").slice(0, 180), "hint");
-      const flags = node(body, "div", "", "row");
-      const starred = check(flags, "收藏到 Xink", Boolean(snapshot || item.starred));
-      const later = select(flags, "稍后阅读", { "": "不加入稍后阅读", ...statusNames }, item.status || "");
-      function field(title, name, max) {
-        const el = node(node(body, "label", title), name === "note" ? "textarea" : "input");
-        el.value = item[name] || "";
-        el.maxLength = max;
-        if (name === "note") el.rows = 4;
-        return el;
-      }
-      const folder = field("分组", "group", 100);
-      const tags = field("标签（用逗号分隔）", "tags", 500);
-      const note = field("个人备注", "note", 10000);
-      const extra = {};
-      for (const [key, label] of [["translation", "译文"], ["summary", "摘要"]]) {
-        const value = snapshot?.[key] || item[key];
-        if (value) extra[key] = check(body, `保存${label}`, Boolean(item[key]));
-      }
-      button(footer, "保存", async () => {
-        if (!starred.checked && !later.value) throw new Error("请选择收藏或稍后阅读状态");
-        const next = { ...item, starred: starred.checked, group: folder.value.trim(), tags: tags.value.trim(),
-          note: note.value, status: later.value };
-        for (const [key, field] of Object.entries(extra)) next[key] = field.checked ? snapshot?.[key] || item[key] : "";
-        await update("save", { id: item.id, revision: item.revision, item: next }, () => {
-          tab = next.starred ? "saved" : "later";
-          resetFilters();
-          list();
-          output.textContent = "已保存到阅读库";
-        });
-      }, "primary");
-      if (item.revision) button(footer, "删除记录", () => {
-        if (confirm("从收藏和稍后阅读中删除这条记录及备注？")) return update("delete", { id: item.id, revision: item.revision }, list);
-      }, "danger");
-    }
-
-    function resetFilters() {
-      query = group = date = status = "";
-    }
-
-    function exportPost(item) {
-      screen("复制与导出", list);
-      const format = select(bar, "导出格式", formats, "text");
-      format.querySelector('[value=bilingual]').disabled = !item.translation;
-      format.querySelector('[value=summary]').disabled = !item.summary;
-      const includeNotes = check(bar, "包含个人备注、分组和标签", false);
-      includeNotes.parentElement.hidden = !(item.note || item.group || item.tags);
-      const custom = node(body, "label", "自定义模板");
-      const template = node(custom, "textarea");
-      template.maxLength = 4000;
-      template.rows = 5;
-      template.value = data.template;
-      node(custom, "small", "{author} {handle} {date} {text} {translation} {summary} {note} {group} {tags} {url}");
-      const preview = node(body, "pre");
-      const refresh = () => {
-        custom.hidden = format.value !== "custom";
-        output.textContent = "";
-        const exported = { ...item };
-        delete exported.revision;
-        if (!includeNotes.checked) {
-          delete exported.note;
-          delete exported.group;
-          delete exported.tags;
-        }
-        try { preview.textContent = formatPost(exported, format.value, template.value); }
-        catch (error) { preview.textContent = ""; report(error); }
-        for (const control of footer.children) control.disabled = !preview.textContent.trim();
-      };
-      template.oninput = format.onchange = includeNotes.onchange = refresh;
-      const remember = async () => {
-        if (format.value === "custom" && template.value !== data.template) {
-          await store("template", { value: template.value });
-          data.template = template.value;
-        }
-      };
-      button(footer, "复制", async () => {
-        await navigator.clipboard.writeText(preview.textContent);
-        output.textContent = "已复制";
-        await remember();
-      }, "primary");
-      button(footer, "下载", async () => {
-        const ext = format.value === "json" ? "json" : format.value === "text" ? "txt" : "md";
-        download(`xink-${item.id}.${ext}`, preview.textContent);
-        await remember();
-      });
-      refresh();
-    }
+    refresh();
     document.body.append(host);
-    if (post) {
-      const previous = data.entries[post.id];
-      const item = { ...previous, ...post, summary: previous?.summary || "", translation: previous?.translation || "" };
-      if (action === "save") edit(item, post);
-      else exportPost({ ...item, summary: post.summary || item.summary, translation: post.translation || item.translation });
-    } else list();
     host.showModal();
   }
+
+  document.addEventListener("click", async event => {
+    if (!event.isTrusted || active) return;
+    const button = event.target.closest?.("#x2img-filter-menu [data-xink-export]");
+    if (!button) return;
+    active = true;
+    const returnFocus = document.querySelector('[data-x2img-filter][aria-expanded="true"]');
+    try {
+      const [post, saved] = await Promise.all([capture(button), templateStore().catch(() => "")]);
+      open(post, saved, button, returnFocus);
+    } catch (error) { active = false; notify(error.message); }
+  }, true);
 }
 
 (() => {
@@ -11219,7 +10628,7 @@ function initLibrary(options) {
     notify("已添加到阅读语言术语表");
   }
   const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm, setAuthor, englishLanguages, englishProviders });
-  initLibrary({ extension, summaries, reading, notify });
+  initPostExport({ extension, summaries, reading, notify });
   // Only a physical click starts a card request. Re-read the posts from X rather
   // than accepting text, API settings or credentials from a page message.
   let cardRequest;

@@ -1850,7 +1850,7 @@
     notify("已添加到阅读语言术语表");
   }
   const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm, setAuthor, englishLanguages, englishProviders });
-  initLibrary({ extension, summaries, reading, notify });
+  initPostExport({ extension, summaries, reading, notify });
   // Only a physical click starts a card request. Re-read the posts from X rather
   // than accepting text, API settings or credentials from a page message.
   let cardRequest;

@@ -21,11 +21,9 @@ Automatic reading translation is off by default. Select bilingual or translation
 
 On a post detail page, click the numbered list icon beside the sparkles to summarize consecutive loaded posts by the same author in one request.
 
-## Local library
+## Copy and export
 
-Open the funnel menu to save a post, read later or copy and export it. The left navigation and Reading settings open your library. Search by group, tag, note or text. Save existing translations and summaries, resume reading, customize Markdown templates and transfer your library using JSON.
-
-Detail history is off by default. Save excerpts for 7, 30 or 90 days and pause or clear recording anytime. X accounts in the same installation share the local library.
+Use X bookmarks to save posts. The funnel’s Copy and export action supports plain text, Markdown, bilingual Markdown, summaries with the original text, JSON and custom templates. Translations and summaries must already be available on the page. Copying or downloading remembers the template locally.
 
 ## AI summaries and translation
 

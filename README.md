@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.34.1**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
+**v0.35.0**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -59,16 +59,9 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **追问**会发送原文、当前问题和最近三轮问答。关闭面板后清空对话。线程追问会包含参与总结的整组正文。
 - **拟回复**适用于单帖。选好语气和语言，点「生成回复」预览草稿。模型收到的是原帖和回复要求。可复制草稿，也可点「填入回复框」打开本帖的空白回复框，检查后自行发布。已有草稿时可手动粘贴。
 
-## 阅读库
+## 复制与导出
 
-点贴文「更多」旁的漏斗，选择「收藏到 Xink」「加入稍后阅读」或「复制与导出」。从 X 左侧的「阅读库」或「设置 → 阅读增强」打开本机阅读库。
-
-- **收藏**保存作者、时间、原文和原帖链接。可填写分组、标签和个人备注，按分组筛选或搜索全文。若本页已显示译文或摘要，保存时可勾选附带这些结果。
-- **稍后阅读**支持未读、已读和已归档。在库内点正文阅读，滚动后自动记录进度，下次打开恢复位置。读到底会标为已读。
-- **复制与导出**支持纯文本、Markdown、双语 Markdown、摘要与原文、JSON 和自定义模板。先生成译文或摘要即可使用相应格式。在自定义模板中可使用 `{author}`、`{handle}`、`{date}`、`{text}`、`{translation}`、`{summary}`、`{note}`、`{group}`、`{tags}` 和 `{url}`。复制或下载时记住模板。
-- **阅读历史默认关闭**。开启后记录打开的贴文详情、访问时间和最多 3000 个字符的正文片段，按作者、关键词或访问日期查找。保留 7、30 或 90 天，最多 1000 条。关闭后暂停记录，可单独清空历史。
-
-阅读库保存在当前脚本管理器或浏览器扩展中。同一安装内的 X 账号共用阅读库。单帖分享时勾选「包含个人备注、分组和标签」才会附上这些信息。使用「导出阅读库」备份收藏、稍后阅读、备注和已保存的译文与摘要。导入 JSON 时按贴文 ID 合并，保留本机已有记录。阅读历史与密钥独立存储。收藏、检索、导出均在本机完成。
+从贴文漏斗选择「复制与导出」，支持纯文本、Markdown、双语 Markdown、摘要与原文、JSON 和自定义模板。双语和摘要格式使用当前页面已有的译文或摘要。模板可用 `{author}`、`{handle}`、`{date}`、`{text}`、`{translation}`、`{summary}`、`{url}`，复制或下载后在本机记住模板。收藏请使用 X 自带的书签。
 
 ## 阅读增强
 
@@ -148,7 +141,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **时间线规则**　在「设置 → 内容净化」创建规则，或从贴文漏斗打开「时间线规则」预填作者。可选全部或单个分区。作者、两个正文关键词、贴文语言可选「全部满足」或「任一满足」，排除词优先。账号精确匹配，关键词忽略大小写和空白。高亮须匹配至少一个关键词。点「预览命中」可在保存前查看当前页面已加载的匹配贴文。选择「关注并高亮」「添加标签」或「折叠贴文」，保存后可编辑、停用或移除。折叠遵循过滤分区、白名单和误判放行，展开后可见标签。最多 80 条规则，每条关键词最多 80 个字符，纯文本标签最多 16 个 UTF-16 单元，每帖显示前三个不同标签。支持 CSS 高亮的浏览器会标出匹配文本，帖边蓝线标识关注内容。
 - **本地过滤**　按 X 的语言标记折叠或只显示所选语言，语言未知时保留。详情页可折叠重复表情、固定套话和引流回复。跨账号去重可选标准化正文相同、均衡（95%）或宽泛（85%）。这些开关默认关闭，均在本机判断。贴文漏斗可临时屏蔽作者或关键词 1 小时、24 小时或 7 天，在设置中可续期或解除。
 - **今日统计**　规则下方显示命中和「误判」放行次数。「数据管理」按原因汇总折叠与放行。临时展开不会记录为误判。
-- **标签与备份**　时间线标签独立于阅读库备注。标签和高亮仅用于页面显示，图卡、单帖分享、阅读库、历史及模型请求均使用原文。普通规则随偏好保存在本机，页面脚本可读取站点存储和显示的标签。导出配置含账号和关键词，需另行勾选才含私人标签规则。导入配置会覆盖普通规则。备份含标签规则时一并替换，未含标签规则时保留本机标签。需要回退时请使用升级前的备份。
+- **标签与备份**　标签和高亮仅用于页面显示，图卡、单帖分享及模型请求均使用原文。普通规则随偏好保存在本机，页面脚本可读取站点存储和显示的标签。导出配置含账号和关键词，需另行勾选才含私人标签规则。导入配置会覆盖普通规则。备份含标签规则时一并替换，未含标签规则时保留本机标签。需要回退时请使用升级前的备份。
 - **图片识别与解读**　先在「AI 助手」启用总结，分配支持图片的模型。在有配图的贴文点「漏斗 → AI 分析」，选择一张图和「识别文字」或「解读图片」。核对模型、域名和分享权限，点「发送并分析」。从 X 获取的图片上限 8 MiB，本机重新编码为长边不超过 1600 像素的 JPEG 后发给总结模型。识别结果可复制。若接口拒绝图片，请切换到支持视觉输入的模型。
 - **作者线程分析**　在详情主帖点「漏斗 → AI 分析」，选择作者线程。仅取当前页面连续、已加载且有正文的同作者贴文，遇到其他作者或折叠项停止。发送前会检查完整性，短线程另行确认。一次请求最多 50 条、合计 60000 个字符，超限会提示。结果按帖序号列出观点、依据、修正和未决问题。可取消请求，结果沿用本页缓存开关。
 - **模型用量**　在「AI 助手 → 模型用量」刷新或清除统计。按任务汇总自定义模型和混元的已发送、成功、失败、取消次数。Edge、本机翻译、缓存命中、模型列表和连接测试另行处理。只累加服务商返回的 tokens，缺失次数含失败和取消。明确被拦截的域名授权请求不计入统计。超时及浏览器无法区分发送阶段的网络错误计入失败，失败或取消仍可能产生费用，以服务商账单为准。统计只保存本机汇总，清除后智能过滤每日限额仍生效。
@@ -174,9 +167,8 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - 「通用设置」可切换中英文、跟随 X 或选用浅色、深色、纯黑。打开设置和聚光的快捷键可设为 Alt 加字母，也可关闭。聚光默认为 Alt+S。
 - 「内容净化」管理本地规则和过滤分区。「图卡与媒体」调整图卡、下载和文件名。「阅读增强」管理时间线与聚光。
 - 「数据管理」可查看当天过滤、AI 复核请求和本机已读数量，分别清理当前页缓存与已读记录。清缓存后再次总结可能产生新的请求，每日用量继续累计。
-- 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录及阅读历史留在本机。
+- 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录留在本机。
 
-阅读库收藏和稍后阅读共用 6 MiB 本地容量。历史独立保留最多 1000 条或 2 MiB，先到上限时淘汰最早的片段。缩短期限前会要求确认。扩展隐私窗口和能被脚本管理器标识的隐私窗口暂停记录。使用脚本管理器时，若无法识别隐私状态，可在阅读库关闭历史。普通偏好、阅读库、术语表分别导出。
 
 ## 本地开发
 
@@ -221,9 +213,7 @@ Choose separate providers for posts, replies and reading in Translation. Replies
 - Persistent reading translations are off by default. Keep results, matching hashes and timestamps for 1, 7 or 30 days, up to 30 MiB in the extension or 4 MiB in the userscript. Expired results are ignored and removed when their bucket is accessed. Clear them in Reading translation settings. Drafts, selections, posts with recognized protection markers and private or unidentified sessions skip persistence. Accounts sharing an installation share preferences and cache.
 - Optional fallback sends posts, selections, cards and drafts to up to two designated providers in order after rate limits, timeouts or service failures. Extra charges may apply. On-device to cloud fallback requires separate consent. Contextual replies, rewrites and back-translation stay with their selected provider.
 
-Open the funnel menu beside a post to save it, queue it for later or copy and export it. Find the library in the left navigation or Reading settings. Organize saved posts with groups, tags and notes. Save existing translations or summaries optionally. Reading resumes inside the library. Export text, Markdown, bilingual text, summaries or JSON, or customize the copy template. Library JSON backups merge by post ID and keep existing entries. All X accounts in one installation share local records.
-
-Detail history is off by default. When enabled, it stores up to 1,000 visits and excerpts of up to 3,000 characters for 7, 30 or 90 days. Search by author, keyword or visit date. Pause or clear it in the History tab. History holds up to 2 MiB. Saved items share 6 MiB. The extension and userscript managers that report private mode skip visits in private windows.
+Use X bookmarks to save posts. The funnel’s Copy and export action supports plain text, Markdown, bilingual Markdown, summaries with the original text, JSON and custom templates. Translations and summaries must already be available on the page. Copying or downloading remembers the template locally.
 
 Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts. Target-language entries override global terms. Import or export the glossary as JSON, or select text and choose 加术语 to save or replace a term for your reading language.
 
