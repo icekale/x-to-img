@@ -52,6 +52,7 @@ for (const extension of [false, true]) {
       if (typeof window === "undefined") {
         self.fetch = async (url, options) => {
           if (options.body) return Response.json(answer(options.body));
+          if (self.failMedia) throw new Error("offline");
           const result = new Response(image);
           Object.defineProperty(result, "url", { value: String(url) });
           return result;
@@ -60,7 +61,7 @@ for (const extension of [false, true]) {
       } else {
         window.GM_getValue = (key, fallback) => structuredClone(data[key] ?? fallback);
         window.GM_setValue = (key, value) => { data[key] = structuredClone(value); };
-        window.GM_xmlhttpRequest = req => req.onload(req.data ? { status: 200, responseText: JSON.stringify(answer(req.data)) } : { status: 200, response: image });
+        window.GM_xmlhttpRequest = req => self.failMedia ? req.onerror() : req.onload(req.data ? { status: 200, responseText: JSON.stringify(answer(req.data)) } : { status: 200, response: image });
       }
     });
     if (!extension) await page.addScriptTag({ content: inspect(await readFile(path.resolve(__dirname, "../x-to-img.user.js"), "utf8")) });
@@ -92,6 +93,27 @@ for (const extension of [false, true]) {
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth));
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
+    await page.locator("[data-x2img-filter]").first().click();
+    await page.locator("#x2img-filter-menu").getByText("媒体管理").click();
+    const media = page.locator("#xink-media");
+    await media.getByLabel("全选本页").check();
+    await media.getByText("已选 2 项").waitFor();
+    assert.ok(await media.evaluate(node => node.scrollWidth <= node.clientWidth));
+    const [archive] = await Promise.all([page.waitForEvent("download", { timeout: 6000 }), media.getByText("下载选中项 ZIP").click()]);
+    const bytes = await readFile(await archive.path());
+    assert.equal(bytes.readUInt32LE(0), 0x04034b50);
+    assert.equal(bytes.readUInt16LE(bytes.length - 12), 2);
+    await media.getByText("已交给浏览器").waitFor();
+    await media.getByText("清除已交付").click();
+    await api.evaluate(() => { self.failMedia = true; });
+    await media.locator(".grid input").first().check();
+    await media.getByText("逐项下载", { exact: true }).click();
+    await media.getByText(/下载失败/).waitFor();
+    await api.evaluate(() => { self.failMedia = false; });
+    await media.getByText("重试", { exact: true }).click();
+    await media.getByText("已交给浏览器").waitFor();
+    await page.keyboard.press("Escape");
+    await media.waitFor({ state: "detached" });
     assert.deepEqual(errors, []);
   });
 }

@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.19.0
+// @version      0.20.0
 // @description  本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Save posts locally, read later, summarize, draft replies, translate selections and drafts, create cards, download media and filter spam.
 // @description:zh-CN 本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -261,6 +261,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     :is(#xink-analysis,#xink-media,#xink-library){border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
     @media(max-width:520px){:is(#xink-analysis,#xink-media,#xink-library){border-radius:0}}
     :is(#xink-analysis,#xink-media,#xink-library)::backdrop{background:rgba(15,20,25,.48)}
+    #xink-queue-progress{position:fixed;right:18px;bottom:24px;background:#006cb5;color:white;font:600 15px/1.4 TwitterChirp,sans-serif;border:0;cursor:pointer;padding:12px 18px;border-radius:30px;z-index:2147483645;}
     #x2img-filter-menu [data-xink-library="open"]{border-bottom:1px solid #8395a645;color:#1d9bf0;}
     [data-x2img-nav-spot] a,[data-x2img-nav-spot] button{color:inherit;text-decoration:none;}
     [data-x2img-nav-spot][data-on="1"],[data-x2img-nav-spot][data-on="1"] span{font-weight:700;}
@@ -3097,6 +3098,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const analyze = item(ui("AI 分析", "AI analysis"), () => {});
       Object.assign(analyze.dataset, { xinkAnalyze: "", tweetId: tweet.id, theme: panelTheme(), lang: settings.uiLanguage });
     }
+    if (settings.mediaDownload || mediaQueue.length) item(ui("媒体管理", "Media"), () => openMedia(article));
     item(ui("时间线规则", "Timeline rules"), () => {
       openSettingsPanel("filter");
       const form = document.querySelector("#x2img-panel [data-rule-form]");
@@ -3523,11 +3525,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return new Blob([...chunks, ...centrals, end], { type: "application/zip" });
   }
 
-  async function fetchMediaBlob(url) {
+  async function fetchMediaBlob(url, signal) {
+    signal?.throwIfAborted();
     if (!isAllowedImageUrl(url)) throw new Error("媒体地址不可用");
     if (typeof GM_xmlhttpRequest === "function") {
       const blob = await new Promise((resolve, reject) => {
-        GM_xmlhttpRequest({
+        const request = GM_xmlhttpRequest({
+          redirect: "error",
+          onprogress: event => {
+            if (event.loaded > MEDIA_FETCH_MAX) {
+              reject(new Error("too-large"));
+              request?.abort();
+            }
+          },
           method: "GET",
           url,
           responseType: "blob",
@@ -3547,14 +3557,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           onerror: (err) => reject(new Error(err === "too-large" ? "too-large" : "network")),
           ontimeout: () => reject(new Error("timeout")),
         });
+        signal?.addEventListener("abort", () => {
+          reject(signal.reason);
+          request?.abort();
+        }, { once: true });
       });
       return blob;
     }
-    const res = await fetch(url, { mode: "cors", credentials: "omit" });
+    const res = await fetch(url, { mode: "cors", credentials: "omit", redirect: "error", signal });
     if (!res.ok) throw new Error(String(res.status));
     const blob = await res.blob();
     if (blob.size > MEDIA_FETCH_MAX) throw new Error("too-large");
     return blob;
+  }
+
+  async function mediaFile(item, signal) {
+    let blob;
+    let fallback = false;
+    try { blob = await fetchMediaBlob(item.url, signal); }
+    catch (error) {
+      signal?.throwIfAborted();
+      if (error.message === "too-large" || !item.fallback || item.fallback === item.url) throw error;
+      blob = await fetchMediaBlob(item.fallback, signal);
+      fallback = true;
+    }
+    const mime = blob.type.split(";")[0].toLowerCase();
+    const ext = mime.match(/^image\/(jpeg|png|gif|webp|avif)$/)?.[1] || item.ext;
+    return { blob, name: `${item.base}.${ext === "jpeg" ? "jpg" : ext}`, fallback };
   }
 
   async function downloadTweetMedia(article) {
@@ -3565,18 +3594,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     let downgraded = false;
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
-      let blob;
-      try {
-        blob = await fetchMediaBlob(item.url);
-      } catch (err) {
-        if (err.message === "too-large") throw new Error("单个媒体超过 80 MiB 上限");
-        if (!item.fallback || item.fallback === item.url) throw err;
-        blob = await fetchMediaBlob(item.fallback);
-        downgraded = true;
-      }
-      const mime = blob.type.split(";")[0].toLowerCase();
-      const ext = mime.match(/^image\/(jpeg|png|gif|webp|avif)$/)?.[1] || item.ext;
-      const name = `${expandFileName(settings.fileName, tweet, i, items.length)}.${ext === "jpeg" ? "jpg" : ext}`;
+      const base = expandFileName(settings.fileName, tweet, i, items.length);
+      const { blob, name, fallback } = await mediaFile({ ...item, base }).catch(error => {
+        if (error.message === "too-large") throw new Error("单个媒体超过 80 MiB 上限");
+        throw error;
+      });
+      downgraded ||= fallback;
       files.push(zipMulti ? { name, data: new Uint8Array(await blob.arrayBuffer()) } : { name, blob });
     }
     const note = downgraded ? "，部分图片使用大图代替原图" : "";
@@ -3588,6 +3611,234 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     files.forEach((file) => downloadBlob(file.blob, file.name));
     toast((files.length > 1 ? `已下载 ${files.length} 个文件` : "已开始下载") + note);
+  }
+
+  // Retain URLs and names only. Blobs live for one active job, never in history.
+  const mediaQueue = [];
+  let mediaPanel, mediaRunning = false;
+
+  function updateQueue() {
+    mediaPanel?.render();
+    const active = mediaQueue.filter(job => job.state === "waiting" || job.state === "running");
+    let indicator = document.getElementById("xink-queue-progress");
+    if (!active.length || mediaPanel) return indicator?.remove();
+    if (!indicator) {
+      indicator = document.createElement("button");
+      indicator.id = "xink-queue-progress";
+      indicator.onclick = event => { if (event.isTrusted) openMedia(); };
+      document.body.append(indicator);
+    }
+    const remaining = active.reduce((count, job) => count + job.items.length - job.done, 0);
+    indicator.textContent = ui(`下载队列 · 剩余 ${remaining} 项`, `Downloads · ${remaining} remaining`);
+  }
+
+  async function runMediaQueue() {
+    if (mediaRunning) return;
+    mediaRunning = true;
+    try {
+      let job;
+      while ((job = mediaQueue.find(item => item.state === "waiting"))) {
+        job.state = "running";
+        job.controller = new AbortController();
+        const { signal } = job.controller;
+        const files = [];
+        let bytes = 0;
+        updateQueue();
+        try {
+          for (const item of job.items) {
+            const { blob, name } = await mediaFile(item, signal);
+            signal.throwIfAborted();
+            bytes += blob.size;
+            if (bytes > MEDIA_FETCH_MAX) throw new Error("zip-limit");
+            if (job.zip) files.push({ name: `${job.done + 1}_${name}`, data: new Uint8Array(await blob.arrayBuffer()) });
+            else downloadBlob(blob, name);
+            job.done++;
+            updateQueue();
+          }
+          signal.throwIfAborted();
+          if (job.zip) downloadBlob(zipStore(files), `Xink_${job.items[0].id}_${files.length}.zip`);
+          job.state = "sent";
+        } catch (error) {
+          job.state = signal.aborted ? "cancelled" : "failed";
+          job.error = error.message;
+          if (!mediaPanel && !signal.aborted) toast(ui("媒体下载失败，请在媒体管理中重试", "Download failed. Retry in Media."), "err");
+        } finally {
+          delete job.controller;
+          updateQueue();
+        }
+      }
+    } finally { mediaRunning = false; }
+  }
+
+  function openMedia(firstArticle) {
+    if (mediaPanel || !closeSettingsPanel()) return;
+    const focus = firstArticle?.querySelector("[data-x2img-filter]");
+    const host = document.createElement("dialog");
+    host.id = "xink-media";
+    host.setAttribute("aria-label", ui("媒体管理", "Media"));
+    const content = document.createElement("div");
+    content.dataset.theme = panelTheme();
+    host.append(content);
+    const root = content.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>
+      :host{--bg:#fff;--ink:#0f1419;--muted:#536471;--line:#cfd9de;--blue:#0069b2}
+      :host([data-theme=dim]),:host([data-theme=black]){--bg:#15202b;--ink:#eff3f4;--muted:#a1b3c2;--line:#38444d;--blue:#63bfff;color-scheme:dark}
+      :host([data-theme=black]){--bg:#000}*{box-sizing:border-box}main{background:var(--bg);color:var(--ink);width:min(620px,100vw);max-height:90dvh;overflow:auto;overscroll-behavior:contain;font:15px/1.5 TwitterChirp,system-ui,sans-serif;padding:0 20px 20px}
+      header,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header{position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}h2,h3{margin:0;font-size:19px}h3{font-size:17px}button{cursor:pointer;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:650;min-height:44px;padding:0 14px;border-radius:24px}button:hover{box-shadow:inset 0 0 0 50px #8999aa24}button:disabled{opacity:.5;cursor:default}button.link{color:var(--blue);border:0;padding:0 8px;margin-left:auto}button.primary{background:var(--ink);color:var(--bg)}header button:first-child{border:0;font-size:22px}
+      p,small{font-size:14px;color:var(--muted);margin:6px 0 12px}small,.job span{display:block;overflow-wrap:anywhere}.job span{flex:1;min-width:110px}label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}input{width:18px;height:18px;accent-color:#1d9bf0;flex:none}.group,.job{border-top:1px solid var(--line);padding:8px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:8px}.grid label{flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;overflow:hidden;padding:0 4px 5px}.grid label:has(:checked){border-color:#1d9bf0;background:#1d9bf012}img{width:100%;height:104px;object-fit:contain;border-radius:12px}.queue{margin-top:12px}output{color:var(--blue)}
+      @media(max-width:520px){main{max-height:100dvh;height:100dvh;padding:0 14px 24px}}
+    </style><main><header><button aria-label="${ui("关闭", "Close")}">×</button><h2>${ui("媒体管理", "Media")}</h2><button class="link">${ui("刷新列表", "Refresh")}</button></header>
+    <p>${ui("仅列出当前渲染且未折叠的贴文。队列最多 50 项，关闭面板或站内跳转仍会继续，刷新页面后清空。", "Rendered, expanded posts only. Up to 50 items per tab. Continues when closed, resets on reload.")}</p>
+    <div data-list></div><label><input type="checkbox" data-all>${ui("全选本页", "Select all")}</label>
+    <p>${ui("逐项下载可能需要允许多个文件或多次选择保存位置。建议使用 ZIP。每个文件及每个压缩包上限 80 MiB，请在浏览器下载记录中核对。", "Individual downloads may be blocked or prompt repeatedly. Prefer ZIP. Limit 80 MiB per file or archive. Verify in browser downloads.")}</p>
+    <div class="row"><button class="primary">${ui("下载选中项 ZIP", "Download ZIP")}</button><button data-single>${ui("逐项下载", "Download individually")}</button><output role="status"></output></div>
+    <div class="row queue"><h3>${ui("下载队列", "Queue")}</h3><button class="link" data-clear>${ui("清除已交付", "Clear handed off")}</button></div><div data-jobs aria-live="polite"></div></main>`;
+    const list = root.querySelector("[data-list]");
+    const jobs = root.querySelector("[data-jobs]");
+    const all = root.querySelector("[data-all]");
+    const output = root.querySelector("output");
+    const zip = root.querySelector(".primary");
+    const single = root.querySelector("[data-single]");
+    const choices = new Map();
+    const selected = () => [...choices].filter(([control]) => control.checked).map(([, item]) => item);
+    function sync() {
+      const count = selected().length;
+      all.checked = count > 0 && count === choices.size;
+      all.indeterminate = count > 0 && !all.checked;
+      all.disabled = !choices.size;
+      for (const group of list.children) {
+        const controls = [...group.querySelectorAll(".grid input")];
+        const top = group.querySelector("input");
+        top.checked = controls.every(control => control.checked);
+        top.indeterminate = !top.checked && controls.some(control => control.checked);
+      }
+      zip.disabled = single.disabled = !count;
+      output.textContent = ui(`已选 ${count} 项`, `${count} selected`);
+    }
+    function check(parent, title, onChange, preview) {
+      const label = document.createElement("label");
+      const control = document.createElement("input");
+      control.type = "checkbox";
+      if (preview && isAllowedImageUrl(preview)) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.src = preview;
+        label.append(image);
+      }
+      label.append(control, title);
+      parent.append(label);
+      control.onchange = () => { onChange?.(control.checked); sync(); };
+      return control;
+    }
+    all.onchange = () => {
+      for (const control of choices.keys()) control.checked = all.checked;
+      sync();
+    };
+    function scan() {
+      const previous = new Set(selected().map(item => item.key));
+      list.replaceChildren();
+      choices.clear();
+      const seen = new Set();
+      const rows = [...document.querySelectorAll('article[data-xink-post]:not([data-x2img-folded])')].filter(isRootTweet);
+      if (rows.includes(firstArticle)) rows.unshift(rows.splice(rows.indexOf(firstArticle), 1)[0]);
+      for (const article of rows) {
+        const { tweet, items } = collectDownloadMedia(article);
+        if (!tweet.id || !items.length) continue;
+        const group = document.createElement("div");
+        group.className = "group";
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        check(group, `@${tweet.handle} · ${tweet.id}`, checked => {
+          for (const control of grid.querySelectorAll("input")) control.checked = checked;
+        });
+        group.append(grid);
+        items.forEach((item, index) => {
+          const key = new URL(item.url).pathname;
+          if (seen.has(key)) return;
+          seen.add(key);
+          const kind = { photo: ui("图片", "Photo"), gif: "GIF", video: ui("视频", "Video") }[item.kind];
+          const control = check(grid, `${kind} ${index + 1}`, null, item.fallback || tweet.videoPoster);
+          control.checked = previous.has(key);
+          choices.set(control, { ...item, id: tweet.id, key, base: expandFileName(settings.fileName, tweet, index, items.length) });
+        });
+        if (grid.children.length) list.append(group);
+      }
+      if (!choices.size) list.textContent = ui("当前没有可下载的媒体", "No media on screen");
+      sync();
+    }
+    function enqueue(event, archive) {
+      if (!event.isTrusted) return;
+      const queued = new Set(mediaQueue.flatMap(job => job.items.map(item => item.key)));
+      const items = selected().filter(item => !queued.has(item.key));
+      if (!items.length) return output.textContent = ui("已在队列，请重试或清除记录", "Already queued. Retry or clear first.");
+      if (queued.size + items.length > 50) return output.textContent = ui("队列上限 50 项，请减少选择或清理记录", "Limit 50. Select fewer or clear jobs.");
+      for (const batch of archive ? [items] : items.map(item => [item])) {
+        mediaQueue.push({ items: batch, state: "waiting", done: 0, zip: archive });
+      }
+      for (const control of choices.keys()) control.checked = false;
+      sync();
+      updateQueue();
+      runMediaQueue();
+    }
+    function render() {
+      jobs.replaceChildren();
+      for (const job of mediaQueue) {
+        const row = document.createElement("div");
+        row.className = "row job";
+        const info = document.createElement("span");
+        const first = job.items[0];
+        info.textContent = job.zip ? `${first.base} · ZIP ${job.done}/${job.items.length}` : `${first.base}.${first.ext}`;
+        const status = document.createElement("small");
+        const error = job.error === "zip-limit" ? ui("超过 80 MiB，请分批打包", "Over 80 MiB. Split the selection.") :
+          job.error === "too-large" ? ui("文件超过 80 MiB", "File exceeds 80 MiB") : ui("下载失败，请检查网络或权限", "Download failed. Check connection or access.");
+        status.textContent = { waiting: ui("等待中", "Waiting"), running: ui("下载中", "Downloading"), failed: error,
+          cancelled: ui("已取消", "Cancelled"), sent: ui("已交给浏览器", "Handed to browser") }[job.state];
+        info.append(status);
+        row.append(info);
+        function action(title, fn) {
+          const button = document.createElement("button");
+          button.textContent = title;
+          button.onclick = event => { if (event.isTrusted) { fn(); updateQueue(); } };
+          row.append(button);
+        }
+        if (["waiting", "running"].includes(job.state)) action(ui("取消", "Cancel"), () => {
+          job.controller?.abort();
+          job.state = "cancelled";
+        });
+        else {
+          if (job.state !== "sent") action(ui("重试", "Retry"), () => {
+            job.state = "waiting";
+            job.done = 0;
+            runMediaQueue();
+          });
+          action(ui("移除", "Remove"), () => mediaQueue.splice(mediaQueue.indexOf(job), 1));
+        }
+        jobs.append(row);
+      }
+    }
+    mediaPanel = { render };
+    const [close, refresh] = root.querySelectorAll("header button");
+    close.onclick = () => host.close();
+    refresh.onclick = scan;
+    zip.onclick = event => enqueue(event, true);
+    single.onclick = event => enqueue(event, false);
+    root.querySelector("[data-clear]").onclick = () => {
+      for (let i = mediaQueue.length - 1; i >= 0; i--) if (mediaQueue[i].state === "sent") mediaQueue.splice(i, 1);
+      updateQueue();
+    };
+    host.onkeydown = event => event.stopPropagation();
+    host.onclose = () => {
+      mediaPanel = null;
+      host.remove();
+      focus?.focus({ preventScroll: true });
+      updateQueue();
+    };
+    document.body.append(host);
+    host.showModal();
+    scan();
+    updateQueue();
   }
 
   function mountDownload(article, tweet, tools) {
@@ -5001,7 +5252,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.19.0</small></div>
+      <div class="brand">Xink <small>v0.20.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -5048,6 +5299,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           <p>${ui("单击图卡按钮复制，右键或长按可预览、编辑及合并线程。", "Click to copy. Right-click or hold to edit a card or combine a thread.")}</p>
           ${toggle("showQr", ui("显示二维码", "Show QR code"))}${toggle("showStats", ui("显示互动数", "Show engagement counts"))}
           <h3>${ui("媒体下载", "Media downloads")}</h3>
+          <button class="link" data-manage-media>${ui("媒体管理与下载队列", "Media and download queue")}</button>
           ${toggle("mediaDownload", ui("下载图片、视频和 GIF", "Download photos, videos and GIFs"))}${toggle("zipMulti", ui("多个媒体打包为 ZIP", "Bundle multiple files as ZIP"))}
           <label>${ui("文件名模板", "Filename pattern")}<input type="text" data-k="fileName" maxlength="180" value="${escapeHtml(settings.fileName)}"></label>
           <div class="hint">{handle}　{id}　{name}　{date}　{n}</div>
@@ -5098,6 +5350,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       for (const key of Object.keys(pending)) delete pending[key];
       status.textContent = ui("已保存", "Saved");
     }
+    panel.querySelector("[data-manage-media]").onclick = event => { if (event.isTrusted) openMedia(); };
     setupRules(panel, status, flush);
     panel.addEventListener("x2img-flush", flush);
     panel.oncancel = (event) => { event.preventDefault(); closeSettingsPanel(); };
