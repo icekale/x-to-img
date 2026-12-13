@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.32.1**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
+**v0.33.0**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -50,7 +50,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 长文点击后直接发送当前贴文正文，短文会先询问是否继续。默认阈值为 280，一个汉字计 2，英文字母计 1，等于阈值时也会询问。折叠帖会优先读取全文，仍被截断时请打开详情重试。可在 AI 设置中调整阈值、总结语言或关闭按钮。
 
-摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要和 150 条译文。同一配置下相同内容可复用结果，重新生成会发起新请求。缓存仅存于内存，可在「AI 助手」关闭，在「数据管理」清除，刷新页面后清空。
+摘要默认使用简体中文，显示在正文下方。生成中再点一次按钮可以取消。生成后可以复制、收起或重新生成。当前页面最多缓存 50 条摘要和 150 条译文。同一配置下相同内容可复用结果，重新生成会发起新请求。这份页内缓存可在「AI 助手」关闭，在「数据管理」清除，刷新页面后清空。
 
 在「AI 助手 → 贴文总结」选择**一句话、要点或详细摘要**。默认使用要点，线程和图卡也沿用此设置。在摘要上方可临时切换模式，每种模式单独缓存。
 
@@ -79,6 +79,11 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **自动展开。** 在「设置 → 阅读增强」开启。优先使用页面已有的全文，也可触发原位展开。只能跳转查看的贴文保留原链接。
 - **阅读位置和已读标记。** 可分别开启。在同一标签页从详情返回时间线时尝试恢复原位置。贴文在前台可见约 2 秒后标记已读，本地保留最近 1,000 个贴文 ID，可在设置中清除。
 - **页面精简。** 趋势、推荐关注、Grok 和 Premium 入口可分别隐藏。
+
+- **按作者翻译。** 打开贴文漏斗里的「@账号 的翻译偏好」，选择始终翻译、永不自动翻译或跟随全局。可指定翻译源、目标语言和显示方式。「始终翻译」即使全局自动翻译关闭也会处理可见外语贴文。选择「恢复全局」后保存可删除偏好。最多保存 500 个账号。
+- **译文操作。** 点译文上方的「···」临时切换翻译源或双语显示。重新翻译会跳过缓存。「翻译设置 → 阅读翻译 → 长文分段对照」开启后先翻译首段，点「翻译下一段」继续。可单独展开原文，全部译完后可复制整篇。每段可能单独计费。
+- **本机译文缓存。** 默认关闭，可选 1、7 或 30 天。仅保存阅读译文、匹配摘要和时间，容量上限 30 MiB，按存储分区淘汰，过期后停止复用并在访问对应分区时清理。草稿、划词和隐私窗口跳过持久化。脚本管理器无法确认隐私状态时也会跳过。可在阅读翻译设置中单独清空。作者偏好和缓存由同一安装内的账号共用。
+- **备用翻译服务。** 默认关闭。可按顺序指定两个备用服务，发生超时、限流或服务故障时可能将贴文、划词、图卡或草稿转发给其他服务并产生额外费用。本地翻译转云端需另行勾选。带原帖的回复、改写和回译不自动切换。
 
 ## 发帖翻译
 
@@ -208,6 +213,11 @@ Choose separate providers for posts, replies and reading in Translation. Replies
 **Automatic draft translation is off by default.** In Translation, select the provider and target language, enable **Auto-translate drafts** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
 
 ## Reading
+
+- Set per-author translation from a post’s funnel menu. Always translates visible foreign-language posts even when global auto-translation is off. Never pauses automatic translation for that author. Override provider, language or display and save. Reset and save to remove an override.
+- Use the dots above a translation to switch providers or display modes. Retry bypasses the cache. Paragraph mode starts with one paragraph. Translate the next on demand, reveal individual originals or copy the complete translation. Each paragraph may incur charges.
+- Persistent reading translations are off by default. Keep results, matching hashes and timestamps for 1, 7 or 30 days, up to 30 MiB across bounded buckets. Expired results are ignored and removed when their bucket is accessed. Clear them in Reading translation settings. Drafts, selections and private or unidentified sessions skip persistence. Accounts sharing an installation share preferences and cache.
+- Optional fallback sends posts, selections, cards and drafts to up to two designated providers in order after rate limits, timeouts or service failures. Extra charges may apply. On-device to cloud fallback requires separate consent. Contextual replies, rewrites and back-translation stay with their selected provider.
 
 Open the funnel menu beside a post to save it, queue it for later or copy and export it. Find the library in the left navigation or Reading settings. Organize saved posts with groups, tags and notes. Save existing translations or summaries optionally. Reading resumes inside the library. Export text, Markdown, bilingual text, summaries or JSON, or customize the copy template. Library JSON backups merge by post ID and keep existing entries. All X accounts in one installation share local records.
 

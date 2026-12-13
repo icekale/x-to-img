@@ -656,3 +656,47 @@ test('Hunyuan only receives plain translation instructions without style, contex
   assert.equal(requests.length, 1);
   assert.doesNotMatch(requests[0].messages[0].content, /风格要求|parent|JSON/);
 });
+
+test('cache is disabled in private and unidentified sessions and rejects expired or late writes', async () => {
+  const { service: unknown } = userscriptStorage();
+  assert.equal(unknown.privateSession(), true);
+  const store = new Map([['x2img-translation-v1', { cacheDays: 7, cacheEpoch: 'test' }]]);
+  const GM_info = { isIncognito: false };
+  const { service } = setup({ GM_info, TextEncoder,
+    GM_getValue: (key, fallback) => structuredClone(store.get(key) ?? fallback),
+    GM_setValue: (key, value) => store.set(key, structuredClone(value)),
+  });
+  const read = { key: 'a'.repeat(64), epoch: 'test', action: 'get' };
+  const write = { ...read, action: 'put', started: Date.now(), value: '译文' };
+  await service.diskCache(write);
+  assert.equal(await service.diskCache(read), '译文');
+  GM_info.isIncognito = true;
+  assert.equal(await service.diskCache(read), null);
+  await service.diskCache({ ...write, value: 'private' });
+  GM_info.isIncognito = false;
+  assert.equal(await service.diskCache(read), '译文');
+  const shard = store.get('xink-reading-cache-v1-42');
+  shard[0].expires = 1;
+  assert.equal(await service.diskCache(read), null);
+  await service.diskCache({ action: 'clear' });
+  await service.diskCache(write);
+  assert.equal(await service.diskCache(read), null);
+});
+
+test('fallback permissions and author policies are rechecked against saved settings', async () => {
+  const { service, requests } = setup();
+  const signal = new AbortController().signal;
+  const saved = { ...config, provider: 'local', readingTarget: 'zh-Hans', fallbackProviders: ['custom'],
+    readingAuthors: { alice: { mode: 'always', target: 'ja' }, bob: { mode: 'never' } } };
+  const view = service.publicConfig(saved);
+  const job = { ...view.alternatives.custom, type: 'reading', author: 'alice', target: 'ja', text: 'hello', fallbackFrom: 'local' };
+  assert.throws(() => service.run(saved, job, signal), /备用/);
+  const opted = { ...saved, allowLocalFallback: true };
+  assert.throws(() => service.run({ ...opted, fallbackProviders: [] }, job, signal), /备用/);
+  assert.throws(() => service.run(opted, { ...job, author: 'bob' }, signal), /阅读翻译/);
+  assert.throws(() => service.run(opted, { ...job, target: 'en' }, signal), /阅读翻译/);
+  assert.equal(requests.length, 0);
+  await service.run(opted, job, signal);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].messages[0].content, /日语/);
+});

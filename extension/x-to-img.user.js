@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.32.1
+// @version      0.33.0
 // @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
@@ -3155,6 +3155,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const entry = item(title, () => {});
       entry.dataset.xinkLibrary = action;
       entry.dataset.tweetId = tweet.id;
+    }
+    if (tweet.id && handle) {
+      const entry = item(ui(`@${handle} 的翻译偏好`, `Translation for @${handle}`), () => {});
+      Object.assign(entry.dataset, { xinkAuthorPrefs: handle, tweetId: tweet.id, theme: panelTheme() });
     }
     if (tweet.id && (tweet.photos.length || article.querySelector("[data-xink-thread]"))) {
       const analyze = item(ui("AI 分析", "AI analysis"), () => {});

@@ -23,6 +23,7 @@ const X2Translation = (() => {
     native: "用目标语言母语者的地道表达，避免翻译腔", formal: "用礼貌、克制的正式书面表达",
   };
   const defaults = {
+    readingAuthors: {}, paragraphMode: false, cacheDays: 0, fallbackProviders: [], allowLocalFallback: false,
     replyProvider: "", readingProvider: "", replyTarget: "", draftStyle: "default",
     smartReply: false, replyContext: false, reverseTarget: "", backTranslate: false, backTarget: "zh-Hans",
     enabled: true, autoTranslate: false, provider: "edge", target: "en", endpoint: "", model: "", customKey: "", hunyuanKey: "",
@@ -211,11 +212,12 @@ const X2Translation = (() => {
   function taskInputs(config, task) {
     if (task === "translation" || task === "reading") {
       const glossary = [config.glossary || "", config.glossaries || {}];
-      const routes = task === "reading" ? [config.readingProvider || config.provider] : [config.provider, config.replyProvider || config.provider];
+      const routes = task === "reading" ? [config.readingProvider || config.provider, "custom", "hunyuan"] : [config.provider, config.replyProvider || config.provider];
+      routes.push(...(config.fallbackProviders || []));
       const profile = routes.includes("custom") && selectedProfile(config, "translation");
       return [routes, routes.includes("hunyuan") ? config.hunyuanKey : null, glossary,
         profile && [profile.id, profile.endpoint, profile.model, profile.customKey, config.prompts?.translation || promptDefaults.translation],
-        task === "reading" ? null : draftOptions(config)];
+        config.allowLocalFallback === true, task === "reading" ? null : draftOptions(config)];
     }
     const profile = selectedProfile(config, task);
     if (!profile) return null;
@@ -229,7 +231,8 @@ const X2Translation = (() => {
   }
 
   function translationProviders(config) {
-    return [config.provider, config.replyProvider || config.provider, config.readingProvider || config.provider];
+    return [config.provider, config.replyProvider || config.provider, config.readingProvider || config.provider,
+      ...(config.fallbackProviders || []), ...Object.values(config.readingAuthors || {}).map(rule => rule.provider).filter(Boolean)];
   }
 
   function draftOptions(config) {
@@ -273,12 +276,22 @@ const X2Translation = (() => {
       rule: String(config.filterRule || "").trim().slice(0, 300),
       limit: Number.isInteger(config.filterLimit) ? Math.max(1, Math.min(500, config.filterLimit)) : 20,
     };
+    const alternatives = {};
+    for (const name of Object.keys(providers)) {
+      const route = translationRoute(config, name);
+      if (name === "custom" && !route.endpoint || name === "hunyuan" && !config.hunyuanKey) continue;
+      alternatives[name] = route;
+    }
+    const fallbackProviders = (config.fallbackProviders || []).filter(name => Object.hasOwn(alternatives, name)).slice(0, 2);
     const reading = {
+      authors: config.readingAuthors || {}, paragraphMode: config.paragraphMode === true,
+      cacheEpoch: config.cacheEpoch, cacheDays: [1, 7, 30].includes(config.cacheDays) ? config.cacheDays : 0,
+      alternatives: Object.fromEntries(Object.entries(alternatives).map(([key, route]) => [key, { ...route, revision: reader.revision }])),
       enabled: config.readingEnabled === true && (reader.provider !== "custom" || Boolean(reader.endpoint)), target: config.readingTarget || defaults.readingTarget,
       manual: config.manualTranslation !== false, selection: config.selectionTranslation !== false,
       bilingual: config.bilingual !== false, ...reader,
     };
-    return { enabled, autoTranslate, target, ...draft, reply, ...draftOptions(config), summary, filter, reading, invalidRoutes,
+    return { enabled, autoTranslate, target, ...draft, reply, alternatives, fallbackProviders, allowLocalFallback: config.allowLocalFallback === true, ...draftOptions(config), summary, filter, reading, invalidRoutes,
       glossary: config.glossary || "", glossaries: config.glossaries || {}, cacheEnabled: config.cacheEnabled !== false };
   }
 
@@ -346,7 +359,94 @@ const X2Translation = (() => {
     }
   }
 
+  // A small number of bounded shards avoids reading the whole cache for a single post.
+  // CacheStorage belongs to the extension origin. Userscripts only use manager storage.
+  const diskName = "xink-reading-cache-v1";
+  const shardCount = 128;
+  const shardLimit = 30 * 1024 * 1024 / shardCount;
+  const privateSession = () => extension ? chrome.extension?.inIncognitoContext :
+    typeof GM_info === "undefined" || GM_info.isIncognito !== false;
+
+  async function diskCache({ action, key, value, epoch, started }, incognito = false) {
+    if (incognito || privateSession()) return null;
+    const run = async () => {
+      const settings = await readSettings();
+      const days = settings.cacheDays;
+      if (action !== "clear" && (![1, 7, 30].includes(days) || epoch !== settings.cacheEpoch)) return null;
+      const cleared = `${diskName}-cleared`;
+      if (action === "clear") {
+        if (extension) await chrome.storage.local.set({ [cleared]: Date.now() });
+        else GM_setValue(cleared, Date.now());
+        if (extension) await caches.delete(diskName);
+        else for (let i = 0; i < shardCount; i++) GM_setValue(`${diskName}-${i}`, []);
+        return true;
+      }
+      if (!/^[a-f0-9]{64}$/.test(key)) return null;
+      const cutoff = extension ? (await chrome.storage.local.get(cleared))[cleared] : GM_getValue(cleared, 0);
+      if (action === "put" && !(started > (cutoff || 0))) return null;
+      const shard = `${diskName}-${parseInt(key.slice(0, 2), 16) % shardCount}`;
+      const store = extension && await caches.open(diskName);
+      const url = `https://xink.invalid/${shard}`;
+      const entries = extension ? await (await store.match(url))?.json() || [] : GM_getValue(shard, []);
+      const now = Date.now();
+      const fresh = entries.filter(item => item.time > (cutoff || 0) && item.expires > now && now - item.time < days * 86400000);
+      const hit = fresh.find(item => item.key === key);
+      let next = fresh;
+      if (action === "put" && typeof value === "string" && value && value.length <= shardLimit) {
+        const entry = { key, value, time: now, expires: now + days * 86400000 };
+        next = [entry, ...fresh.filter(item => item !== hit)];
+        let size = 2;
+        const encoder = new TextEncoder();
+        next = next.filter(item => {
+          const bytes = encoder.encode(JSON.stringify(item)).length + 1;
+          if (size + bytes > shardLimit) return false;
+          size += bytes;
+          return true;
+        });
+      }
+      if (next !== fresh || fresh.length !== entries.length) {
+        if (extension) await store.put(url, Response.json(next));
+        else GM_setValue(shard, next);
+      }
+      return hit?.value || null;
+    };
+    return globalThis.navigator?.locks ? navigator.locks.request(diskName, run) : run();
+  }
+
+  function readingRoute(reading, author, temporary) {
+    const rule = Object.hasOwn(reading.authors, author) ? reading.authors[author] : {};
+    const name = temporary || rule.provider || reading.provider;
+    const route = Object.hasOwn(reading.alternatives, name) && reading.alternatives[name];
+    if (!route && name !== reading.provider) return null;
+    return {
+      ...(route || reading), target: rule.target || reading.target,
+      enabled: rule.mode === "always" || (rule.mode !== "never" && reading.enabled),
+      bilingual: rule.display ? rule.display === "both" : reading.bilingual,
+    };
+  }
+
+  async function setAuthor({ author, rule, previous }) {
+    if (!/^[a-z0-9_]{1,15}$/.test(author) || author === "__proto__") throw new Error("账号无效");
+    return withSettingsLock(async () => {
+      const saved = await readSettings();
+      const authors = { ...saved.readingAuthors };
+      if (JSON.stringify(Object.hasOwn(authors, author) ? authors[author] : null) !== JSON.stringify(previous || null)) throw new Error("偏好已变化，请重新打开");
+      if (rule) {
+        if (!["", "always", "never"].includes(rule.mode) || !["", "both", "only"].includes(rule.display) ||
+            (rule.target && !Object.hasOwn(languages, rule.target)) ||
+            (rule.provider && !Object.hasOwn(publicConfig(saved).alternatives, rule.provider))) throw new Error("请检查翻译偏好");
+        authors[author] = { mode: rule.mode, target: rule.target, provider: rule.provider, display: rule.display };
+      } else delete authors[author];
+      if (Object.keys(authors).length > 500) throw new Error("最多保存 500 个账号的翻译偏好");
+      const taskRevisions = Object.fromEntries([...tasks, "reading"].map(task => [task, taskRevision(saved, task)]));
+      await persist({ ...saved, readingAuthors: authors, revision: crypto.randomUUID(), taskRevisions }, true);
+    });
+  }
+
   async function save(config) {
+    if (config.cacheDays && ![1, 7, 30].includes(config.cacheDays)) throw new Error("请检查译文保存期限");
+    const fallbacks = config.fallbackProviders || [];
+    if (!Array.isArray(fallbacks) || fallbacks.length > 2 || new Set(fallbacks).size !== fallbacks.length) throw new Error("请指定不同的备用翻译源");
     if (translationProviders(config).some(provider => !Object.hasOwn(providers, provider))) throw new Error("请选择有效的翻译服务");
     for (const code of [config.replyTarget, config.reverseTarget, config.backTarget]) {
       if (code && !Object.hasOwn(languages, code)) throw new Error("请选择有效的翻译语言");
@@ -374,7 +474,8 @@ const X2Translation = (() => {
         const prompt = config.prompts?.[task]?.trim();
         if (prompt && prompt !== promptDefaults[task]) prompts[task] = prompt;
       }
-      const next = { ...config, prompts, revision, taskRevisions };
+      const next = { ...config, prompts, revision, taskRevisions,
+        cacheEpoch: latest.cacheDays === config.cacheDays ? latest.cacheEpoch : revision };
       if (config.profiles) {
         const previous = profilesFor(latest);
         next.profiles = config.profiles.map(profile => {
@@ -898,10 +999,18 @@ const X2Translation = (() => {
     const selection = job.type === "selection-translation";
     const reading = job.type === "reading" || job.type === "card-translation" || manual || selection;
     const replying = !reading && job.scene === "reply";
-    const route = reading ? current.reading : replying ? current.reply : current;
+    const post = manual || job.type === "reading";
+    const primary = post ? readingRoute(current.reading, job.author, manual && job.temporary) : reading ? current.reading : replying ? current.reply : current;
+    if (!primary) throw new Error("翻译源不可用，请检查设置");
+    let route = primary;
+    if (job.fallbackFrom) {
+      if (job.fallbackFrom !== primary.provider || !current.fallbackProviders.includes(provider) ||
+          (primary.provider === "local" && !current.allowLocalFallback) || job.context || job.operation) throw new Error("备用翻译设置已变化");
+      route = { ...primary, ...current.alternatives[provider], revision: primary.revision };
+    }
     if (route.revision !== job.revision) throw new Error("AI 设置已变化，请重试");
     if (route.provider === "custom" && !route.endpoint) throw new Error("翻译设置已变化，请在「AI 助手 → 模型分配」中为翻译选择已配置的模型");
-    if (reading && ((job.type === "reading" && !route.enabled) || (manual && !route.manual) ||
+    if (reading && ((job.type === "reading" && !route.enabled) || (manual && !current.reading.manual) ||
         (selection && !route.selection) || target !== route.target)) throw new Error("阅读翻译设置已变化");
     const action = job.operation || "translate";
     const rewrite = action === "polish" || action === "shorten";
@@ -937,5 +1046,5 @@ const X2Translation = (() => {
     ], signal, null, "translation");
   }
 
-  return { photoURL, usageTasks, modelUsage, extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, validateGlossaries, addTerm, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
+  return { diskCache, privateSession, readingRoute, setAuthor, photoURL, usageTasks, modelUsage, extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, validateGlossaries, addTerm, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
 })();

@@ -2,13 +2,14 @@
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { translateText, protect, readPost, notify, addTerm } = options;
+  const { translateText, protect, readPost, notify, addTerm, setAuthor } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
   const bodies = '[data-testid="tweetText"], [data-xink-full], [data-testid="twitterArticleRichTextView"], .x-article-body, [data-testid="twitterArticleReadView"] .public-DraftEditor-content[contenteditable="false"]';
   const rows = new Map();
   const queue = new Set();
   const pending = new Map();
   let config;
+  let auto = false;
   let running = 0;
 
   function language(node, text) {
@@ -53,56 +54,223 @@ function initReadingTranslation(options) {
       node.textContent === row.original && node.lang === row.lang && !node.closest('[data-x2img-folded], [contenteditable="true"], [data-testid="quoteTweet"]');
   }
 
+  function authorOf(node) {
+    return node.closest('article[data-testid="tweet"]')?.dataset.xinkAuthor?.toLowerCase() || "";
+  }
+
+  function authorDialog(entry) {
+    const author = entry.dataset.xinkAuthorPrefs;
+    const article = document.querySelector(`article[data-xink-post="${CSS.escape(entry.dataset.tweetId)}"]`);
+    if (!article || authorOf(article) !== author || !/^[a-z0-9_]{1,15}$/.test(author)) return;
+    const previous = Object.hasOwn(config.authors, author) ? config.authors[author] : null;
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "padding:0;border:none;border-radius:20px;width:min(430px,94vw);max-height:95dvh";
+    const host = document.createElement("div");
+    dialog.append(host);
+    const root = host.attachShadow({ mode: "closed" });
+    const dark = entry.dataset.theme !== "light";
+    root.innerHTML = `<style>
+      :host{display:block;color-scheme:${dark ? "dark" : "light"};background:${dark ? entry.dataset.theme === "black" ? "#000" : "#15202b" : "#fff"};color:${dark ? "#eff3f4" : "#0f1419"}}
+      form{padding:20px;display:grid;gap:14px;font:15px/1.45 TwitterChirp,system-ui,sans-serif}strong{font-size:19px}
+      label{display:grid;gap:4px}select,button{color:inherit;background:none;font:inherit;min-height:42px;border:1px solid #8395a678;border-radius:12px;padding:6px 12px;cursor:pointer}
+      footer{display:flex;gap:8px;flex-wrap:wrap}button{border-radius:22px;font-weight:600}button:last-child{background:#1d9bf0;color:white;margin-left:auto}
+      </style><form><strong></strong><label>自动翻译<select name="mode"></select></label><label>翻译源<select name="provider"></select></label>
+      <label>目标语言<select name="target"></select></label><label>显示方式<select name="display"></select></label>
+      <span>「始终翻译」在全局自动翻译关闭时也会生效。可见正文可能发送至所选服务并产生费用。手动翻译仍可使用。</span>
+      <output role="status"></output><footer><button type="reset">恢复全局</button><button type="button">取消</button><button>保存</button></footer></form>`;
+    const form = root.querySelector("form");
+    root.querySelector("strong").textContent = `@${author} 的翻译偏好`;
+    const choices = { mode: { always: "始终翻译", never: "永不自动翻译" }, provider: availableProviders(),
+      target: X2Translation.languages, display: { both: "双语对照", only: "仅译文" } };
+    for (const [key, list] of Object.entries(choices)) {
+      const field = form.elements[key];
+      field.add(new Option("跟随全局", ""));
+      for (const [value, name] of Object.entries(list)) field.add(new Option(name, value));
+      if (previous?.[key]) field.value = previous[key];
+    }
+    root.querySelector('[type="button"]').onclick = () => dialog.close();
+    form.onreset = event => {
+      event.preventDefault();
+      for (const key of Object.keys(choices)) form.elements[key].value = "";
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!event.isTrusted || form.inert) return;
+      form.inert = true;
+      const rule = Object.fromEntries(new FormData(form));
+      try {
+        await setAuthor({ author, previous, rule: Object.values(rule).some(Boolean) ? rule : null });
+        dialog.close();
+        notify("翻译偏好已保存");
+      } catch (error) {
+        form.inert = false;
+        root.querySelector("output").textContent = error.message;
+      }
+    };
+    dialog.onkeydown = event => event.stopPropagation();
+    dialog.onclose = () => {
+      dialog.remove();
+      article.querySelector('[data-x2img-filter]')?.focus({ preventScroll: true });
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function availableProviders() {
+    return Object.fromEntries(Object.keys(config.alternatives).map(key => [key, X2Translation.providers[key]]));
+  }
+
+  function action(label, handler) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.style.cssText = "padding:4px 0;border:0;background:transparent;color:#1d9bf0;cursor:pointer;font:500 14px/1.4 TwitterChirp,sans-serif";
+    button.textContent = label;
+    button.onclick = event => { if (event.isTrusted) handler(); };
+    return button;
+  }
+
   function display(node, row, result, error) {
     const panel = document.createElement("div");
     panel.dataset.xinkTranslation = row.id;
-    panel.style.cssText = "margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text";
+    panel.style.cssText = "margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text";
     panel.style.font = getComputedStyle(node).font;
     panel.style.color = getComputedStyle(node).color;
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.style.cssText = "display:block;padding:4px 0;border:0;background:transparent;color:#1d9bf0;cursor:pointer;font:500 14px/1.4 TwitterChirp,sans-serif";
+    const bar = document.createElement("div");
+    bar.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:0 12px";
     const body = document.createElement("div");
     body.dir = "auto";
-    body.lang = config.target;
+    body.lang = row.route.target;
     body.textContent = result;
-    panel.append(toggle, body);
-    panel.onclick = (event) => event.stopPropagation();
+    panel.append(bar, body);
+    panel.onclick = event => event.stopPropagation();
     row.panel = panel;
     node.after(panel);
+    function retry(provider) {
+      if (!valid(node, row) || row.controller) return;
+      panel.remove();
+      node.removeAttribute("data-xink-original-hidden");
+      Object.assign(row, { toggle: null, result: null, panel: null, temporary: provider, retry: true });
+      translate(node, row, true);
+    }
+    const picker = document.createElement("select");
+    picker.setAttribute("aria-label", "临时切换翻译源");
+    picker.style.cssText = "font:14px TwitterChirp,system-ui;color:#1d9bf0;background:transparent;border:none;max-width:145px;cursor:pointer";
+    for (const [value, name] of Object.entries(availableProviders())) picker.add(new Option(name, value));
+    picker.value = row.used || row.route.provider;
+    const change = action("切换", () => retry(picker.value));
     if (error) {
-      toggle.textContent = `${error.message || "翻译失败"} · 点击重试`;
-      toggle.title = error.message;
-      toggle.onclick = (event) => {
-        if (!event.isTrusted || !valid(node, row)) return;
-        panel.remove();
-        row.panel = null;
-        translate(node, row, row.manual);
-      };
+      bar.append(action(`${error.message || "翻译失败"} · 点击重试`, () => retry(row.temporary)), picker, change);
       return;
     }
+    let bilingual = row.route.bilingual;
+    const toggle = action("", () => row.toggle());
+    const both = action("", () => { bilingual = !bilingual; paint(true); });
+    const copy = action("复制", async () => {
+      try { await navigator.clipboard.writeText(row.result); notify("已复制译文"); }
+      catch { notify("复制失败，请手动选择译文"); }
+    });
+    const source = document.createElement("span");
+    source.style.cssText = "font:14px TwitterChirp,system-ui;opacity:.75";
+    const code = language(node, row.text);
+    const sourceName = code === "zh" ? "中文" : X2Translation.languages[code];
+    source.textContent = sourceName ? `翻译自${sourceName}` : "译文";
+    const details = document.createElement("div");
+    details.style.cssText = "align-items:center;gap:12px;flex-wrap:wrap";
+    details.append(both, picker, change);
+    details.hidden = true;
+    const moreActions = action("···", () => {
+      details.hidden = !details.hidden;
+      details.style.display = details.hidden ? "none" : "flex";
+      moreActions.setAttribute("aria-expanded", String(!details.hidden));
+    });
+    moreActions.title = "双语对照与翻译源";
+    moreActions.setAttribute("aria-label", moreActions.title);
+    moreActions.setAttribute("aria-expanded", "false");
+    bar.append(source, toggle, action("重新翻译", () => retry(row.temporary)), copy, moreActions);
+    panel.insertBefore(details, body);
     function paint(show) {
       body.hidden = !show;
-      node.toggleAttribute("data-xink-original-hidden", show && !config.bilingual);
-      toggle.textContent = show ? (config.bilingual ? "收起译文" : "显示原文") : "显示译文";
+      node.toggleAttribute("data-xink-original-hidden", show && (row.parts || !bilingual));
+      toggle.textContent = show ? (bilingual ? "收起译文" : "显示原文") : "显示译文";
+      both.textContent = bilingual ? "仅译文" : "双语对照";
       toggle.setAttribute("aria-expanded", String(show));
+      for (const original of body.querySelectorAll('[data-original]')) original.hidden = !bilingual;
     }
-    row.toggle = toggle.onclick = () => paint(body.hidden);
+    row.toggle = () => paint(body.hidden);
+    if (row.parts) {
+      body.replaceChildren();
+      copy.disabled = true;
+      let index = 0;
+      const more = action("翻译下一段", async () => {
+        if (more.disabled || !valid(node, row)) return;
+        more.disabled = true;
+        more.textContent = "正在翻译…";
+        const controller = new AbortController();
+        row.controller = controller;
+        try {
+          const translated = await translatePart(node, row, row.parts[index], controller.signal);
+          if (valid(node, row) && !controller.signal.aborted) append(translated);
+        } catch (err) {
+          if (!controller.signal.aborted) more.textContent = `${err.message} · 重试本段`;
+        } finally { more.disabled = false; row.controller = null; }
+      });
+      function append(translated) {
+        const original = document.createElement("div");
+        original.dataset.original = "";
+        original.dir = "auto";
+        original.style.opacity = ".8";
+        original.hidden = !bilingual;
+        original.textContent = row.parts[index];
+        const value = document.createElement("div");
+        value.style.marginBottom = "12px";
+        value.textContent = translated;
+        const reveal = action(`第 ${index + 1} 段 · 原文`, () => { original.hidden = !original.hidden; });
+        if (index) row.result += `\n\n${translated}`;
+        index++;
+        body.append(reveal, original, value);
+        picker.value = row.used || row.route.provider;
+        if (index < row.parts.length) {
+          more.textContent = `翻译下一段 · ${index + 1}/${row.parts.length}`;
+          body.append(more);
+        } else { more.remove(); copy.disabled = false; row.complete = true; }
+      }
+      append(result);
+    }
     paint(true);
   }
 
   function bodyText(node) {
     const copy = node.cloneNode(true);
+    copy.querySelectorAll("br").forEach(line => line.replaceWith("\n"));
     copy.querySelectorAll("img").forEach(image => image.replaceWith(image.alt));
     return copy.textContent.trim();
   }
 
+  function translatePart(node, row, text, signal) {
+    const type = row.manual ? "manual-translation" : "reading";
+    const job = { ...row.route, type, author: row.author, temporary: row.temporary, retry: row.retry, cacheable: true };
+    return translateText(text, protect(text, row.route.target), job, signal, () => {}, language(node, row.text),
+      provider => { row.used = provider; });
+  }
+
+  function paragraphs(text) {
+    const lines = [];
+    let fenced = false;
+    for (const line of text.split("\n")) {
+      if (fenced) lines[lines.length - 1] += `\n${line}`;
+      else if (line.trim()) lines.push(line);
+      if ((line.match(/```/g)?.length || 0) % 2) fenced = !fenced;
+    }
+    return lines.length > 1 ? lines : null;
+  }
+
   async function translate(node, row, manual = false) {
     const text = row.fullText || bodyText(node);
-    const from = language(node, text);
-    if (!text) return;
-    if (!manual && sameLanguage(node, text, config.target)) return;
-    const protectedText = protect(text, config.target);
+    row.author = authorOf(node);
+    row.route = X2Translation.readingRoute(config, row.author, row.temporary);
+    if (!row.route) return notify("请检查作者翻译源设置");
+    if (!text || (!manual && (!row.route.enabled || sameLanguage(node, text, row.route.target)))) return;
+    const protectedText = protect(text, row.route.target);
     row.fingerprint = protectedText.fingerprint;
     if (!protectedText.hasWords) {
       if (manual) notify("没有需要翻译的文字");
@@ -116,12 +284,14 @@ function initReadingTranslation(options) {
     if (button) button.title = "取消翻译";
     const { signal } = controller;
     try {
-      const type = manual ? "manual-translation" : "reading";
-      const result = await translateText(text, protectedText, { ...config, type }, signal, () => {}, from);
-      if (signal.aborted || !valid(node, row)) return;
       row.text = text;
+      row.parts = config.paragraphMode && (row.fullText || text.length >= 280 || text.includes("\n\n")) ? paragraphs(text) : null;
+      row.complete = !row.parts;
+      row.used = null;
+      const result = await translatePart(node, row, row.parts?.[0] || text, signal);
+      if (signal.aborted || !valid(node, row)) return;
       row.result = result;
-      if (result.trim() !== text) display(node, row, result);
+      if (row.parts || result.trim() !== text) display(node, row, result);
       else if (manual) notify("译文与原文相同");
     } catch (error) {
       if (!signal.aborted && valid(node, row)) display(node, row, "", error);
@@ -135,6 +305,8 @@ function initReadingTranslation(options) {
   }
 
   document.addEventListener("click", async event => {
+    const entry = event.target.closest?.("#x2img-filter-menu [data-xink-author-prefs]");
+    if (config && event.isTrusted && entry) return authorDialog(entry);
     const button = event.target.closest?.("button[data-xink-translate]");
     if (!event.isTrusted || !config?.manual || !button) return;
     event.preventDefault();
@@ -199,7 +371,7 @@ function initReadingTranslation(options) {
   function schedule(node, row) {
     clearTimeout(row.timer);
     queue.delete(node);
-    if (config.enabled && row.visible && !document.hidden && !row.panel && !row.controller && !row.result) {
+    if (row.visible && X2Translation.readingRoute(config, authorOf(node))?.enabled && !document.hidden && !row.panel && !row.controller && !row.result) {
       row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
     }
   }
@@ -215,17 +387,18 @@ function initReadingTranslation(options) {
 
   function track(node) {
     const row = rows.get(node);
-    if (row && valid(node, row)) return;
+    if (row && valid(node, row) && row.author === authorOf(node)) return;
     clear(node);
-    if (!config.enabled || !node.isConnected || !node.matches(selector)) return;
-    rows.set(node, { id: node.dataset.xinkReading, original: node.textContent, lang: node.lang });
+    if (!auto || !node.isConnected || !node.matches(selector) || !X2Translation.readingRoute(config, authorOf(node))?.enabled) return;
+    rows.set(node, { author: authorOf(node), id: node.dataset.xinkReading, original: node.textContent, lang: node.lang });
     observer.observe(node);
   }
   const changes = new MutationObserver((records) => {
-    if (!config.enabled && !rows.size && !selection) return;
+    if (!auto && !rows.size && !selection) return;
     let removed = false;
     for (const record of records) {
       if (record.removedNodes.length) removed = true;
+      if (record.attributeName === "data-xink-author") record.target.querySelectorAll(selector).forEach(track);
       if (record.attributeName === "data-xink-post" || record.attributeName === "data-x2img-folded") {
         for (const node of record.target.querySelectorAll(bodies)) {
           const row = rows.get(node);
@@ -235,7 +408,7 @@ function initReadingTranslation(options) {
       const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
       const source = target?.closest(bodies);
       if (source) track(source);
-      if (!config.enabled) continue;
+      if (!auto) continue;
       for (const node of record.addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE) continue;
         if (node.matches(selector)) track(node);
@@ -252,9 +425,9 @@ function initReadingTranslation(options) {
 
   let selection;
   function syncObserver() {
-    if (config?.enabled || rows.size || selection) {
+    if (auto || rows.size || selection) {
       changes.observe(document.body, { subtree: true, childList: true, characterData: true,
-        attributeFilter: ["data-xink-reading", "data-xink-post", "data-x2img-folded", "lang"] });
+        attributeFilter: ["data-xink-reading", "data-xink-post", "data-xink-author", "data-x2img-folded", "lang"] });
     } else changes.disconnect();
   }
 
@@ -377,9 +550,9 @@ function initReadingTranslation(options) {
 
   function refreshTerms() {
     for (const [node, row] of [...rows]) {
-      if (row.fingerprint === undefined) continue;
+      if (row.fingerprint === undefined || !row.route) continue;
       const text = row.fullText || bodyText(node);
-      if (protect(text, config.target).fingerprint !== row.fingerprint) {
+      if (protect(text, row.route.target).fingerprint !== row.fingerprint) {
         clear(node);
         track(node);
       }
@@ -388,6 +561,18 @@ function initReadingTranslation(options) {
 
   function configure(next) {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
+    const authorsOnly = config && JSON.stringify({ ...config, authors: next.authors }) === JSON.stringify(next);
+    if (authorsOnly) {
+      const old = config.authors;
+      config = next;
+      auto = config.enabled || Object.values(config.authors).some(rule => rule.mode === "always");
+      for (const [node, row] of rows) {
+        if (JSON.stringify(old[row.author]) !== JSON.stringify(next.authors[row.author])) clear(node);
+      }
+      syncObserver();
+      if (auto) document.querySelectorAll(selector).forEach(track);
+      return;
+    }
     changes.disconnect();
     document.removeEventListener("selectionchange", showSelection);
     dismissSelection();
@@ -395,14 +580,15 @@ function initReadingTranslation(options) {
     pending.clear();
     for (const node of rows.keys()) clear(node);
     config = next;
+    auto = config.enabled || Object.values(config.authors).some(rule => rule.mode === "always");
     document.documentElement.toggleAttribute("data-xink-manual", config.manual);
     if (config.selection) document.addEventListener("selectionchange", showSelection);
     syncObserver();
-    if (config.enabled) document.querySelectorAll(selector).forEach(track);
+    if (auto) document.querySelectorAll(selector).forEach(track);
   }
   function existing(node, text) {
     const row = rows.get(node);
-    return row && valid(node, row) && row.text === text ? row.result : null;
+    return row?.complete && row.route.target === config.target && valid(node, row) && row.text === text ? row.result : null;
   }
   return { configure, refreshTerms, existing, language, sameLanguage };
 }

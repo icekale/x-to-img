@@ -377,6 +377,18 @@
             <label>${label("显示方式", "Display")}<select name="readingMode"><option value="both">${label("双语", "Bilingual")}</option><option value="translated">${label("仅译文", "Translation only")}</option></select></label>
           </div>
           <p data-reading-note></p>
+          <label class="row">${label("长文分段对照", "Pair original and translated paragraphs")}<input type="checkbox" name="paragraphMode"></label>
+          <p>${label("在贴文漏斗中设置作者偏好。分段模式按段翻译，可能增加请求次数。", "Set author preferences from the post menu. Paragraph mode may make multiple requests.")}</p>
+          <div class="row"><label>${label("本机译文缓存", "Persistent translations")}<select name="cacheDays"></select></label>
+            <button type="button" data-clear-disk>${label("清空译文缓存", "Clear translations")}</button></div>
+          <p>${label("仅保存整帖阅读译文，最多 30 MiB。隐私窗口或无法确认隐私状态时停用。", "Post translations only, up to 30 MiB. Disabled in private or unidentified sessions.")}</p>
+          <h3>${label("备用翻译服务", "Translation fallback")}</h3>
+          <div class="pair">
+            <label>${label("首选备用", "First fallback")}<select name="fallback1"></select></label>
+            <label>${label("第二备用", "Second fallback")}<select name="fallback2"></select></label>
+          </div>
+          <label class="row">${label("允许本地翻译失败后转发到云端", "Allow cloud fallback for on-device translation")}<input type="checkbox" name="allowLocalFallback"></label>
+          <p>${label("超时、限流或服务故障时，草稿、阅读、图卡及划词内容会依次交给指定服务，可能额外计费。带原帖的回复、改写和回译除外。", "On timeouts, rate limits or outages, selected providers may receive drafts, posts, cards and selections and charge extra. Excludes contextual replies, rewrites and back-translations.")}</p>
         </section>
         <section data-group="translate">
           <h3>${label("翻译术语表", "Translation glossary")}</h3>
@@ -490,6 +502,18 @@
     ), saved.draftStyle);
     for (const key of ["smartReply", "replyContext", "backTranslate"]) fields[key].checked = saved[key] === true;
     addChoices(fields.readingTarget, choices, saved.readingTarget);
+    fields.paragraphMode.checked = saved.paragraphMode === true;
+    fields.allowLocalFallback.checked = saved.allowLocalFallback === true;
+    const off = label("关闭", "Off");
+    addChoices(fields.cacheDays, { 0: off, 1: label("1 天", "1 day"), 7: label("7 天", "7 days"), 30: label("30 天", "30 days") }, saved.cacheDays || 0);
+    for (const [index, field] of [fields.fallback1, fields.fallback2].entries()) {
+      addChoices(field, { "": off, ...label(providers, englishProviders) }, saved.fallbackProviders?.[index] || "");
+    }
+    form.querySelector("[data-clear-disk]").onclick = async event => {
+      if (!event.isTrusted) return;
+      const cleared = await service.diskCache({ action: "clear" }).catch(() => false);
+      output.textContent = cleared ? label("已清空本机译文缓存", "Persistent translations cleared") : label("缓存不可用", "Cache unavailable");
+    };
     fields.manualTranslation.checked = saved.manualTranslation !== false;
     fields.selectionTranslation.checked = saved.selectionTranslation !== false;
     let dictionaries = { ...saved.glossaries, all: saved.glossary || "" };
@@ -709,7 +733,8 @@
       fields.replyContext.disabled = !model(reply);
       fields.backTarget.disabled = !fields.backTranslate.checked;
       form.querySelector("[data-reading-note]").textContent = reader === "local" ? label("在本机翻译。", "Runs on this device.") : label("开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。", "Sends visible foreign-language posts to the selected service. Charges may apply.");
-      form.querySelector("[data-hunyuan]").hidden = ![provider, reader, reply].includes("hunyuan");
+      form.querySelector("[data-hunyuan]").hidden = ![provider, reader, reply, fields.fallback1.value, fields.fallback2.value].includes("hunyuan") &&
+        !Object.values(saved.readingAuthors || {}).some(rule => rule.provider === "hunyuan");
       fields.autoTranslate.disabled = !fields.enabled.checked;
       if (fields.autoTranslate.disabled) fields.autoTranslate.checked = false;
       form.querySelector("#auto-note").textContent = provider === "local" && reply === "local"
@@ -717,12 +742,17 @@
         : label("开启后，每次停笔 1 秒会将当前草稿发给所选服务并预览译文，可能产生费用。", "Sends your draft to the selected service after each one-second pause. Charges may apply.");
     };
     update();
-    for (const key of ["provider", "readingProvider", "replyProvider", "backTranslate"]) fields[key].onchange = update;
+    for (const key of ["provider", "readingProvider", "replyProvider", "backTranslate", "fallback1", "fallback2"]) fields[key].onchange = update;
     fields.enabled.onchange = update;
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       next.autoTranslate = fields.enabled.checked && fields.autoTranslate.checked;
       next.readingEnabled = fields.readingEnabled.checked;
+      next.readingAuthors = saved.readingAuthors || {};
+      next.paragraphMode = fields.paragraphMode.checked;
+      next.cacheDays = Number(fields.cacheDays.value);
+      next.fallbackProviders = [fields.fallback1.value, fields.fallback2.value].filter(Boolean);
+      next.allowLocalFallback = fields.allowLocalFallback.checked && next.fallbackProviders.length > 0;
       next.manualTranslation = fields.manualTranslation.checked;
       next.selectionTranslation = fields.selectionTranslation.checked;
       Object.assign(next, collectTerms());
@@ -818,6 +848,7 @@
       form.inert = true;
       try {
         const result = await service.save(readSettings());
+        if (saved.cacheDays && !result.cacheDays) await service.diskCache({ action: "clear" }).catch(() => {});
         dirty = false;
         saved = result;
         profiles = result.profiles;
@@ -911,7 +942,7 @@
   }
 
   const dictionaries = new Map();
-  const protectedTokens = /https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
+  const protectedTokens = /```[\s\S]*?```|`[^`\n]+`|https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
   const numbers = /[+-]?\d+(?:[.,:]\d+)*[%％]?/u;
   function configureGlossary(target) {
     let glossary;
@@ -1705,12 +1736,58 @@
     }
   }
 
-  function translateText(text, protectedText, job, signal, status, from) {
-    if (!protectedText.needsTranslation) return Promise.resolve(protectedText.restore(protectedText.masked));
+  async function translateText(text, protectedText, job, signal, status, from, used) {
+    if (!protectedText.needsTranslation) return protectedText.restore(protectedText.masked);
+    const snapshot = config;
+    const fallbacks = job.operation || job.context || (job.provider === "local" && !snapshot.allowLocalFallback)
+      ? [] : snapshot.fallbackProviders.filter(name => name !== job.provider);
+    let attempt = job;
+    for (;;) {
+      signal.throwIfAborted();
+      try {
+        const result = await translateOnce(text, protectedText, attempt, signal, status, from);
+        signal.throwIfAborted();
+        used?.(attempt.provider);
+        if (attempt.fallbackFrom && !used && job.type !== "reading") notify(`已使用备用翻译源 · ${providers[attempt.provider]}`);
+        return result;
+      } catch (error) {
+        signal.throwIfAborted();
+        const transient = /^(HTTP (408|429|5\d\d)\b|请求超时|请求失败，请检查网络|连接中断)/.test(error.message);
+        if (!fallbacks.length || (!transient && attempt.provider !== "local")) throw error;
+        if (attempt.provider === "local" && !snapshot.allowLocalFallback) throw error;
+        if (document.hidden && (job.automatic || job.type === "reading")) throw error;
+        const provider = fallbacks.shift();
+        attempt = { ...job, endpoint: undefined, model: undefined, ...snapshot.alternatives[provider],
+          revision: job.revision, fallbackFrom: job.provider };
+      }
+    }
+  }
+
+  function diskRequest(message) {
+    return extension ? chrome.runtime.sendMessage({ ...message, type: "xink-reading-cache" }) : service.diskCache(message);
+  }
+
+  async function translateOnce(text, protectedText, job, signal, status, from) {
     const { provider, endpoint, model, target, revision } = job;
     const key = JSON.stringify([text, protectedText.fingerprint, provider, endpoint, model, target, revision,
       provider === "local" ? from : null, job.operation, job.context || "", job.scene && config.draftStyle]);
+    const persist = job.cacheable && ["manual-translation", "reading"].includes(job.type) &&
+      config.reading.cacheDays && !service.privateSession();
+    const epoch = config.reading.cacheEpoch;
+    const started = Date.now();
+    const retry = job.retry || job.operation === "shorten" || job.operation === "polish";
     return translationCache.run(key, signal, async (shared, report) => {
+      let digest;
+      if (persist) {
+        const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([epoch, key])));
+        digest = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+        if (!retry) {
+          const hit = await diskRequest({ action: "get", key: digest, epoch }).catch(() => null);
+          if (typeof hit === "string" && hit) return hit;
+        }
+      }
+      shared.throwIfAborted();
+      if (document.hidden && (job.automatic || job.type === "reading")) throw new Error("页面已在后台，请返回后重试");
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
         : await cloudRequest({ ...job, text: protectedText.masked }, shared);
@@ -1718,8 +1795,19 @@
       if (restored.trim() === text.trim() && !job.operation && !job.automatic && (!job.type || job.type === "manual-translation")) {
         throw new Error("译文与原文相同，请检查目标语言或重试");
       }
+      if (digest && !shared.aborted && restored.trim() !== text.trim()) {
+        await diskRequest({ action: "put", key: digest, value: restored, epoch, started }).catch(() => {});
+      }
       return restored;
-    }, job.operation === "shorten" || job.operation === "polish", status);
+    }, retry, status);
+  }
+
+  async function setAuthor(change) {
+    if (extension) {
+      const response = await chrome.runtime.sendMessage({ ...change, type: "xink-reading-author" });
+      if (!response?.ok) throw new Error(response?.error || "无法保存偏好");
+    } else await service.setAuthor(change);
+    await refreshConfig();
   }
 
   const summaryCache = createResultCache(50);
@@ -1736,7 +1824,7 @@
     await refreshConfig();
     notify("已添加到阅读语言术语表");
   }
-  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm });
+  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm, setAuthor });
   initLibrary({ extension, summaries, reading, notify });
   // Only a physical click starts a card request. Re-read the posts from X rather
   // than accepting text, API settings or credentials from a page message.

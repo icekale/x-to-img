@@ -24,6 +24,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     XinkLibraryStore.request(message.action).then(result => respond({ result }), err => respond({ error: err.message }));
     return true;
   }
+  if (message?.type === "xink-reading-cache") {
+    X2Translation.diskCache(message, sender.tab?.incognito).then(respond, () => respond(null));
+    return true;
+  }
+  if (message?.type === "xink-reading-author") {
+    X2Translation.setAuthor(message).then(() => respond({ ok: true }), err => respond({ error: err.message }));
+    return true;
+  }
   if (message?.type === "xink-add-term") {
     X2Translation.addTerm(message).then(() => respond({ ok: true }), err => respond({ error: err.message }));
     return true;
