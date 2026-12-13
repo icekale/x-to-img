@@ -2452,7 +2452,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (values && typeof values === "object" && !Object.hasOwn(values, "cardTemplate")) values.cardTemplate = "classic";
     if (values && typeof values === "object") {
       for (const key of ["rules", "duplicateLevel", "hideWeakReplies", "languageMode", "filterLanguages"]) {
-        if (!Object.hasOwn(values, key)) values[key] = DEFAULT_SETTINGS[key];
+        if (!Object.hasOwn(values, key)) values[key] = structuredClone(DEFAULT_SETTINGS[key]);
       }
     }
     if (backup?.format !== "xink-settings" || backup.version !== 1 || !values ||
@@ -2790,9 +2790,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const { counts, feedback, restored = {} } = dailyStats();
     const total = Object.keys(filterNames).reduce((sum, key) => sum + (counts[key] || 0), 0);
     const names = ui(filterNames, { language: "Language", weak: "Low-quality replies", rule: "Rules", manual: "Manual", ad: "Ads", adult: "Spam", account: "Accounts", custom: "Words", temporary: "Temporary", duplicate: "Duplicates", ai: "AI" });
-    const detail = Object.entries(names).filter(([key]) => counts[key]).map(([key, name]) => {
+    const detail = Object.entries(names).filter(([key]) => counts[key] || restored[key]).map(([key, name]) => {
       const recovered = restored[key] || 0;
-      return `${name} ${counts[key]}` + (recovered ? ui(`（放行 ${recovered}）`, ` (${recovered} restored)`) : "");
+      return `${name} ${counts[key] || 0}` + (recovered ? ui(`（放行 ${recovered}）`, ` (${recovered} restored)`) : "");
     });
     output.textContent = [ui(`今日过滤 ${total} 条`, `Filtered today: ${total}`), ...detail, ui(`误判 ${feedback} 条`, `False positives: ${feedback}`)].join(" · ");
   }
@@ -2801,7 +2801,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function ruleFingerprint(rule) {
     if (!ruleIds.has(rule)) {
       let hash = 2166136261;
-      for (const char of ruleKey(rule)) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
+      const identity = JSON.stringify([ruleKey(rule), rule.author, rule.word, rule.second || "", rule.exclude || ""]);
+      for (const char of identity) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
       ruleIds.set(rule, (hash >>> 0).toString(36));
     }
     return ruleIds.get(rule);
@@ -2811,7 +2812,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const totals = dailyStats().rules?.[node.dataset.ruleStats];
     const hits = totals?.hits || 0;
     const restored = totals?.restored || 0;
-    node.textContent = ui(`今日命中 ${hits} · 误判放行 ${restored}`, `Today: ${hits} matches · ${restored} restored`);
+    node.textContent = ui(`今日命中 ${hits}`, `Today: ${hits} matches`);
+    if (node.dataset.action === "fold") node.textContent += ui(` · 误判放行 ${restored}`, ` · ${restored} restored`);
   }
 
   // One digest per post and one storage write per timeline batch, even for overlapping rules.
@@ -2935,18 +2937,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function postLanguage(article) {
     const code = mainTweetText(article)?.lang?.toLowerCase().split("-")[0];
-    if (!code || !/^[a-z]{2,3}$/.test(code) || ["und", "qme", "zxx", "mul", "art", "mis"].includes(code)) return "";
+    if (!code || !/^[a-z]{2,3}$/.test(code) || /^q[a-t][a-z]$/.test(code) || ["und", "zxx", "mul", "art", "mis"].includes(code)) return "";
     return code === "in" ? "id" : code;
   }
 
   function weakReply(article, tweet) {
-    if (!tweet.text || tweet.truncated || tweet.text.length > 100 ||
-        location.pathname.split("/")[1].toLowerCase() === tweet.handle.toLowerCase()) return false;
+    if (!tweet.text || !tweet.handle || tweet.truncated || tweet.text.length > 100) return false;
     const text = tweet.text.trim().normalize("NFKC");
     const repeated = /^(\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)(?:\s*\1){2,}$/u.test(text);
     const formula = /^(?:follow (?:me|back)|check (?:out )?my (?:bio|profile)|link in bio|互关|求回关|看我主页|主页有福利|关注我回关|nice post|great post|支持一下)[!！.。\s]*$/iu.test(text);
     if (!repeated && !formula) return false;
-    return !article.querySelector('[data-testid="tweetPhoto"],video,[data-testid="card.wrapper"],[data-testid="poll"],article') && !parseQuote(article);
+    const mainId = tweetIdFromHref(location.pathname);
+    const main = document.querySelector(`article[data-xink-post="${mainId}"]`);
+    if (!main?.dataset.xinkAuthor || main.dataset.xinkAuthor === tweet.handle.toLowerCase() ||
+        !(main.compareDocumentPosition(article) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+    return !article.querySelector('[data-testid="tweetPhoto"],video,[data-testid="card.wrapper"],[data-testid="poll"],[data-testid="cardPoll"],[data-testid="pollResults"],article') && !parseQuote(article);
   }
 
   function matchesRule(rule, tweet, zone, text, language) {
@@ -2977,7 +2982,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       typeof rule.author === "string" && /^\w{0,15}$/.test(rule.author) &&
       typeof rule.word === "string" && rule.word.length <= 80 && (rule.author || rule.word.trim() || rule.language || rule.second) &&
       (rule.zone === "all" || Object.hasOwn(FILTER_ZONES, rule.zone)) && typeof rule.enabled === "boolean" &&
-      ["highlight", "tag", "fold"].includes(rule.action) && (rule.action !== "highlight" || rule.word.trim()) &&
+      ["highlight", "tag", "fold"].includes(rule.action) && (rule.action !== "highlight" || rule.word.trim() || rule.second?.trim()) &&
       typeof rule.label === "string" && (rule.action === "tag" ? /^[^\x00-\x1f]{1,16}$/.test(rule.label) && !!rule.label.trim() : !rule.label);
   }
 
@@ -3100,7 +3105,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const sync = () => {
       fields.tag.closest("label").hidden = fields.action.value !== "tag";
       fields.tag.required = fields.action.value === "tag";
-      fields.word.required = fields.action.value === "highlight";
+      fields.word.required = fields.action.value === "highlight" && !fields.second.value.trim();
     };
     const reset = () => {
       preview.replaceChildren();
@@ -3108,6 +3113,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       editing = null;
       sync();
     };
+    fields.second.oninput = sync;
     fields.action.onchange = sync;
     fields.cancel.onclick = reset;
     function commit(original, replacement) {
@@ -3121,7 +3127,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       if (original) rules.splice(index, 1);
       if (replacement) rules.splice(original ? index : rules.length, 0, replacement);
-      if (!validPreference("rules", rules) || (replacement && rules.some(rule => rule !== replacement && ruleKey(rule) === ruleKey(replacement)))) {
+      const changed = replacement && (!original || ruleKey(original) !== ruleKey(replacement));
+      const conflict = changed && rules.some(rule => rule !== replacement && ruleKey(rule) === ruleKey(replacement));
+      if (!validPreference("rules", rules) || conflict) {
         status.textContent = ui("请检查规则内容、重复项及 80 条上限", "Check rule fields, duplicates and the 80-rule limit.");
         return;
       }
@@ -3138,7 +3146,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     form.onsubmit = event => {
       event.preventDefault();
-      if (event.isTrusted) commit(editing, draft());
+      if (event.isTrusted) commit(editing, { ...draft(), enabled: editing?.enabled ?? true });
     };
     fields.preview.onclick = () => {
       const rule = draft();
@@ -3153,9 +3161,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (!isRootTweet(article)) continue;
         const tweet = timelinePost(article);
         const location = postZone(zone, tweet);
-        if (rule.action === "fold" && (!settings.filterZones[location] || isWhitelistedHandle(tweet.handle) || settings.exceptions.includes(tweet.id))) continue;
         const source = ownedElement(article, "[data-xink-full]") || mainTweetText(article);
         if (matchesRule(rule, tweet, location, compactText(source?.textContent), postLanguage(article))) {
+          // A supplied fold returns before the stateful duplicate check.
+          if (rule.action === "fold" && postFilter(article, tweet, location, rule)?.reason !== "rule") continue;
+          if (rule.action !== "fold" && article.hasAttribute("data-x2img-folded")) continue;
           hits.set(postKey(tweet), `@${tweet.handle} · ${tweet.text.slice(0, 90)}`);
         }
       }
@@ -3172,11 +3182,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         const row = document.createElement("div");
         const title = document.createElement("div");
         const option = field => [...fields[field].options].find(item => item.value === (rule[field] || "all")).text;
-        title.textContent = [option("mode"), rule.author && `@${rule.author}`, rule.word, rule.second,
+        title.textContent = [!rule.enabled && ui("已停用", "Disabled"), option("mode"), rule.author && `@${rule.author}`, rule.word, rule.second,
           rule.language && option("language"), rule.exclude && ui(`排除 ${rule.exclude}`, `Except ${rule.exclude}`),
           option("zone"), option("action"), rule.label].filter(Boolean).join(" · ");
         const counts = document.createElement("small");
         counts.dataset.ruleStats = ruleFingerprint(rule);
+        counts.dataset.action = rule.action;
         showRuleStats(counts);
         title.append(counts);
         row.append(title);
@@ -5819,7 +5830,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         ui("用备份覆盖通用设置、过滤规则、图卡与阅读偏好？本机标签会保留。", "Replace preferences and rules? Local labels will be kept.");
       if (!panel.open || !confirm(message)) return;
       if (!replaceLabels) {
-        values.rules.push(...loadSettings().rules.filter(rule => rule.action === "tag"));
+        values.rules = [...values.rules, ...loadSettings().rules.filter(rule => rule.action === "tag")];
         if (values.rules.length > 80) {
           status.textContent = ui("保留标签后超过 80 条规则，请先清理", "Over 80 rules including local labels. Remove some rules first.");
           return;

@@ -132,6 +132,15 @@ for (const extension of [false, true]) {
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().cardTemplate), 'classic');
     assert.equal(await page.locator('[data-xink-tags]').count(), 1);
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().rules[0].label), 'Private tag');
+    await page.evaluate(() => X2IMG.saveSettings({ rules: [{ ...X2IMG.loadSettings().rules[0], label: 'Updated' }] }));
+    const imported = page.waitForEvent('dialog');
+    page.once('dialog', dialog => dialog.accept());
+    await panel.locator('input[type=file]').setInputFiles({
+      name: 'previous.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(previousBackup)),
+    });
+    assert.match((await imported).message(), /本机标签会保留/);
+    await panel.getByText('配置已导入').waitFor();
+    assert.equal(await page.evaluate(() => X2IMG.loadSettings().rules[0].label), 'Updated');
     await panel.locator('[data-tab=reading]').click();
     await page.waitForTimeout(2150);
     assert.equal(await page.locator('[data-xink-read]').count(), 0);

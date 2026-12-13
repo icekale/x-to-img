@@ -78,12 +78,25 @@ for (const extension of [false, true]) {
     await page.keyboard.press('Escape');
     await apply({ rules: [], exceptions: [] });
     assert.deepEqual(await folded(), ['post1']);
+    await page.evaluate(() => {
+      for (const [i, code] of ['qht', 'qst', 'qam', 'qct'].entries()) document.querySelector(`#post${i + 2} [lang]`).lang = code;
+      X2IMG.injectAll();
+    });
+    assert.deepEqual(await folded(), ['post1']);
     await page.locator('#post1 [lang]').evaluate(node => node.lang = 'en');
     await page.waitForFunction(() => !document.querySelector('article[data-x2img-folded]'));
     await apply({ languageMode: 'off', rules: [{ ...saved, action: 'highlight', word: 'missing' }] });
     assert.equal(await page.evaluate(() => CSS.highlights.get('xink-words')?.size), 1);
     await apply({ rules: [], hideWeakReplies: true });
     assert.deepEqual(await folded(), ['post3', 'post4']);
+    await page.evaluate(() => {
+      history.pushState({}, '', '/i/status/100');
+      const poll = document.createElement('div');
+      poll.dataset.testid = 'cardPoll';
+      document.querySelector('#post4').append(poll);
+      X2IMG.injectAll();
+    });
+    assert.deepEqual(await folded(), ['post3']);
     await apply({ filterZones: { replies: false } });
     assert.deepEqual(await folded(), []);
     await apply({ filterZones: {}, hideWeakReplies: false, hideDuplicates: true, duplicateLevel: 'exact' });
@@ -93,12 +106,31 @@ for (const extension of [false, true]) {
     const mute = { list: 'blockedHandles', value: 'bob', until: Date.now() + 3600000 };
     await apply({ hideDuplicates: false, temporary: [mute] });
     await page.evaluate(() => X2IMG.openSettingsPanel('filter'));
+    await form.locator('[name=second]').fill('launch');
+    await form.locator('[type=submit]').click();
+    const rules = panel.locator('[data-rules]');
+    await rules.getByText('停用', { exact: true }).click();
+    await rules.getByText('编辑', { exact: true }).click();
+    await form.locator('[name=second]').fill('notes');
+    await form.locator('[type=submit]').click();
+    const [edited] = await page.evaluate(() => X2IMG.loadSettings().rules);
+    assert.equal(edited.second, 'notes');
+    assert.equal(edited.enabled, false);
     await panel.getByText('续期 24 小时').click();
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().temporary[0].until), mute.until + 86400000);
     await page.keyboard.press('Escape');
     await apply({ temporary: [{ ...mute, until: Date.now() + 650 }] });
     assert.deepEqual(await folded(), ['post1']);
     await page.waitForFunction(() => !document.querySelector('article[data-x2img-folded]'));
+    const legacy = { author: '', word: 'Launch', zone: 'all', action: 'fold', enabled: true, label: '' };
+    await apply({ blockedHandles: ['alice'], rules: [legacy, { ...legacy, word: 'launch', enabled: false }] });
+    await page.evaluate(() => X2IMG.openSettingsPanel('filter'));
+    await rules.getByText('启用', { exact: true }).click();
+    assert.equal(await page.evaluate(() => X2IMG.loadSettings().rules[1].enabled), true);
+    await form.locator('[name=action]').selectOption('fold');
+    await form.locator('[name=word]').fill('launch');
+    await form.locator('[name=preview]').click();
+    assert.match(await preview.innerText(), /命中 0 条/);
     assert.deepEqual(errors, []);
   });
 }
