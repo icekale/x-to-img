@@ -56,6 +56,31 @@ for (const extension of [false, true]) {
       await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
     }
     await page.waitForFunction(() => window.X2IMG);
+    const header = await page.evaluate(() => {
+      const name = document.querySelector('[data-testid="User-Name"]');
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:flex-start;line-height:20px';
+      const caret = document.createElement('button');
+      caret.dataset.testid = 'caret';
+      caret.style.height = '20px';
+      const hint = document.createElement('div');
+      hint.textContent = '翻译自 英语 显示原文';
+      name.before(row, hint);
+      row.append(name, caret);
+      const initialTop = hint.getBoundingClientRect().top;
+      X2IMG.injectAll();
+      const filter = row.querySelector('[data-x2img-filter]').getBoundingClientRect();
+      const result = {
+        offset: hint.getBoundingClientRect().top - initialTop,
+        hitHeight: filter.height,
+      };
+      row.replaceWith(name);
+      hint.remove();
+      X2IMG.injectAll();
+      return result;
+    });
+    assert.equal(header.offset, 0, 'the filter must not push down X’s translation hint');
+    assert.ok(header.hitHeight >= 34);
     await page.evaluate(() => {
       X2IMG.saveSettings({ markRead: true, customWords: ['fixture'], filterZones: { search: false } });
       X2IMG.openSettingsPanel('data');

@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.30.0
+// @version      0.30.1
 // @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
@@ -139,6 +139,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-filter-bar] button:last-child{color:#1d9bf0;}
     [data-x2img-filter-bar] button:hover{text-decoration:underline;}
     button[data-x2img-filter]{align-self:center;color:#8b98a5;}
+    /* Match X's 20px author row while keeping the full hit area beside the caret. */
+    :not([data-x2img-tools]) > button[data-x2img-filter]{height:34px;margin-block:-7px;}
     button[data-x2img-filter] svg{width:18px;height:18px;}
     button[data-x2img-filter]:is(:hover,[aria-expanded="true"]){background:rgba(29,155,240,.1);color:#1d9bf0;}
     #x2img-filter-menu{position:fixed;z-index:2147483647;box-sizing:border-box;width:min(288px,calc(100vw - 16px));overflow:auto;border-radius:16px;padding:6px 0;background:#15202b;color:#e7e9ea;box-shadow:0 2px 14px #0005,0 0 3px #8b98a580;font:15px/1.35 TwitterChirp,-apple-system,"PingFang SC",sans-serif;}
