@@ -3,10 +3,10 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.16.1
-// @description  AI 总结、追问与拟回复，单帖、划词与草稿翻译，贴文转图卡、媒体下载、广告过滤与聚光阅读。
-// @description:en Summarize posts, ask questions, draft replies, translate posts, selections and drafts, create cards, download media and filter spam.
-// @description:zh-CN AI 总结、追问与拟回复，单帖、划词与草稿翻译，贴文转图卡、媒体下载、广告过滤与聚光阅读。
+// @version      0.17.0
+// @description  本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
+// @description:en Save posts locally, read later, summarize, draft replies, translate selections and drafts, create cards, download media and filter spam.
+// @description:zh-CN 本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -248,7 +248,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-spot .dock{position:absolute;right:16px;bottom:max(12px,env(safe-area-inset-bottom));z-index:4;display:flex;pointer-events:auto;}
     #x2img-spot .dock button.tbtn{border:0;border-radius:999px;padding:7px 14px;background:rgba(var(--pf),.92);color:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(139,152,165,.35);font:650 12px/1 TwitterChirp,"PingFang SC",sans-serif;}
     #x2img-spot[data-light="1"] .dock button.tbtn{box-shadow:inset 0 0 0 1px rgba(15,20,25,.12);}
-    [data-x2img-nav-spot]{cursor:pointer;}
+    [data-x2img-nav-spot],[data-xink-nav-library]{cursor:pointer;}
+    #xink-library{border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
+    #xink-library::backdrop{background:rgba(15,20,25,.48)}
+    #x2img-filter-menu [data-xink-library="open"]{border-bottom:1px solid #8395a645;color:#1d9bf0;}
     [data-x2img-nav-spot] a,[data-x2img-nav-spot] button{color:inherit;text-decoration:none;}
     [data-x2img-nav-spot][data-on="1"],[data-x2img-nav-spot][data-on="1"] span{font-weight:700;}
   `;
@@ -2249,7 +2252,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (post.id === button.dataset.tweetId && source) {
           article.querySelector('[data-x2img-source]')?.removeAttribute('data-x2img-source');
           source.dataset.x2imgSource = body ? "article" : "tweet";
-          result = body ? { text: readArticleText(article, body), truncated: false } : { text: post.text, truncated: post.truncated };
+          result = { id: post.id, author: post.name, handle: post.handle, date: post.createdAt,
+            text: body ? readArticleText(article, body) : post.text, truncated: !body && post.truncated };
         }
       } catch {
         // The timeline may have replaced this post while it was expanding.
@@ -2300,6 +2304,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     applyTimelineExtras(articles);
     document.querySelectorAll("[data-x2img-nav-settings]").forEach((el) => el.remove());
     mountNavSpot();
+    mountLibraryNav();
     if (spot.root && (!spot.sourceEl?.isConnected || !listRootTweets().includes(spot.sourceEl))) {
       const tweet = firstVisibleTweet();
       if (tweet) applyTweetBand(tweet, { snap: false });
@@ -2888,7 +2893,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     menu.id = "x2img-filter-menu";
     menu.toggleAttribute("data-light", !pageIsDark());
     menu.setAttribute("role", "group");
-    menu.setAttribute("aria-label", "快捷过滤");
+    menu.setAttribute("aria-label", "阅读与快捷过滤");
     const controller = new AbortController();
     const options = { capture: true, signal: controller.signal };
     function close() {
@@ -2908,6 +2913,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       entry.textContent = text;
       entry.onclick = () => run(action);
       menu.append(entry);
+      return entry;
+    }
+    for (const [action, title] of [["save", "收藏到 Xink"], ["later", "加入稍后阅读"], ["export", "复制与导出"], ["open", "打开阅读库"]]) {
+      if (!tweet.id && action !== "open") continue;
+      const entry = item(title, () => {});
+      entry.dataset.xinkLibrary = action;
+      entry.dataset.tweetId = tweet.id;
     }
     const duration = document.createElement("label");
     duration.innerHTML = `屏蔽时长<select aria-label="屏蔽时长"><option value="0">永久</option><option value="1">1 小时</option><option value="24">24 小时</option><option value="168">7 天</option></select>`;
@@ -2999,7 +3011,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       button = document.createElement("button");
       button.type = "button";
       button.dataset.x2imgFilter = "1";
-      button.title = "快捷过滤";
+      button.title = "收藏、稍后阅读与快捷过滤";
       button.setAttribute("aria-label", button.title);
       button.setAttribute("aria-expanded", "false");
       // Lucide funnel.
@@ -3472,11 +3484,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       : root.querySelector("a, button, [role='link'], [role='button']");
   }
 
-  function replaceNavIcon(root) {
+  function replaceNavIcon(root, icon = ICONS.navSpot) {
     const svg = root.querySelector("svg");
     if (!svg) return;
     const box = document.createElement("span");
-    box.innerHTML = ICONS.navSpot;
+    box.innerHTML = icon;
     const next = box.firstElementChild;
     if (!next) return;
     next.setAttribute("aria-hidden", "true");
@@ -3487,7 +3499,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     svg.replaceWith(next);
   }
 
-  function replaceNavLabel(root) {
+  function replaceNavLabel(root, label = "聚光") {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
     let node;
@@ -3495,7 +3507,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (/更多菜单|More menu|更多|More|もっと見る/.test(node.nodeValue)) nodes.push(node);
     }
     for (const item of nodes) {
-      item.nodeValue = item.nodeValue.replace(/更多菜单|More menu|更多|More|もっと見る/g, "聚光");
+      item.nodeValue = item.nodeValue.replace(/更多菜单|More menu|更多|More|もっと見る/g, label);
     }
   }
 
@@ -3580,6 +3592,29 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     navInsertBeforeMore(root);
     syncNavSpot();
+  }
+
+  function mountLibraryNav() {
+    const more = findMoreNavItem();
+    if (!more) return;
+    const anchor = document.querySelector("[data-x2img-nav-spot]") || navItemRoot(more);
+    const existing = document.querySelector("[data-xink-nav-library]");
+    if (existing) {
+      if (existing.nextElementSibling !== anchor) anchor.before(existing);
+      return;
+    }
+    const root = navItemRoot(more).cloneNode(true);
+    root.dataset.xinkNavLibrary = "1";
+    replaceNavIcon(root, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v16H4zM12 4v16m4-15 4 15"/></svg>`);
+    replaceNavLabel(root, "阅读库");
+    const control = navControl(root);
+    for (const attr of ["href", "data-testid", "aria-expanded", "aria-haspopup"]) control.removeAttribute(attr);
+    control.dataset.xinkLibrary = "open";
+    control.title = "Xink 阅读库";
+    control.setAttribute("aria-label", control.title);
+    control.setAttribute("role", "button");
+    control.tabIndex = 0;
+    anchor.before(root);
   }
 
   function applyMediaGrid(article) {
@@ -4779,7 +4814,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.16.1</small></div>
+      <div class="brand">Xink <small>v0.17.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -4822,6 +4857,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           <h3>${ui("媒体显示", "Display")}</h3>${toggle("mediaGrid", ui("多媒体网格视图", "Media grid"))}${toggle("unmaskAge", ui("本地去掉年龄遮罩", "Remove age covers locally"))}
         </section>
         <section data-page="reading">
+          <button class="link" data-xink-library="open">${ui("打开阅读库 · 收藏、稍后阅读与历史", "Open library · Saved, read later and history")}</button>
           <h3>${ui("时间线", "Timeline")}</h3>
           ${Object.entries(readingOptions).map(([key, name]) => toggle(key, ui(name, reading[key]))).join("")}
           <h3>${ui("聚光阅读", "Spotlight")}</h3>

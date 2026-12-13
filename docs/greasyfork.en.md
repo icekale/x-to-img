@@ -16,6 +16,12 @@ Automatic reading translation is off by default. Select bilingual or translation
 
 On a post detail page, click the numbered list icon beside the sparkles to summarize consecutive loaded posts by the same author in one request.
 
+## Local library
+
+Open the funnel menu to save a post, read later or copy and export it. The left navigation and Reading settings open your library. Search by group, tag, note or text. Save existing translations and summaries, resume reading, customize Markdown templates and transfer your library using JSON.
+
+Detail history is off by default. Save excerpts for 7, 30 or 90 days and pause or clear recording anytime. X accounts in the same installation share the local library.
+
 ## AI summaries and translation
 
 Translate a post or select a passage and click Translate. Add selected terms to your reading language glossary. Translation settings let you manage shared and language-specific terms and import or export them as JSON. Automatic translation is off by default.

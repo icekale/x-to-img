@@ -1,15 +1,25 @@
-importScripts("translation.js");
+importScripts("translation.js", "library-store.js");
 
 chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 // The options tab may close immediately after saving. Only the worker can
 // reliably notify content scripts about changes to trusted storage.
 chrome.storage.local.onChanged.addListener(async changes => {
+  const library = changes["xink-library-v1"];
+  if (library && library.oldValue?.epoch !== library.newValue?.epoch) {
+    for (const tab of await chrome.tabs.query({})) {
+      if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "xink-refresh-history" }).catch(() => {});
+    }
+  }
   if (!changes["x2img-translation-v1"] && !changes["x2img-language"]) return;
   for (const tab of await chrome.tabs.query({})) {
     if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "x2img-refresh-translation" }).catch(() => {});
   }
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === "xink-library") {
+    XinkLibraryStore.request(message.action).then(result => respond({ result }), err => respond({ error: err.message }));
+    return true;
+  }
   if (message?.type === "xink-add-term") {
     X2Translation.addTerm(message).then(() => respond({ ok: true }), err => respond({ error: err.message }));
     return true;

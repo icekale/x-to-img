@@ -540,6 +540,14 @@ for (const extension of [false, true]) {
     await page.evaluate(() => document.querySelector('#inline').remove());
     await source.evaluate(node => { node.textContent = 'Recycled post'; });
     await result.waitFor({ state: 'detached' });
+    await source.evaluate(node => window.getSelection().selectAllChildren(node));
+    await selection.getByText('加术语').click();
+    await selection.getByLabel('译词').fill('本地译词');
+    await selection.getByText('保存').click();
+    await selection.waitFor({ state: 'detached' });
+    await translate.click();
+    await translated.getByText('本地译词').waitFor();
+    assert.equal((await jobs()).length, 7);
     options = await openAI();
     assert.equal(await options.locator('#model').inputValue(), 'model-a');
     assert.equal(await options.locator('[name=customKey]').inputValue(), '');

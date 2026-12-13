@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Xink · X 增强助手",
   "short_name": "Xink",
-  "version": "0.16.1",
-  "description": "AI 总结、追问与拟回复，单帖、划词与草稿翻译，贴文转图卡、媒体下载、广告过滤与聚光阅读。",
+  "version": "0.17.0",
+  "description": "本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。",
   "options_page": "translation.html",
   "homepage_url": "https://github.com/icekale/x-to-img",
   "icons": {
@@ -42,6 +42,7 @@
         "summary.js",
         "filter.js",
         "reading.js",
+        "library.js",
         "composer.js"
       ],
       "run_at": "document_idle"

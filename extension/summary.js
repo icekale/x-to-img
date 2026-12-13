@@ -446,5 +446,9 @@ function initSummaries(options) {
     config = next;
     document.documentElement.toggleAttribute("data-x2img-summaries", config.enabled);
   }
-  return { configure, readPost, getSummary };
+  function existing(button, text) {
+    const state = active.get(button);
+    return state && !state.thread && state.text === text ? state.result || "" : "";
+  }
+  return { configure, readPost, getSummary, existing };
 }

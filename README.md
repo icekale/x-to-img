@@ -59,6 +59,17 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **追问**会发送原文、当前问题和最近三轮问答。关闭面板后清空对话。线程追问会包含参与总结的整组正文。
 - **拟回复**适用于单帖。选好语气和语言，点「生成回复」预览草稿。模型收到的是原帖和回复要求。可复制草稿，也可点「填入回复框」打开本帖的空白回复框，检查后自行发布。已有草稿时可手动粘贴。
 
+## 阅读库
+
+点贴文「更多」旁的漏斗，选择「收藏到 Xink」「加入稍后阅读」或「复制与导出」。从 X 左侧的「阅读库」或「设置 → 阅读增强」打开本机阅读库。
+
+- **收藏**保存作者、时间、原文和原帖链接。可填写分组、标签和个人备注，按分组筛选或搜索全文。若本页已显示译文或摘要，保存时可勾选附带这些结果。
+- **稍后阅读**支持未读、已读和已归档。在库内点正文阅读，滚动后自动记录进度，下次打开恢复位置。读到底会标为已读。
+- **复制与导出**支持纯文本、Markdown、双语 Markdown、摘要与原文、JSON 和自定义模板。先生成译文或摘要即可使用相应格式。在自定义模板中可使用 `{author}`、`{handle}`、`{date}`、`{text}`、`{translation}`、`{summary}`、`{note}`、`{group}`、`{tags}` 和 `{url}`。复制或下载时记住模板。
+- **阅读历史默认关闭**。开启后记录打开的贴文详情、访问时间和最多 3000 个字符的正文片段，按作者、关键词或访问日期查找。保留 7、30 或 90 天，最多 1000 条。关闭后暂停记录，可单独清空历史。
+
+阅读库保存在当前脚本管理器或浏览器扩展中。同一安装内的 X 账号共用阅读库。使用「导出阅读库」备份收藏、稍后阅读、备注和已保存的译文与摘要。导入 JSON 时按贴文 ID 合并，保留本机已有记录。阅读历史与密钥独立存储。收藏、检索、导出均在本机完成。
+
 ## 阅读增强
 
 - **单帖翻译和划词翻译。** 点星光旁的翻译图标翻译整帖，再点可收起。只想看某一句时，在正文中选中文字，点「翻译选中内容」。选中时只显示按钮，点击后才翻译选段。两个按钮都能在「翻译设置 → 阅读翻译」中单独关闭。手动翻译使用阅读语言，自动翻译关闭时也能用。
@@ -172,6 +183,10 @@ Translate drafts from the composer toolbar. Short translations replace the draft
 **Automatic draft translation is off by default.** In Translation, select the provider and target language, enable **Auto-translate drafts** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
 
 ## Reading
+
+Open the funnel menu beside a post to save it, queue it for later or copy and export it. Find the library in the left navigation or Reading settings. Organize saved posts with groups, tags and notes. Save existing translations or summaries optionally. Reading resumes inside the library. Export text, Markdown, bilingual text, summaries or JSON, or customize the copy template. Library JSON backups merge by post ID and keep existing entries. All X accounts in one installation share local records.
+
+Detail history is off by default. When enabled, it stores up to 1,000 visits and excerpts of up to 3,000 characters for 7, 30 or 90 days. Search by author, keyword or visit date. Pause or clear it in the History tab.
 
 Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts in all target languages.
 
