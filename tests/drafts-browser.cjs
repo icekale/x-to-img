@@ -98,6 +98,7 @@ test('extension: reply scene routes to the reply provider with opted-in context;
   t.after(() => context.close());
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   await worker.evaluate(async () => {
+    chrome.permissions.contains = async () => true;
     self.seen = [];
     self.fetch = async (url, options) => {
       const href = String(url);

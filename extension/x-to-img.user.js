@@ -3158,7 +3158,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     if (tweet.id && handle) {
       const entry = item(ui(`@${handle} 的翻译偏好`, `Translation for @${handle}`), () => {});
-      Object.assign(entry.dataset, { xinkAuthorPrefs: handle, tweetId: tweet.id, theme: panelTheme() });
+      Object.assign(entry.dataset, { xinkAuthorPrefs: handle, tweetId: tweet.id, theme: panelTheme(), lang: settings.uiLanguage });
     }
     if (tweet.id && (tweet.photos.length || article.querySelector("[data-xink-thread]"))) {
       const analyze = item(ui("AI 分析", "AI analysis"), () => {});
@@ -4397,6 +4397,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function trackReading(article, tweet) {
     const row = readingRows.get(article);
     const folded = article.hasAttribute("data-x2img-folded");
+    if (article.dataset.xinkLang !== settings.uiLanguage) article.dataset.xinkLang = settings.uiLanguage;
     paintReadState(article, tweet.id);
     const full = article.querySelector("[data-xink-full]");
     if (!settings.autoExpand || full?.dataset.xinkFull !== tweet.id || !tweet.truncated || folded) {

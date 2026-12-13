@@ -130,7 +130,7 @@ test("extension requests only assigned origins and stops before fetch or save on
     crypto: webcrypto,
     chrome: {
       runtime: { id: "test" },
-      permissions: { request: async ({ origins }) => { permissions.push([...origins]); return allowed; } },
+      permissions: { contains: async () => allowed, request: async ({ origins }) => { permissions.push([...origins]); return allowed; } },
       storage: { local: {
         get: async () => structuredClone(storage),
         set: async data => Object.assign(storage, structuredClone(data)),
@@ -155,6 +155,11 @@ test("extension requests only assigned origins and stops before fetch or save on
   assert.deepEqual([...await service.listModels(profile, signal)], ["first"]);
   assert.deepEqual(permissions[1], ["http://localhost/*"]);
   allowed = false;
+  const rule = { mode: "always", provider: "custom", target: "ja", display: "both" };
+  await assert.rejects(service.setAuthor({ author: "alice", rule }), /域名授权/);
+  const job = { ...service.publicConfig(saved).reading, type: "manual-translation", text: "test" };
+  await assert.rejects(service.run(saved, job, signal), /域名授权/);
+  assert.equal(await service.diskCache({ action: "get", key: "a".repeat(64) }, true), null);
   assert.equal((await service.diagnose(profile, signal)).denied, true);
   await assert.rejects(service.listModels(profile, signal), /允许访问/);
   await assert.rejects(service.save({ ...saved, threshold: 500 }), /允许访问/);
@@ -678,7 +683,10 @@ test('cache is disabled in private and unidentified sessions and rejects expired
   const shard = store.get('xink-reading-cache-v1-42');
   shard[0].expires = 1;
   assert.equal(await service.diskCache(read), null);
-  await service.diskCache({ action: 'clear' });
+  await service.diskCache(write);
+  GM_info.isIncognito = true;
+  assert.equal(await service.diskCache({ action: 'clear' }), true);
+  GM_info.isIncognito = false;
   await service.diskCache(write);
   assert.equal(await service.diskCache(read), null);
 });

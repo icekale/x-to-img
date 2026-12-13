@@ -377,11 +377,14 @@
             <label>${label("显示方式", "Display")}<select name="readingMode"><option value="both">${label("双语", "Bilingual")}</option><option value="translated">${label("仅译文", "Translation only")}</option></select></label>
           </div>
           <p data-reading-note></p>
+          <div data-authors><label>${label("作者翻译偏好", "Author preferences")}<select></select></label>
+            <button type="button">${label("移除所选", "Remove selected")}</button>
+            <button type="button" data-remove-all>${label("全部移除", "Remove all")}</button></div>
           <label class="row">${label("长文分段对照", "Pair original and translated paragraphs")}<input type="checkbox" name="paragraphMode"></label>
           <p>${label("在贴文漏斗中设置作者偏好。分段模式按段翻译，可能增加请求次数。", "Set author preferences from the post menu. Paragraph mode may make multiple requests.")}</p>
           <div class="row"><label>${label("本机译文缓存", "Persistent translations")}<select name="cacheDays"></select></label>
             <button type="button" data-clear-disk>${label("清空译文缓存", "Clear translations")}</button></div>
-          <p>${label("仅保存整帖阅读译文，最多 30 MiB。隐私窗口或无法确认隐私状态时停用。", "Post translations only, up to 30 MiB. Disabled in private or unidentified sessions.")}</p>
+          <p>${label("仅保存阅读译文，扩展最多 30 MiB，脚本最多 4 MiB。隐私窗口或无法确认隐私状态时停用。", "Post translations only. Up to 30 MiB in the extension or 4 MiB in the userscript. Disabled in private or unidentified sessions.")}</p>
           <h3>${label("备用翻译服务", "Translation fallback")}</h3>
           <div class="pair">
             <label>${label("首选备用", "First fallback")}<select name="fallback1"></select></label>
@@ -504,6 +507,25 @@
     addChoices(fields.readingTarget, choices, saved.readingTarget);
     fields.paragraphMode.checked = saved.paragraphMode === true;
     fields.allowLocalFallback.checked = saved.allowLocalFallback === true;
+    const authors = { ...saved.readingAuthors };
+    const authorList = form.querySelector("[data-authors]");
+    const renderAuthors = () => {
+      const names = Object.keys(authors).sort();
+      authorList.hidden = !names.length;
+      const select = authorList.querySelector("select");
+      select.replaceChildren();
+      for (const name of names) select.add(new Option(`@${name}`, name));
+    };
+    renderAuthors();
+    authorList.onclick = event => {
+      if (!event.isTrusted || !event.target.matches("button")) return;
+      if (event.target.hasAttribute("data-remove-all")) {
+        if (!confirm(label("移除所有作者翻译偏好？保存后生效。", "Remove all author preferences when you save?"))) return;
+        for (const name of Object.keys(authors)) delete authors[name];
+      } else delete authors[authorList.querySelector("select").value];
+      renderAuthors();
+      form.dispatchEvent(new Event("input"));
+    };
     const off = label("关闭", "Off");
     addChoices(fields.cacheDays, { 0: off, 1: label("1 天", "1 day"), 7: label("7 天", "7 days"), 30: label("30 天", "30 days") }, saved.cacheDays || 0);
     for (const [index, field] of [fields.fallback1, fields.fallback2].entries()) {
@@ -748,7 +770,7 @@
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
       next.autoTranslate = fields.enabled.checked && fields.autoTranslate.checked;
       next.readingEnabled = fields.readingEnabled.checked;
-      next.readingAuthors = saved.readingAuthors || {};
+      next.readingAuthors = { ...authors };
       next.paragraphMode = fields.paragraphMode.checked;
       next.cacheDays = Number(fields.cacheDays.value);
       next.fallbackProviders = [fields.fallback1.value, fields.fallback2.value].filter(Boolean);
@@ -942,7 +964,7 @@
   }
 
   const dictionaries = new Map();
-  const protectedTokens = /```[\s\S]*?```|`[^`\n]+`|https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
+  const protectedTokens = /```[\s\S]*?```|(?<![a-zA-Z])`[^`\n]+`(?![a-zA-Z])|https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
   const numbers = /[+-]?\d+(?:[.,:]\d+)*[%％]?/u;
   function configureGlossary(target) {
     let glossary;
@@ -1779,7 +1801,10 @@
     return translationCache.run(key, signal, async (shared, report) => {
       let digest;
       if (persist) {
-        const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([epoch, key])));
+        // Built-in services have no custom prompt or model. The fingerprint covers the terms used by this text.
+        const diskKey = provider === "edge" || provider === "local"
+          ? [text, protectedText.fingerprint, provider, target, provider === "local" ? from : null] : key;
+        const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([epoch, diskKey])));
         digest = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
         if (!retry) {
           const hit = await diskRequest({ action: "get", key: digest, epoch }).catch(() => null);
@@ -1792,11 +1817,11 @@
         ? await localTranslate(protectedText.masked, target, shared, report, from)
         : await cloudRequest({ ...job, text: protectedText.masked }, shared);
       const restored = protectedText.restore(output);
-      if (restored.trim() === text.trim() && !job.operation && !job.automatic && (!job.type || job.type === "manual-translation")) {
+      if (restored.trim() === text.trim() && !job.operation && !job.automatic && !job.type) {
         throw new Error("译文与原文相同，请检查目标语言或重试");
       }
       if (digest && !shared.aborted && restored.trim() !== text.trim()) {
-        await diskRequest({ action: "put", key: digest, value: restored, epoch, started }).catch(() => {});
+        void diskRequest({ action: "put", key: digest, value: restored, epoch, started }).catch(() => {});
       }
       return restored;
     }, retry, status);
@@ -1824,7 +1849,7 @@
     await refreshConfig();
     notify("已添加到阅读语言术语表");
   }
-  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm, setAuthor });
+  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm, setAuthor, englishLanguages, englishProviders });
   initLibrary({ extension, summaries, reading, notify });
   // Only a physical click starts a card request. Re-read the posts from X rather
   // than accepting text, API settings or credentials from a page message.

@@ -10,7 +10,7 @@ const settings = {
 const html = `<html data-x2img-preview="1"><body><main style="padding-top:70px">
   <article data-testid="tweet">
     <div data-testid="User-Name"><a href="/alice">Alice</a><a href="/alice/status/123"><time>today</time></a></div>
-    <div data-testid="tweetText" lang="en">First paragraph\n\nSecond paragraph</div>
+    <div data-testid="tweetText" lang="en">First paragraph\n\nSecond paragraph ${'long text '.repeat(30)}</div>
     <div role="group" style="display:flex"><button data-testid="reply">Reply</button><button data-testid="share">Share</button></div>
   </article></main></body></html>`;
 
@@ -32,11 +32,12 @@ for (const extension of [false, true]) {
     if (extension) {
       await worker.evaluate(async config => {
         await chrome.storage.local.set({ 'x2img-translation-v1': config });
+        chrome.permissions.contains = async () => true;
         self.jobs = [];
         self.fetch = async (url, options) => {
           const body = JSON.parse(options.body);
           self.jobs.push(body);
-          return body.messages ? new Response('', { status: 429 }) : Response.json([{ translations: [{ text: `译文 ${body[0]}` }] }]);
+          return body.messages ? new Response('', { status: 429 }) : Response.json([{ translations: [{ text: body[0].startsWith('GPT') ? body[0] : `译文 ${body[0]}` }] }]);
         };
       }, settings);
     } else {
@@ -50,7 +51,7 @@ for (const extension of [false, true]) {
           const body = JSON.parse(req.data);
           jobs.push(body);
           GM_setValue('jobs', jobs);
-          req.onload({ status: body.messages ? 429 : 200, responseText: JSON.stringify([{ translations: [{ text: `译文 ${body[0]}` }] }]) });
+          req.onload({ status: body.messages ? 429 : 200, responseText: JSON.stringify([{ translations: [{ text: body[0].startsWith('GPT') ? body[0] : `译文 ${body[0]}` }] }]) });
         };
       }, settings);
     }
@@ -58,15 +59,18 @@ for (const extension of [false, true]) {
     const open = async () => {
       await page.goto('https://x.com/home');
       if (!extension) await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
-      await page.locator('[data-xink-translate]').waitFor();
+      await page.locator('[data-xink-translate]').waitFor({ state: 'attached' });
     };
     await open();
     const panel = page.locator('[data-xink-translation]');
     await page.locator('[data-xink-translate]').click();
     await panel.getByText('译文 First paragraph').waitFor();
     assert.equal((await jobs()).length, 2);
+    await panel.getByText(/备用 Microsoft Edge/).waitFor();
+    await panel.locator('[data-untranslated]').waitFor();
+    assert.match(await panel.locator('[data-untranslated]').innerText(), /Second paragraph/);
     await panel.getByText(/翻译下一段/).click();
-    await panel.getByText('译文 Second paragraph').waitFor();
+    await panel.getByText(/译文 Second paragraph/).waitFor();
     assert.equal((await jobs()).length, 4);
     await panel.getByRole('button', { name: '双语对照与翻译源' }).click();
     await panel.getByText('仅译文', { exact: true }).click();
@@ -106,6 +110,34 @@ for (const extension of [false, true]) {
     await panel.getByText('重新翻译').click();
     await panel.getByText('译文 First paragraph').waitFor();
     assert.equal((await jobs()).length, 7);
+    const source = page.locator('[data-testid=tweetText]');
+    await source.evaluate(node => { node.textContent = 'GPT-5\n\n' + 'Long paragraph '.repeat(25); });
+    await page.locator('[data-xink-translate]').click();
+    await panel.getByText(/翻译下一段/).waitFor();
+    await panel.getByText(/翻译下一段/).click();
+    await panel.getByText(/译文 Long paragraph/).waitFor();
+    await source.evaluate(node => { node.textContent = 'Short list\n\nOne\nTwo\nThree'; });
+    await page.locator('[data-xink-translate]').click();
+    await panel.getByText(/译文 Short list/).waitFor();
+    assert.equal(await panel.locator('[data-untranslated]').count(), 0);
+    await (worker || page).evaluate(async () => {
+      const key = 'x2img-translation-v1';
+      const data = typeof GM_getValue === 'function' ? GM_getValue(key) : (await chrome.storage.local.get(key))[key];
+      data.manualTranslation = false;
+      if (typeof GM_setValue === 'function') GM_setValue(key, data);
+      else await chrome.storage.local.set({ [key]: data });
+    });
+    await open();
+    await panel.getByText('译文 First paragraph').waitFor();
+    const before = (await jobs()).length;
+    await panel.getByText('重新翻译').click();
+    await panel.getByText('译文 First paragraph').waitFor();
+    assert.equal((await jobs()).length, before + 1);
+    await panel.getByRole('button', { name: '双语对照与翻译源' }).click();
+    await panel.locator('select').selectOption('custom');
+    await panel.getByText('切换', { exact: true }).click();
+    await panel.getByText(/备用 Microsoft Edge/).waitFor();
+    assert.equal((await jobs()).length, before + 3);
     assert.deepEqual(errors, []);
   });
 }

@@ -82,7 +82,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 - **按作者翻译。** 打开贴文漏斗里的「@账号 的翻译偏好」，选择始终翻译、永不自动翻译或跟随全局。可指定翻译源、目标语言和显示方式。「始终翻译」即使全局自动翻译关闭也会处理可见外语贴文。选择「恢复全局」后保存可删除偏好。最多保存 500 个账号。
 - **译文操作。** 点译文上方的「···」临时切换翻译源或双语显示。重新翻译会跳过缓存。「翻译设置 → 阅读翻译 → 长文分段对照」开启后先翻译首段，点「翻译下一段」继续。可单独展开原文，全部译完后可复制整篇。每段可能单独计费。
-- **本机译文缓存。** 默认关闭，可选 1、7 或 30 天。仅保存阅读译文、匹配摘要和时间，容量上限 30 MiB，按存储分区淘汰，过期后停止复用并在访问对应分区时清理。草稿、划词和隐私窗口跳过持久化。脚本管理器无法确认隐私状态时也会跳过。可在阅读翻译设置中单独清空。作者偏好和缓存由同一安装内的账号共用。
+- **本机译文缓存。** 默认关闭，可选 1、7 或 30 天。仅保存阅读译文、匹配摘要和时间，扩展上限 30 MiB，脚本上限 4 MiB，按存储分区淘汰，过期后停止复用并在访问对应分区时清理。草稿、划词、识别到保护标记的贴文和隐私窗口跳过持久化。脚本管理器无法确认隐私状态时也会跳过。可在阅读翻译设置中单独清空。作者偏好和缓存由同一安装内的账号共用。
 - **备用翻译服务。** 默认关闭。可按顺序指定两个备用服务，发生超时、限流或服务故障时可能将贴文、划词、图卡或草稿转发给其他服务并产生额外费用。本地翻译转云端需另行勾选。带原帖的回复、改写和回译不自动切换。
 
 ## 发帖翻译
@@ -216,7 +216,7 @@ Choose separate providers for posts, replies and reading in Translation. Replies
 
 - Set per-author translation from a post’s funnel menu. Always translates visible foreign-language posts even when global auto-translation is off. Never pauses automatic translation for that author. Override provider, language or display and save. Reset and save to remove an override.
 - Use the dots above a translation to switch providers or display modes. Retry bypasses the cache. Paragraph mode starts with one paragraph. Translate the next on demand, reveal individual originals or copy the complete translation. Each paragraph may incur charges.
-- Persistent reading translations are off by default. Keep results, matching hashes and timestamps for 1, 7 or 30 days, up to 30 MiB across bounded buckets. Expired results are ignored and removed when their bucket is accessed. Clear them in Reading translation settings. Drafts, selections and private or unidentified sessions skip persistence. Accounts sharing an installation share preferences and cache.
+- Persistent reading translations are off by default. Keep results, matching hashes and timestamps for 1, 7 or 30 days, up to 30 MiB in the extension or 4 MiB in the userscript. Expired results are ignored and removed when their bucket is accessed. Clear them in Reading translation settings. Drafts, selections, posts with recognized protection markers and private or unidentified sessions skip persistence. Accounts sharing an installation share preferences and cache.
 - Optional fallback sends posts, selections, cards and drafts to up to two designated providers in order after rate limits, timeouts or service failures. Extra charges may apply. On-device to cloud fallback requires separate consent. Contextual replies, rewrites and back-translation stay with their selected provider.
 
 Open the funnel menu beside a post to save it, queue it for later or copy and export it. Find the library in the left navigation or Reading settings. Organize saved posts with groups, tags and notes. Save existing translations or summaries optionally. Reading resumes inside the library. Export text, Markdown, bilingual text, summaries or JSON, or customize the copy template. Library JSON backups merge by post ID and keep existing entries. All X accounts in one installation share local records.

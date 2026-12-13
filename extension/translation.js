@@ -363,12 +363,12 @@ const X2Translation = (() => {
   // CacheStorage belongs to the extension origin. Userscripts only use manager storage.
   const diskName = "xink-reading-cache-v1";
   const shardCount = 128;
-  const shardLimit = 30 * 1024 * 1024 / shardCount;
+  const shardLimit = (extension ? 30 : 4) * 1024 * 1024 / shardCount;
   const privateSession = () => extension ? chrome.extension?.inIncognitoContext :
     typeof GM_info === "undefined" || GM_info.isIncognito !== false;
 
   async function diskCache({ action, key, value, epoch, started }, incognito = false) {
-    if (incognito || privateSession()) return null;
+    if (action !== "clear" && (incognito || privateSession())) return null;
     const run = async () => {
       const settings = await readSettings();
       const days = settings.cacheDays;
@@ -425,6 +425,14 @@ const X2Translation = (() => {
     };
   }
 
+  async function checkHost(route) {
+    if (!extension || !chrome.permissions?.contains || !["custom", "hunyuan"].includes(route.provider)) return;
+    const url = new URL(route.origin);
+    if (!await chrome.permissions.contains({ origins: [`${url.protocol}//${url.hostname}/*`] })) {
+      throw new Error("需要域名授权，请在翻译设置中选择此服务并保存");
+    }
+  }
+
   async function setAuthor({ author, rule, previous }) {
     if (!/^[a-z0-9_]{1,15}$/.test(author) || author === "__proto__") throw new Error("账号无效");
     return withSettingsLock(async () => {
@@ -435,6 +443,7 @@ const X2Translation = (() => {
         if (!["", "always", "never"].includes(rule.mode) || !["", "both", "only"].includes(rule.display) ||
             (rule.target && !Object.hasOwn(languages, rule.target)) ||
             (rule.provider && !Object.hasOwn(publicConfig(saved).alternatives, rule.provider))) throw new Error("请检查翻译偏好");
+        if (rule.provider) await checkHost(publicConfig(saved).alternatives[rule.provider]);
         authors[author] = { mode: rule.mode, target: rule.target, provider: rule.provider, display: rule.display };
       } else delete authors[author];
       if (Object.keys(authors).length > 500) throw new Error("最多保存 500 个账号的翻译偏好");
@@ -461,6 +470,12 @@ const X2Translation = (() => {
         if (profile.endpoint) endpointFor(profile, "custom");
         if (profile.modelsPath) modelListUrl(profile);
         if (!profile.endpoint && (profile.customKey || profile.model)) throw new Error("请填写完整的 API 地址");
+      }
+    }
+    for (const [author, rule] of Object.entries(config.readingAuthors || {})) {
+      if (rule.provider === "custom" && !modelInfo(selectedProfile(config, "translation")).endpoint ||
+          rule.provider === "hunyuan" && !config.hunyuanKey) {
+        throw new Error(`@${author} 的翻译源缺少配置，请补全或移除该作者偏好`);
       }
     }
     await authorize(config);
@@ -719,6 +734,7 @@ const X2Translation = (() => {
         messages, stream: Boolean(stream),
       };
     }
+    if (extension && meter?.task === "translation") await checkHost({ provider, origin: url.origin });
     const text = await apiRequest(url, key, payload, signal, stream, meter);
     const summary = stream?.finish();
     if (summary) return summary;
@@ -1000,7 +1016,7 @@ const X2Translation = (() => {
     const reading = job.type === "reading" || job.type === "card-translation" || manual || selection;
     const replying = !reading && job.scene === "reply";
     const post = manual || job.type === "reading";
-    const primary = post ? readingRoute(current.reading, job.author, manual && job.temporary) : reading ? current.reading : replying ? current.reply : current;
+    const primary = post ? readingRoute(current.reading, job.author, job.temporary) : reading ? current.reading : replying ? current.reply : current;
     if (!primary) throw new Error("翻译源不可用，请检查设置");
     let route = primary;
     if (job.fallbackFrom) {
