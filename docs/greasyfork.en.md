@@ -12,7 +12,7 @@ If the timeline collapsed the text, it tries to expand first and tells you to op
 
 Enable in-place expansion, timeline position recovery or read markers in Settings. Clear up to 1,000 locally stored read post IDs there. Hide trends, suggested accounts, Grok and Premium independently.
 
-Automatic reading translation is off by default. Select bilingual or translation-only display in Translation. Reading and drafts share a provider and have separate target languages. Cloud providers receive visible foreign-language post text and may charge for requests.
+Automatic reading translation is off by default. Select bilingual or translation-only display in Translation. Reading has its own provider and target language settings. Cloud providers receive visible foreign-language post text and may charge for requests.
 
 On a post detail page, click the numbered list icon beside the sparkles to summarize consecutive loaded posts by the same author in one request.
 
@@ -27,6 +27,12 @@ Detail history is off by default. Save excerpts for 7, 30 or 90 days and pause o
 Translate a post or select a passage and click Translate. Add selected terms to your reading language glossary. Translation settings let you manage shared and language-specific terms and import or export them as JSON. Automatic translation is off by default.
 
 Choose a one-sentence summary, key points or a detailed summary. Right-click the sparkles to go straight to questions or reply drafting. Ctrl / ⌘ + Enter sends your question with the post and up to three recent exchanges. Pick a tone and language, then copy the draft or fill the empty reply field and publish it yourself.
+
+Choose separate providers for posts, replies and reading in Translation. Replies and reading follow the post provider by default. Selections and cards use the reading provider. Unrecognized reply forms use post settings.
+
+- Set a reply language or match the parent post’s language. Matching takes priority over two-way translation, which switches to a second language when your draft is already in the target language. Two Latin-script languages require an installed browser language detector. Override the language with the toolbar arrow.
+- Choose the preview option under the arrow to see an estimated weighted character count. Hunyuan and custom models support style, polish and shortening. Back-translation previews even short translations and uses the same provider when the languages differ. Rewriting and back-translation may cost extra.
+- Language matching, two-way translation, back-translation and reply context are off by default. Enabling reply context includes up to 1,200 characters of the parent post in manual and automatic reply translations sent to Hunyuan or your custom model.
 
 Xink's automatic draft translation is off by default. In Translation, choose the target language, enable **Auto-translate drafts** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.
 

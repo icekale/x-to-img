@@ -355,8 +355,12 @@
         </section>
         <section data-group="translate" data-has-provider>
         <h3>${label("翻译服务", "Translation service")}</h3>
-        <label>${label("翻译源", "Provider")}<select name="provider"></select></label>
+        <label>${label("发帖与默认翻译源", "Post and default provider")}<select name="provider"></select></label>
         <p data-note></p>
+        <div class="pair">
+          <label>${label("回复翻译源", "Reply provider")}<select name="replyProvider"></select></label>
+          <label>${label("阅读与图卡翻译源", "Reading and cards")}<select name="readingProvider"></select></label>
+        </div>
         <div data-hunyuan>
           <div class="row credential"><label for="hunyuanKey">${label("硅基流动 API Key", "SiliconFlow API key")}</label><button type="button" data-clear="hunyuanKey" hidden>${label("清除密钥", "Clear key")}</button></div>
           <input id="hunyuanKey" type="password" name="hunyuanKey" autocomplete="new-password">
@@ -385,7 +389,20 @@
         <section data-group="translate">
         <h3>${label("发帖翻译", "Drafts")}</h3>
         <label class="row">${label("在发帖工具栏显示翻译", "Show translate button in composer")}<input type="checkbox" name="enabled"></label>
-        <label>${label("目标语言", "Target language")}<select name="target"></select></label>
+        <div class="pair">
+          <label>${label("发帖目标语言", "Post language")}<select name="target"></select></label>
+          <label>${label("回复目标语言", "Reply language")}<select name="replyTarget"></select></label>
+        </div>
+        <label class="row">${label("回复时跟随原帖语言", "Match the original post’s language")}<input type="checkbox" name="smartReply"></label>
+        <label>${label("双向翻译 · 第二语言", "Two-way translation · second language")}<select name="reverseTarget"></select></label>
+        <p>${label("优先跟随原帖。输入与目标语言相同时，可自动译成第二语言。识别不准时用工具栏箭头手选。", "Replies follow the post first. Drafts already in the target language can switch to the second language. Use the toolbar to override.")}</p>
+        <label>${label("翻译风格", "Translation style")}<select name="draftStyle"></select></label>
+        <p>${label("风格、润色与缩短适用于混元和自定义模型。润色或缩短每次可能产生额外费用。", "Style, polish and shorten use Hunyuan or your custom model. Each rewrite may incur charges.")}</p>
+        <label class="row">${label("翻译回复时参考原帖", "Include reply context")}<input type="checkbox" name="replyContext"></label>
+        <p>${label("开启后，手动和自动翻译回复时会将原帖正文前 1,200 个字符一并发送给所选混元或自定义模型。", "Includes up to 1,200 characters from the parent post with manual and automatic replies sent to Hunyuan or a custom model.")}</p>
+        <label class="row">${label("预览时自动回译", "Back-translate in preview")}<input type="checkbox" name="backTranslate"></label>
+        <label>${label("回译语言", "Back-translation language")}<select name="backTarget"></select></label>
+        <p>${label("开启后先预览，再确认填入。会把译文交给同一服务再翻译一次，可能额外计费。", "Preview before filling. The same service translates the result again and may charge for this request.")}</p>
         <label class="row">${label("自动翻译草稿", "Auto-translate drafts")}<input type="checkbox" name="autoTranslate" aria-describedby="auto-note"></label>
         <p id="auto-note"></p>
         </section>
@@ -460,6 +477,18 @@
     addChoices(fields.provider, label(providers, englishProviders), saved.provider);
     const choices = label(languages, englishLanguages);
     addChoices(fields.target, choices, saved.target);
+    const inherit = label("跟随默认", "Use default");
+    for (const key of ["replyProvider", "readingProvider"]) {
+      addChoices(fields[key], { "": inherit, ...label(providers, englishProviders) }, saved[key]);
+    }
+    addChoices(fields.replyTarget, { "": inherit, ...choices }, saved.replyTarget);
+    addChoices(fields.reverseTarget, { "": label("关闭", "Off"), ...choices }, saved.reverseTarget);
+    addChoices(fields.backTarget, choices, saved.backTarget);
+    addChoices(fields.draftStyle, label(
+      { default: "默认", literal: "原文直译", casual: "自然口语", native: "母语表达", formal: "正式表达" },
+      { default: "Default", literal: "Literal", casual: "Conversational", native: "Idiomatic", formal: "Formal" }
+    ), saved.draftStyle);
+    for (const key of ["smartReply", "replyContext", "backTranslate"]) fields[key].checked = saved[key] === true;
     addChoices(fields.readingTarget, choices, saved.readingTarget);
     fields.manualTranslation.checked = saved.manualTranslation !== false;
     fields.selectionTranslation.checked = saved.selectionTranslation !== false;
@@ -673,16 +702,22 @@
     const update = () => {
       const provider = fields.provider.value;
       form.querySelector("[data-note]").textContent = notes[provider];
-      form.querySelector("[data-reading-note]").textContent = provider === "local" ? label("在本机翻译。", "Runs on this device.") : label("开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。", "Sends visible foreign-language posts to the selected service. Charges may apply.");
-      form.querySelector("[data-hunyuan]").hidden = provider !== "hunyuan";
+      const reader = fields.readingProvider.value || provider;
+      const reply = fields.replyProvider.value || provider;
+      const model = value => value === "custom" || value === "hunyuan";
+      fields.draftStyle.disabled = !model(provider) && !model(reply);
+      fields.replyContext.disabled = !model(reply);
+      fields.backTarget.disabled = !fields.backTranslate.checked;
+      form.querySelector("[data-reading-note]").textContent = reader === "local" ? label("在本机翻译。", "Runs on this device.") : label("开启后，可见的外语贴文正文将发送到所选翻译服务，可能产生费用。", "Sends visible foreign-language posts to the selected service. Charges may apply.");
+      form.querySelector("[data-hunyuan]").hidden = ![provider, reader, reply].includes("hunyuan");
       fields.autoTranslate.disabled = !fields.enabled.checked;
       if (fields.autoTranslate.disabled) fields.autoTranslate.checked = false;
-      form.querySelector("#auto-note").textContent = provider === "local"
+      form.querySelector("#auto-note").textContent = provider === "local" && reply === "local"
         ? label("开启后，停笔 1 秒在本机翻译并预览。", "Preview on-device translations after a one-second pause.")
         : label("开启后，每次停笔 1 秒会将当前草稿发给所选服务并预览译文，可能产生费用。", "Sends your draft to the selected service after each one-second pause. Charges may apply.");
     };
     update();
-    fields.provider.onchange = update;
+    for (const key of ["provider", "readingProvider", "replyProvider", "backTranslate"]) fields[key].onchange = update;
     fields.enabled.onchange = update;
     function readSettings() {
       const next = { enabled: fields.enabled.checked, summaryEnabled: fields.summaryEnabled.checked, threshold: fields.threshold.valueAsNumber };
@@ -698,7 +733,10 @@
       next.filterLimit = fields.filterLimit.valueAsNumber;
       next.filterRule = fields.filterRule.value.trim();
       next.filterCategories = [...fields.category].filter((input) => input.checked).map((input) => input.value);
-      for (const key of ["provider", "target", "summaryTarget"]) {
+      next.smartReply = fields.smartReply.checked;
+      next.replyContext = !fields.replyContext.disabled && fields.replyContext.checked;
+      next.backTranslate = fields.backTranslate.checked;
+      for (const key of ["provider", "target", "summaryTarget", "readingProvider", "replyProvider", "replyTarget", "draftStyle", "reverseTarget", "backTarget"]) {
         next[key] = fields[key].value.trim();
       }
       Object.assign(current, readProfile());
@@ -1095,6 +1133,78 @@
     document.documentElement.append(box);
   }
 
+  function replyParent(editor) {
+    const dialog = editor.closest('[role="dialog"]');
+    if (dialog) {
+      const posts = [...dialog.querySelectorAll('article[data-testid="tweet"]')].filter(post =>
+        post.closest('[role="dialog"]') === dialog && !post.parentElement.closest('article') &&
+        !post.closest('[data-testid="quoteTweet"]') && !post.contains(editor) &&
+        (post.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return posts.length === 1 ? posts[0] : null;
+    }
+    const id = location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1];
+    const column = editor.closest('[data-testid="primaryColumn"]');
+    if (!id || !column) return null;
+    const post = column.querySelector(`article[data-xink-post="${id}"]`);
+    const cell = post?.closest('[data-testid="cellInnerDiv"]') || post;
+    const next = cell?.nextElementSibling;
+    return next?.contains(editor) && !next.querySelector("article") && next.querySelector('[data-testid="tweetButtonInline"]') ? post : null;
+  }
+
+  function parentBody(parent) {
+    if (!parent || parent.hasAttribute("data-x2img-folded")) return null;
+    return [...parent.querySelectorAll('[data-testid="tweetText"]')].find(node =>
+      node.closest("article") === parent && !node.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], div[role="link"]'));
+  }
+
+  function draftLanguage(text) {
+    const words = text.replace(new RegExp(protectedTokens.source, "gu"), "");
+    if (/[ぁ-ヿ]/u.test(words)) return "ja";
+    if (/[가-힣]/u.test(words)) return "ko";
+    if (/\p{Script=Han}/u.test(words)) return "zh";
+    if (/\p{Script=Arabic}/u.test(words)) return "ar";
+    if (/\p{Script=Cyrillic}/u.test(words)) return "ru";
+    if (/\p{Script=Thai}/u.test(words)) return "th";
+    if (/\p{Script=Latin}/u.test(words)) return "latin";
+    return "";
+  }
+
+  function replyLanguage(parent) {
+    if (!parent || !config.smartReply) return "";
+    const body = parentBody(parent);
+    const tag = body?.lang.toLowerCase() || "";
+    const code = tag.split("-")[0] || draftLanguage(body?.textContent || "");
+    if (code === "zh") return /-(hant|hk|tw|mo)\b/.test(tag) ? "zh-Hant" : "zh-Hans";
+    return Object.hasOwn(languages, code) ? code : "";
+  }
+
+  const latinLanguages = new Set(["en", "de", "es", "fr", "it", "pt", "id", "vi"]);
+  function draftTarget(parent, text) {
+    const base = parent && config.replyTarget || config.target;
+    const matched = replyLanguage(parent);
+    if (matched) return matched;
+    if (!config.reverseTarget) return base;
+    const other = base === config.reverseTarget ? config.target : config.reverseTarget;
+    const source = draftLanguage(text);
+    const matches = code => source === "latin" ? latinLanguages.has(code) : code.split("-")[0] === source;
+    return matches(base) && !matches(other) ? other : base;
+  }
+
+  async function resolveDirection(parent, text, target, signal) {
+    const other = target === config.reverseTarget ? config.target : config.reverseTarget;
+    if (!latinLanguages.has(target) || !latinLanguages.has(other) || replyLanguage(parent)) return target;
+    const detector = (typeof unsafeWindow === "undefined" ? window : unsafeWindow).LanguageDetector;
+    try {
+      if (!detector || await detector.availability() !== "available") return target;
+      const instance = await detector.create({ signal });
+      try {
+        const [guess] = await instance.detect(text, { signal });
+        if (guess?.confidence >= 0.6 && guess.detectedLanguage === target) return other;
+      } finally { instance.destroy(); }
+    } catch { /* The browser may not have an installed language detector. */ }
+    return target;
+  }
+
   function translationPreview(editor, text, title, fill, dismiss) {
     const panel = document.createElement("div");
     panel.dataset.x2imgTranslationPreview = "1";
@@ -1118,7 +1228,12 @@
         svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
         header>svg{color:#1d9bf0}
         .text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:min(40vh,320px);overflow:auto;scrollbar-width:thin;font-size:17px}
-        footer{justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+        footer{justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+        .count{font-size:13px;font-weight:500;white-space:nowrap}
+        .over{color:#f4212e}
+        .back:not(:empty){border-top:1px solid var(--border);margin-top:10px;padding-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+        .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+        .actions:empty{display:none}button:disabled{opacity:.55;cursor:wait}
         button{justify-content:center;box-sizing:border-box;min-height:38px;padding:0 16px;border:1px solid var(--border);border-radius:999px;
           cursor:pointer;background:transparent;font:inherit;font-size:15px;font-weight:700;line-height:1.3;color:inherit}
         button:hover{background:var(--hover)}
@@ -1132,16 +1247,21 @@
       <section aria-labelledby="title">
         <header>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg>
-          <span id="title"></span>
+          <span id="title"></span><span class="count"></span>
           <button type="button" class="close" title="关闭预览" aria-label="关闭预览"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </header>
         <div class="text" dir="auto" tabindex="0" aria-label="译文"></div>
+        <div class="back" dir="auto" role="status"></div><div class="actions"></div>
         <footer>
           <button type="button" class="copy" aria-live="polite">复制译文</button>
           <button type="button" class="fill" title="替换输入框中的文字">一键填入</button>
         </footer>
       </section>`;
     root.querySelector("#title").textContent = title;
+    const length = weightedLength(text);
+    const count = root.querySelector(".count");
+    count.textContent = `约 ${length} / 280`;
+    count.classList.toggle("over", length > 280);
     const content = root.querySelector(".text");
     content.textContent = text;
     root.querySelector(".close").onclick = dismiss;
@@ -1196,6 +1316,7 @@
     const select = root.querySelector("select");
     const path = root.querySelector("button path");
     addChoices(select, languages, config.target);
+    select.add(new Option("预览与优化译文", "preview"));
     select.add(new Option("翻译设置…", "settings"));
     let submit;
     const resize = new ResizeObserver((entries) => {
@@ -1226,6 +1347,8 @@
     let undo = null;
     let pending = null;
     let preview = null;
+    let previewRequest;
+    let manualTarget = "";
     let composing = false;
     let composedDraft = null;
     let writing = false;
@@ -1235,13 +1358,16 @@
     let previous = readDraft(editor);
 
     function paint() {
-      const action = pending ? "取消翻译" : undo ? "撤销翻译" : `译成${languages[config.target]}`;
+      const parent = replyParent(editor);
+      const target = manualTarget || draftTarget(parent, previous);
+      const action = pending ? "取消翻译" : undo ? "撤销翻译" : `译成${languages[target]}`;
       label.textContent = action;
-      button.title = `${action} · ${providers[config.provider]}`;
+      const provider = parent ? config.reply.provider : config.provider;
+      button.title = `${action} · ${providers[provider]} · 约 ${weightedLength(previous)} / 280`;
       button.setAttribute("aria-label", action);
       button.disabled = composing || writing || (!pending && !undo && !protect(previous).hasWords);
       select.disabled = composing || writing;
-      select.value = config.target;
+      select.value = target;
       // Lucide languages, undo-2 and x.
       path.setAttribute("d", pending ? "M6 6l12 12M18 6 6 18" : undo ? "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" : "m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6");
     }
@@ -1260,6 +1386,8 @@
     }
 
     function dismissPreview() {
+      previewRequest?.abort();
+      previewRequest = null;
       preview?.remove();
       preview = null;
     }
@@ -1284,6 +1412,7 @@
       const current = readDraft(editor);
       if (previous === current || writing) return;
       previous = current;
+      if (!current.trim()) manualTarget = "";
       undo = null;
       cancel();
     }
@@ -1310,45 +1439,99 @@
           if (!config.autoTranslate || composing || writing || document.hidden || document.activeElement !== editor ||
               !host.isConnected || !editor.isConnected || readDraft(editor) !== draft) return;
           if (!editor.closest(tweetField) && !submit?.isConnected) return;
-          run(config.target, { automatic: true });
+          run(null, { automatic: true });
         }, 1000);
       }, 0);
     }
 
-    async function run(target, { revert = false, prepared, automatic = false } = {}) {
+    async function run(target, { revert = false, prepared, automatic = false, previewOnly = false, remember = false } = {}) {
       sync();
       if (writing || composing) return;
       cancel();
       const before = readDraft(editor);
       const original = undo?.original ?? before;
-      const protectedText = protect(original, target);
-      if (!protectedText.hasWords) return;
+      const parent = replyParent(editor);
+      const parentId = parent?.dataset.xinkPost;
+      const scene = parent ? "reply" : "post";
+      const { provider, origin, endpoint, model, revision } = parent ? config.reply : config;
+      const canRewrite = provider === "custom" || provider === "hunyuan";
+      const infer = !target && !manualTarget && !revert && config.reverseTarget;
+      target ||= manualTarget || draftTarget(parent, original);
+      const context = parent && config.replyContext && canRewrite ? parentBody(parent)?.textContent.trim().slice(0, 1200) : "";
+      if (!revert && prepared === undefined && !protect(original, target).hasWords) return;
+      const job = { scene, provider, origin, endpoint, model, revision, target, automatic, manualTarget: target === manualTarget };
       const controller = new AbortController();
       pending = controller;
       autoRequest = automatic;
       const { signal } = controller;
-      const valid = () => !signal.aborted && editor.isConnected && host.isConnected && !composing && readDraft(editor) === before;
+      const valid = () => !signal.aborted && editor.isConnected && host.isConnected && !composing &&
+        readDraft(editor) === before && replyParent(editor) === parent && parent?.dataset.xinkPost === parentId;
       function showPreview(text) {
+        dismissPreview();
         const title = revert ? "原文" : `${languages[target]}译文`;
         const panel = translationPreview(editor, text, title, () => {
           if (preview !== panel || !valid()) return;
-          run(target, { revert, prepared: text });
+          run(target, { revert, prepared: text, remember });
         }, dismissPreview);
         preview = panel;
         placePreview();
         if (!automatic) panel.scrollIntoView({ block: "nearest" });
+        if (revert) return;
+        const root = panel.shadowRoot;
+        const output = root.querySelector(".back");
+        const actions = root.querySelector(".actions");
+        async function transform(operation) {
+          if (preview !== panel || !valid()) return;
+          previewRequest?.abort();
+          const request = new AbortController();
+          previewRequest = request;
+          const back = operation === "back";
+          const language = back ? config.backTarget : target;
+          const controls = actions.querySelectorAll("button[data-rewrite]");
+          if (!back) controls.forEach(control => { control.disabled = true; });
+          output.textContent = back ? "正在回译…" : "正在优化译文…";
+          try {
+            const converted = await translateText(text, protect(text, language),
+              { ...job, target: language, operation, automatic: back && automatic }, request.signal, () => {}, target);
+            if (request.signal.aborted || preview !== panel || !valid()) return;
+            if (back) output.textContent = `回译 · ${languages[language]}\n${converted}`;
+            else if (converted === text) output.textContent = "译文没有变化";
+            else if (operation === "shorten" && weightedLength(converted) >= weightedLength(text)) output.textContent = "未能缩短，请重试";
+            else showPreview(converted);
+          } catch (error) {
+            if (!request.signal.aborted) output.textContent = error.message || "操作失败，请重试";
+          } finally {
+            if (!back) controls.forEach(control => { control.disabled = false; });
+          }
+        }
+        if (canRewrite) {
+          for (const [operation, name] of [["polish", "润色"], ["shorten", "智能缩短"]]) {
+            const control = document.createElement("button");
+            control.type = "button";
+            control.textContent = name;
+            control.dataset.rewrite = operation;
+            control.title = `使用${providers[provider]}，可能产生额外费用`;
+            control.onclick = event => { if (event.isTrusted) transform(operation); };
+            actions.append(control);
+          }
+        }
+        if (config.backTranslate && config.backTarget !== target) transform("back");
       }
       paint();
       try {
         let result = prepared ?? original;
         if (!revert && prepared === undefined) {
-          const { provider, origin, endpoint, model, revision } = config;
-          result = await translateText(original, protectedText, { target, provider, origin, automatic, endpoint, model, revision },
+          if (infer) {
+            target = await resolveDirection(parent, original, target, signal);
+            if (!valid()) return;
+            job.target = target;
+          }
+          result = await translateText(original, protect(original, target), { ...job, context },
             signal, s => { label.textContent = s; button.title = s; });
           if (!valid()) return;
           if (automatic && result.trim() === original.trim()) return;
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
-          if (automatic || needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
+          if (previewOnly || config.backTranslate || automatic || needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
             showPreview(result);
             return;
           }
@@ -1368,7 +1551,7 @@
         }
         undo = revert ? null : { original };
         previous = result;
-        if (!revert) rememberTarget(target);
+        if (!revert && remember && !parent && !config.reverseTarget) rememberTarget(target);
       } catch (err) {
         if (!signal.aborted) notify(err.message || "翻译失败，请重试");
       } finally {
@@ -1384,15 +1567,22 @@
     button.onclick = (event) => {
       if (!event.isTrusted) return;
       if (pending) cancel();
-      else run(config.target, { revert: Boolean(undo) });
+      else run(null, { revert: Boolean(undo) });
     };
     select.onchange = (event) => {
       const target = select.value;
-      select.value = config.target;
+      paint();
       if (!event.isTrusted) return;
-      if (target === "settings") openSettings("translate");
-      else if (!protect(previous, target).hasWords) rememberTarget(target);
-      else run(target);
+      if (target === "settings") return openSettings("translate");
+      if (target === "preview") {
+        if (!previous.trim()) return notify("请先输入要翻译的文字");
+        return run(null, { previewOnly: true });
+      }
+      const separate = replyParent(editor) || config.reverseTarget;
+      manualTarget = separate ? target : "";
+      if (protect(previous, target).hasWords) run(target, { remember: true });
+      else if (!separate) rememberTarget(target);
+      else paint();
     };
     const lifetime = new AbortController();
     const opts = { signal: lifetime.signal };
@@ -1423,6 +1613,10 @@
     paint();
     return {
       place, paint, cancel, targetChanged,
+      resetTarget() {
+        manualTarget = "";
+        cancel();
+      },
       remove() {
         clearTimeout(editTimer);
         clearTimeout(autoTimer);
@@ -1459,7 +1653,8 @@
   function translateText(text, protectedText, job, signal, status, from) {
     if (!protectedText.needsTranslation) return Promise.resolve(protectedText.restore(protectedText.masked));
     const { provider, endpoint, model, target, revision } = job;
-    const key = JSON.stringify([text, protectedText.fingerprint, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
+    const key = JSON.stringify([text, protectedText.fingerprint, provider, endpoint, model, target, revision,
+      provider === "local" ? from : null, job.operation, job.context || "", job.scene && config.draftStyle]);
     return translationCache.run(key, signal, async (shared, report) => {
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
@@ -1578,7 +1773,7 @@
       const names = { summary: "贴文总结", translation: "翻译", filter: "智能过滤" };
       notify(`请在 AI 助手中重新分配模型：${next.invalidRoutes.map(task => names[task]).join("、")}`);
     }
-    const changed = config && (config.revision !== next.revision || config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
+    const changed = config && (JSON.stringify(config.reply) !== JSON.stringify(next.reply) || config.revision !== next.revision || config.autoTranslate !== next.autoTranslate || config.provider !== next.provider || config.origin !== next.origin ||
       config.endpoint !== next.endpoint || config.model !== next.model || config.target !== next.target);
     if (!config || config.summary.revision !== next.summary.revision || config.cacheEnabled !== next.cacheEnabled) {
       summaryCache.clear(next.cacheEnabled);
@@ -1607,7 +1802,7 @@
     configureFilter(next.filter);
     reading.configure(next.reading);
     if (termsChanged) reading.refreshTerms();
-    instances.forEach((item) => changed || termsChanged ? item.cancel() : item.paint());
+    instances.forEach((item) => changed ? item.resetTarget() : termsChanged ? item.cancel() : item.paint());
     scan();
   }
 

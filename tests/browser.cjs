@@ -382,6 +382,13 @@ for (const extension of [false, true]) {
     assert.equal(await options.locator('[name=summaryMode]').inputValue(), 'points');
     if (extension) await options.locator('[data-mode=translate]').click();
     else await panel.locator('[data-tab=translate]').click();
+    for (const name of ['smartReply', 'replyContext', 'backTranslate']) {
+      assert.equal(await options.locator(`[name=${name}]`).isChecked(), false);
+    }
+    await options.locator('[name=replyProvider]').selectOption('hunyuan');
+    await options.locator('[data-hunyuan]').first().waitFor();
+    assert.equal(await options.locator('[name=replyContext]').isEnabled(), true);
+    await options.locator('[name=replyProvider]').selectOption('');
     await options.locator('[name=provider]').selectOption('custom');
     await options.locator('[name=glossary]').fill('AI = 人工智能\nAI agent = 智能体\nC++ = 加加\nhidden = 私有术语');
     await options.locator('[name=scope]').selectOption('zh-Hans');

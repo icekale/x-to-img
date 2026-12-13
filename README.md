@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.31.2**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
+**v0.32.0**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -74,13 +74,19 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 - **单帖翻译和划词翻译。** 点星光旁的翻译图标翻译整帖，再点可收起。只想看某一句时，在正文中选中文字，点「翻译选中内容」。选中时只显示按钮，点击后才翻译选段。两个按钮都能在「翻译设置 → 阅读翻译」中单独关闭。手动翻译使用阅读语言，自动翻译关闭时也能用。
 - **翻译术语表。** 在「翻译设置」中每行写一组 `原词 = 译词`，例如 `AI agent = 智能体` 或 `Xink = Xink`。区分大小写，优先匹配较长的词。阅读、划词、图卡和草稿共享通用术语，同名词优先使用目标语言的译词。支持 JSON 导入导出。选中正文后点「加术语」可直接保存到阅读语言。译词在本机替换。
-- **阅读翻译。** 在「翻译设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读和发帖共用翻译源，目标语言分别设置。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
+- **阅读翻译。** 在「翻译设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读可单独设置翻译源和目标语言。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
 - **作者线程总结。** 在详情页，星光旁的列表图标显示当前可总结的条数。点击后将同一作者连续、已加载的贴文合并为一次请求。遇到其他作者或被过滤的贴文时停止，短线程先确认。
 - **自动展开。** 在「设置 → 阅读增强」开启。优先使用页面已有的全文，也可触发原位展开。只能跳转查看的贴文保留原链接。
 - **阅读位置和已读标记。** 可分别开启。在同一标签页从详情返回时间线时尝试恢复原位置。贴文在前台可见约 2 秒后标记已读，本地保留最近 1,000 个贴文 ID，可在设置中清除。
 - **页面精简。** 趋势、推荐关注、Grok 和 Premium 入口可分别隐藏。
 
 ## 发帖翻译
+
+在「翻译设置 → 翻译服务」可分别选择发帖、回复、阅读与图卡的翻译源。回复和阅读默认跟随发帖。划词使用阅读翻译源。识别不到回复原帖时使用发帖设置。
+
+- 在「发帖翻译」可单独设置回复语言。开启「回复时跟随原帖语言」后优先采用原帖语言。开启双向翻译后，输入已是目标语言时可切换到第二语言。两种语言都使用拉丁字母时，识别依赖浏览器已安装的语言检测器。识别不准时可用工具栏箭头手选。
+- 点箭头选择「预览与优化译文」，可查看估算的加权字数。混元和自定义模型还支持翻译风格、润色和智能缩短。开启「预览时自动回译」后，短译文也先预览，回译语言与译文语言不同时由同一服务回译。改写和回译可能额外计费。
+- 跟随原帖语言、双向翻译、回译和「翻译回复时参考原帖」默认关闭。开启参考原帖后，手动或自动翻译回复时会向所选混元或自定义模型附送原帖正文前 1,200 个字符。
 
 **自动翻译草稿默认关闭。** 在「翻译设置 → 翻译服务」选择翻译源，在「发帖翻译」选择目标语言，勾选「自动翻译草稿」并保存。发帖或回复时停笔约 1 秒，输入框下方会出现译文。继续输入会取消旧译文，中文输入法会等选词结束再翻译。点「一键填入」替换草稿，点「撤销翻译」恢复原文。
 
@@ -193,6 +199,12 @@ Add named profiles in AI assistant and assign them independently to summaries, c
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 
+Choose separate providers for posts, replies and reading in Translation. Replies and reading follow the post provider by default. Selections and cards use the reading provider. Unrecognized reply forms use post settings.
+
+- Set a reply language or match the parent post’s language. Matching takes priority over two-way translation, which switches to a second language when your draft is already in the target language. Two Latin-script languages require an installed browser language detector. Override the language with the toolbar arrow.
+- Choose the preview option under the arrow to see an estimated weighted character count. Hunyuan and custom models support style, polish and shortening. Back-translation previews even short translations and uses the same provider when the languages differ. Rewriting and back-translation may cost extra.
+- Language matching, two-way translation, back-translation and reply context are off by default. Enabling reply context includes up to 1,200 characters of the parent post in manual and automatic reply translations sent to Hunyuan or your custom model.
+
 **Automatic draft translation is off by default.** In Translation, select the provider and target language, enable **Auto-translate drafts** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
 
 ## Reading
@@ -203,7 +215,7 @@ Detail history is off by default. When enabled, it stores up to 1,000 visits and
 
 Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts. Target-language entries override global terms. Import or export the glossary as JSON, or select text and choose 加术语 to save or replace a term for your reading language.
 
-In Translation, enable automatic post translation and choose bilingual or translation-only display. Reading and drafts share a provider but have separate target languages. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
+In Translation, enable automatic post translation and choose bilingual or translation-only display. Reading has its own provider and target language settings. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
 
 On a post detail page, the list icon beside the sparkles shows the number of consecutive loaded posts by the same author. Click to summarize them in one request. A different author or a filtered post ends the selection.
 

@@ -599,3 +599,46 @@ test("explicit userscript host denials do not count as model calls", async () =>
   await assert.rejects(service.run(config, post, new AbortController().signal), /油猴已拦截/);
   assert.deepEqual(Object.keys(await service.modelUsage()), []);
 });
+
+test('scene providers use separate origins and only opted-in replies can include context', async () => {
+  const { service, requests } = setup();
+  const saved = { ...config, provider: 'edge', replyProvider: 'custom', readingProvider: 'hunyuan',
+    readingTarget: 'ja', hunyuanKey: 'preset', draftStyle: 'formal', smartReply: true, autoTranslate: true };
+  const view = service.publicConfig(saved);
+  const signal = new AbortController().signal;
+  assert.equal(view.origin, 'https://edge.microsoft.com');
+  assert.equal(view.reading.origin, 'https://api.siliconflow.cn');
+  assert.equal(view.reply.origin, 'https://example.org');
+  const reply = { ...view.reply, scene: 'reply', text: '谢谢', target: 'ja', automatic: true, context: 'parent only' };
+  assert.throws(() => service.run(saved, reply, signal), /上下文/);
+  const opted = { ...saved, replyContext: true };
+  assert.throws(() => service.run(opted, { ...reply, scene: 'post', automatic: false }, signal), /已变化/);
+  assert.throws(() => service.run(opted, { ...reply, context: 'a'.repeat(1201) }, signal), /上下文/);
+  assert.throws(() => service.run(opted, { ...reply, operation: 'polish', automatic: false }, signal), /上下文/);
+  assert.equal(requests.length, 0);
+  await service.run(opted, reply, signal);
+  assert.deepEqual(JSON.parse(requests[0].messages[1].content), { parent: 'parent only', draft: '谢谢' });
+  assert.match(requests[0].messages[0].content, /正式书面/);
+  await service.run(opted, { ...view.reading, type: 'manual-translation', text: 'reading' }, signal);
+  assert.equal(requests[1].model, 'tencent/Hunyuan-MT-7B');
+  assert.doesNotMatch(JSON.stringify(requests[1]), /正式书面|parent only/);
+});
+
+test('new translation preferences default off and stale requests cannot cross providers or modes', async () => {
+  const { service, requests } = userscriptStorage();
+  const old = await service.load();
+  const view = service.publicConfig(old);
+  assert.equal(view.reply.provider, old.provider);
+  assert.equal(view.reading.provider, old.provider);
+  assert.equal(view.backTranslate || view.smartReply || view.replyContext, false);
+  const signal = new AbortController().signal;
+  const job = { ...view.reply, scene: 'reply', operation: 'back', text: 'Thanks', target: 'zh-Hans' };
+  assert.throws(() => service.run(old, job, signal), /操作设置/);
+  await assert.rejects(service.save({ ...old, reverseTarget: old.target }), /不同/);
+  const changed = await service.save({ ...old, backTranslate: true, replyProvider: 'hunyuan' });
+  assert.equal(service.publicConfig(changed).reading.revision, view.reading.revision);
+  assert.throws(() => service.run(changed, job, signal), /已变化/);
+  assert.equal(requests.length, 0);
+  await service.run(changed, { ...job, ...service.publicConfig(changed).reply }, signal);
+  assert.equal(requests[0].headers.Authorization, 'Bearer fixture-preset');
+});
