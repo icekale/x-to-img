@@ -3,10 +3,10 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.20.0
-// @description  本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
-// @description:en Save posts locally, read later, summarize, draft replies, translate selections and drafts, create cards, download media and filter spam.
-// @description:zh-CN 本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
+// @version      0.30.0
+// @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
+// @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
+// @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -250,6 +250,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-spot[data-light="1"] .dock button.tbtn{box-shadow:inset 0 0 0 1px rgba(15,20,25,.12);}
     [data-x2img-nav-spot],[data-xink-nav-library]{cursor:pointer;}
     [data-xink-tags]{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0;user-select:none;font:600 14px/1.5 TwitterChirp,system-ui,sans-serif;}
+    [data-xink-tags][data-dark] span{background:#123955;color:#8ecfff;}
+    [data-xink-watched][data-dark-watch] ::highlight(xink-words){background:#e9c966;color:#191100;}
     [data-xink-tags] span{border-radius:999px;padding:2px 10px;background:#e5f3ff;color:#0066a8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     [data-xink-watched]{box-shadow:inset 3px 0 #1d9bf0;}
     ::highlight(xink-words){background:#ffe28c;color:#302200;}
@@ -2848,6 +2850,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function applyRules(article, tweet, zone) {
+    if (!settings.rules.length && !article.hasAttribute("data-xink-watched") && !article.querySelector("[data-xink-tags]")) {
+      renderPostFilter(article, tweet, zone);
+      return;
+    }
     clearHighlights(article);
     let tags = article.querySelector("[data-xink-tags]");
     const source = settings.rules.length && (ownedElement(article, "[data-xink-full]") || mainTweetText(article));
@@ -2864,6 +2870,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         tags = document.createElement("div");
         tags.dataset.xinkTags = "";
       }
+      tags.toggleAttribute("data-dark", pageIsDark());
       if (tags.dataset.labels !== JSON.stringify(labels)) {
         tags.dataset.labels = JSON.stringify(labels);
         tags.replaceChildren(...labels.map(label => {
@@ -2876,6 +2883,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       else if (anchor !== source && anchor.nextElementSibling !== tags) anchor.after(tags);
     }
     const words = matches.filter(rule => rule.action === "highlight").map(rule => compactText(rule.word));
+    article.toggleAttribute("data-dark-watch", visible && !!words.length && pageIsDark());
     article.toggleAttribute("data-xink-watched", visible && !!words.length);
     if (visible && words.length && source) highlightWords(article, source, words);
   }
@@ -3106,7 +3114,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       form.elements.author.value = handle;
       form.elements.action.value = handle ? "tag" : "highlight";
       form.elements.action.onchange();
-      (handle ? form.elements.tag : form.elements.word).focus();
+      form.previousElementSibling.previousElementSibling.scrollIntoView({ block: "start" });
+      (handle ? form.elements.tag : form.elements.word).focus({ preventScroll: true });
     });
     const duration = document.createElement("label");
     duration.innerHTML = `屏蔽时长<select aria-label="屏蔽时长"><option value="0">永久</option><option value="1">1 小时</option><option value="24">24 小时</option><option value="168">7 天</option></select>`;
@@ -3529,8 +3538,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     signal?.throwIfAborted();
     if (!isAllowedImageUrl(url)) throw new Error("媒体地址不可用");
     if (typeof GM_xmlhttpRequest === "function") {
+      let abort;
       const blob = await new Promise((resolve, reject) => {
-        const request = GM_xmlhttpRequest({
+        let request;
+        request = GM_xmlhttpRequest({
           redirect: "error",
           onprogress: event => {
             if (event.loaded > MEDIA_FETCH_MAX) {
@@ -3557,11 +3568,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           onerror: (err) => reject(new Error(err === "too-large" ? "too-large" : "network")),
           ontimeout: () => reject(new Error("timeout")),
         });
-        signal?.addEventListener("abort", () => {
+        abort = () => {
           reject(signal.reason);
           request?.abort();
-        }, { once: true });
-      });
+        };
+        signal?.addEventListener("abort", abort, { once: true });
+      }).finally(() => signal?.removeEventListener("abort", abort));
       return blob;
     }
     const res = await fetch(url, { mode: "cors", credentials: "omit", redirect: "error", signal });
@@ -3581,6 +3593,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       blob = await fetchMediaBlob(item.fallback, signal);
       fallback = true;
     }
+    if (!blob.size) throw new Error("媒体为空");
     const mime = blob.type.split(";")[0].toLowerCase();
     const ext = mime.match(/^image\/(jpeg|png|gif|webp|avif)$/)?.[1] || item.ext;
     return { blob, name: `${item.base}.${ext === "jpeg" ? "jpg" : ext}`, fallback };
@@ -3591,6 +3604,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!items.length) throw new Error("没有可下载的图片或视频");
     const files = [];
     const zipMulti = settings.zipMulti && items.length > 1;
+    let totalBytes = 0;
     let downgraded = false;
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
@@ -3599,6 +3613,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (error.message === "too-large") throw new Error("单个媒体超过 80 MiB 上限");
         throw error;
       });
+      totalBytes += blob.size;
+      if (zipMulti && totalBytes > MEDIA_FETCH_MAX) throw new Error("ZIP 超过 80 MiB，请在媒体管理中分批下载");
       downgraded ||= fallback;
       files.push(zipMulti ? { name, data: new Uint8Array(await blob.arrayBuffer()) } : { name, blob });
     }
@@ -3722,6 +3738,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (preview && isAllowedImageUrl(preview)) {
         const image = document.createElement("img");
         image.alt = "";
+        image.onerror = () => image.remove();
         image.loading = "lazy";
         image.referrerPolicy = "no-referrer";
         image.src = preview;
@@ -3755,7 +3772,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         });
         group.append(grid);
         items.forEach((item, index) => {
-          const key = new URL(item.url).pathname;
+          const key = new URL(item.url, location.href).pathname;
           if (seen.has(key)) return;
           seen.add(key);
           const kind = { photo: ui("图片", "Photo"), gif: "GIF", video: ui("视频", "Video") }[item.kind];
@@ -5252,7 +5269,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.20.0</small></div>
+      <div class="brand">Xink <small>v0.30.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -5480,7 +5497,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         status.textContent = ui("配置文件无效", "Invalid backup");
         return;
       }
-      if (!panel.open || !confirm(ui("用备份覆盖通用设置、长期过滤规则、图卡与阅读偏好？", "Replace general settings, permanent filters, cards and reading preferences with this backup?"))) return;
+      if (!panel.open || !confirm(ui("用备份覆盖通用设置、所有长期规则（含私人标签）、图卡与阅读偏好？", "Replace general settings, all rules including private labels, cards and reading preferences with this backup?"))) return;
       if (!closeSettingsPanel()) return;
       saveSettings(values);
       refreshSpotPreferences();
@@ -5551,7 +5568,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
     const tweetSelector = 'article[data-testid="tweet"]';
-    const chrome = '[data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
+    const chrome = '#xink-queue-progress, [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
     const route = () => `${location.pathname}${location.search}:${pageZone()}`;
     let lastRoute = route();
     let timer = 0;

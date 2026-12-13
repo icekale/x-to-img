@@ -125,14 +125,22 @@ const XinkLibraryStore = (() => {
       if (!visits) {
         const { enabled, days, epoch, history } = saved || empty();
         visits = { enabled, days, epoch, history };
-        // Write the new key first, so an interrupted migration is recoverable.
-        await set(visitKey, visits);
+        if (extension && saved?.history) {
+          // Replace the legacy blob atomically. Duplicating history temporarily
+          // could exceed the storage quota and prevent opening the library.
+          saved = { entries: saved.entries, template: saved.template };
+          await chrome.storage.local.set({ [key]: saved, [visitKey]: visits });
+        } else {
+          // Userscript managers can write just one key at a time.
+          await set(visitKey, visits);
+        }
       }
       if (saved?.history) {
         saved = { entries: saved.entries, template: saved.template };
         await set(key, saved);
       }
       const data = { ...empty(), ...saved, ...visits, entries: { ...saved?.entries } };
+      if (action.type === "progress" && data.entries[action.id]) data.entries[action.id] = { ...data.entries[action.id] };
       const { changed, result } = change(data, action, Date.now());
       if (changed) {
         const { history, enabled, days, epoch, entries, template } = data;

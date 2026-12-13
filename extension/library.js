@@ -176,6 +176,7 @@ function initLibrary(options) {
     button:disabled{opacity:.55;cursor:default}
     fieldset{padding:0;margin:0;border:0;min-width:0}
     label{display:block;font-weight:600;margin:12px 0 6px}
+    label:has(input[type=checkbox]){display:flex;align-items:center;min-height:44px;gap:6px;margin:0}
     input,textarea,select{font:inherit;color:inherit;background:var(--paper);max-width:100%;min-width:0;border:1px solid var(--rule);padding:9px 10px;border-radius:12px;accent-color:#1d9bf0}
     input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid #1d9bf0}
     textarea,input:not([type=checkbox]){width:100%;font-weight:400}textarea{display:block;resize:vertical}

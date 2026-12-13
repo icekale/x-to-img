@@ -504,7 +504,7 @@ const X2Translation = (() => {
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
     }
-    if (meter && response.text?.trimStart().startsWith("{")) {
+    if (meter && response.status >= 400 && response.text?.trimStart().startsWith("{")) {
       try { captureTokens(meter, JSON.parse(response.text).usage); } catch { /* Invalid response. */ }
     }
     if (!response.status) throw new Error("请求失败，请检查网络和域名权限");
@@ -583,6 +583,7 @@ const X2Translation = (() => {
     const summary = stream?.finish();
     if (summary) return summary;
     const data = parseResponse(text);
+    captureTokens(meter, data?.usage);
     const choice = data?.choices?.[0];
     const result = edge ? data?.[0]?.translations?.[0]?.text : choice?.message?.content;
     if (typeof result !== "string" || !result.trim() || (choice?.finish_reason && choice.finish_reason !== "stop")) {

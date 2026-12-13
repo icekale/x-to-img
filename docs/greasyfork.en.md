@@ -45,6 +45,13 @@ Add profiles in AI assistant and assign them separately to summaries, custom LLM
 
 API keys are encrypted locally. Keep full userscript backups private because they include the decryption key. [Detailed permission guide](https://github.com/icekale/x-to-img#allow-a-custom-api-host)
 
+## Timeline rules, analysis and batch downloads
+
+- **Filters → Timeline rules** combines a handle with a body keyword and an optional location. Both conditions must match when both are set. Keywords ignore spaces and case. Highlight, label or collapse posts. Manage up to 80 rules, with up to three labels per post. General preferences use site storage accessible to page scripts. Settings backups include authors and keywords. Private label rules require separate opt-in. Import replaces rules, including labels. Older backups start with empty rules.
+- **Funnel → AI analysis** lets you extract text or interpret one X image with a vision-capable summary model. Check the provider and sharing permissions before sending. Xink converts photos up to 8 MiB into JPEGs with a maximum edge of 1600 px. On the main post of a detail page you can analyze a continuous thread by the same author. Short threads require confirmation. The limit is 50 loaded posts and 60,000 characters per request. You can cancel or copy the result.
+- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
+- **Funnel → Media** or **Cards & media → Media and download queue** lists rendered, expanded posts. Refresh after scrolling. Select files or whole posts and download one ZIP or queue individual files. Your browser may block multiple downloads or ask where to save each file. Verify in browser downloads. Cancel, retry or remove jobs. Each file and ZIP batch is limited to 80 MiB. Split large batches or use X for oversized files. Up to 50 items per tab including handed-off jobs. Closing the panel keeps the queue active. Reloading the tab clears it.
+
 ## Timeline and media
 
 - **Review filtered posts.** Spam, ads and posts matching your rules collapse in place with a reason. Expand or collapse a post, unblock its author, or remove the matching keyword directly from the notice.

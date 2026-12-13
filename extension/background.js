@@ -98,6 +98,7 @@ async function streamResponse(port, id, rawUrl, controller) {
   const response = await fetch(url.href, {
     method: "GET",
     credentials: "omit",
+    redirect: "error",
     cache: "no-store",
     signal: controller.signal,
   });

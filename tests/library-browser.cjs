@@ -60,7 +60,11 @@ for (const extension of [false, true]) {
     const close = async () => { await click("关闭"); await dialog.waitFor({ state: "detached" }); };
     const nav = page.locator("[data-xink-nav-library]");
     await nav.waitFor();
+    await page.keyboard.press("Alt+s");
+    await page.locator("#x2img-spot").waitFor({ state: "attached" });
     await menu("save");
+    await dialog.getByLabel("分组").pressSequentially("2024 jk fix");
+    assert.equal(await dialog.getByLabel("分组").inputValue(), "2024 jk fix");
     await dialog.getByLabel("分组").fill("Research");
     await dialog.getByLabel(/标签/).fill("AI,tools");
     await dialog.getByLabel("个人备注").fill("private library note");
@@ -78,6 +82,7 @@ for (const extension of [false, true]) {
     await dialog.locator("textarea").fill("{handle} + {text}");
     assert.equal(await dialog.locator("pre").textContent(), "alice + Library example");
     await close();
+    await page.keyboard.press("Alt+s");
     await menu("later");
     await page.getByText(/已加入稍后阅读/).waitFor();
     await nav.click();
@@ -107,6 +112,9 @@ for (const extension of [false, true]) {
     await click("返回");
     await click("阅读历史");
     assert.equal(await dialog.getByLabel("记录贴文详情").isChecked(), false);
+    page.once("dialog", popup => popup.dismiss());
+    await dialog.getByLabel("保留时间").selectOption("7");
+    assert.equal(await dialog.getByLabel("保留时间").inputValue(), "30");
     await dialog.getByLabel("记录贴文详情").check();
     await dialog.locator("main:not([inert])").waitFor();
     await close();

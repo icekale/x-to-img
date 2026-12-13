@@ -3,11 +3,12 @@ function initAnalysis(options) {
   "use strict";
   const { cloudRequest, readPost, weightedLength, openSettings, notify } = options;
   const cache = createResultCache(20);
-  let config, dialog;
+  let config, dialog, cacheEnabled;
 
   function photos(row) {
     const sources = [...row.querySelectorAll('[data-testid="tweetPhoto"] img')].filter(image =>
-      image.closest("article") === row && !image.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], [data-x2img-unlocked], div[role="link"]'));
+      image.closest("article") === row && !image.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], [data-x2img-unlocked]') &&
+      !image.closest('div[role="link"]')?.querySelector('[data-testid="User-Name"]'));
     return [...new Set(sources.map(img => X2Translation.photoURL(img.currentSrc || img.src)).filter(Boolean))].slice(0, 4);
   }
 
@@ -29,7 +30,8 @@ function initAnalysis(options) {
   function open(button) {
     const { tweetId: id, theme, lang } = button.dataset;
     if (dialog || !/^\d+$/.test(id)) return;
-    const row = document.querySelector(`article[data-xink-post="${id}"]:not([data-x2img-folded])`);
+    const row = [...document.querySelectorAll(`article[data-xink-post="${id}"]:not([data-x2img-folded])`)]
+      .find(item => item.querySelector('[data-x2img-filter][aria-expanded="true"]'));
     if (!row) return notify("贴文已更新，请重试");
     const t = (zh, en) => lang === "en" ? en : zh;
     const images = photos(row);
@@ -58,6 +60,7 @@ function initAnalysis(options) {
     const [close, send, copy, settings] = root.querySelectorAll("button");
     const [source, task] = root.querySelectorAll("select");
     const preview = root.querySelector("img");
+    preview.onerror = () => { preview.hidden = true; };
     const notice = root.querySelector("p");
     const output = root.querySelector("output");
     images.forEach((_, i) => source.add(new Option(t(`图片 ${i + 1}`, `Photo ${i + 1}`), String(i))));
@@ -74,10 +77,14 @@ function initAnalysis(options) {
       dialog = null;
       focus?.focus({ preventScroll: true });
     };
+    host.onclose = () => { if (dialog === host) leave(); };
     host.oncancel = event => { event.preventDefault(); leave(); };
     host.onkeydown = event => event.stopPropagation();
     host.addEventListener("xink-dismiss", leave, { once: true });
-    window.navigation?.addEventListener("navigate", leave, { signal: lifetime.signal });
+    const pathname = location.pathname;
+    window.navigation?.addEventListener("currententrychange", () => {
+      if (location.pathname !== pathname) leave();
+    }, { signal: lifetime.signal });
     window.addEventListener("popstate", leave, { signal: lifetime.signal });
     window.addEventListener("pagehide", leave, { signal: lifetime.signal });
     close.onclick = leave;
@@ -170,8 +177,8 @@ function initAnalysis(options) {
         dialog?.dispatchEvent(new Event("xink-dismiss"));
         config = next;
         cache.clear(enabled);
-      } else if (this.enabled !== enabled) cache.clear(enabled);
-      this.enabled = enabled;
+      } else if (cacheEnabled !== enabled) cache.clear(enabled);
+      cacheEnabled = enabled;
     },
     clear: () => cache.clear(),
   };

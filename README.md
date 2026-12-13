@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-在 X 分享按钮旁点一下，把贴文转成图卡，直接粘贴到微信或微博。还可以在贴文下方看 **AI 总结**，在发帖和回复时**翻译草稿**，下载原图、视频和 GIF，或用「聚光」专注阅读当前贴文。
+**v0.30.0 稳定版**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -132,6 +132,15 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 自定义模型和硅基流动的 API Key 使用 AES-256-GCM 在本地加密，首次读取旧配置时自动迁移。在 AI 设置中可输入新密钥替换，或点「清除密钥」后保存。扩展将不可导出的加密密钥保存在扩展专属 IndexedDB。油猴版将解密材料和密文分别保存在脚本管理器的两个存储项中，完整脚本数据备份含有两者，请妥善保管。若解密材料丢失，重新填写 API Key 即可。
 
+## 时间线规则、AI 分析与批量下载
+
+- **时间线规则**　在「设置 → 内容净化」创建规则，或从贴文漏斗打开「时间线规则」预填作者。可选全部或单个分区。账号精确匹配，正文关键词忽略大小写和空白，同时填写时需同时满足。选择「关注并高亮」「添加标签」或「折叠贴文」，保存后可编辑、停用或移除。折叠遵循过滤分区、白名单和误判放行，展开后可见标签。最多 80 条规则，每条关键词最多 80 个字符，纯文本标签最多 16 个 UTF-16 单元，每帖显示前三个不同标签。支持 CSS 高亮的浏览器会标出匹配文本，帖边蓝线标识关注内容。
+- **标签与备份**　时间线标签独立于阅读库备注。标签和高亮仅用于页面显示，图卡、单帖分享、阅读库、历史及模型请求均使用原文。普通规则随偏好保存在本机，页面脚本可读取站点存储和显示的标签。导出配置含账号和关键词，需另行勾选才含私人标签规则。导入会覆盖现有规则，旧备份缺少的规则列表按空列表处理。需要回退时请使用升级前的备份。
+- **图片识别与解读**　先在「AI 助手」启用总结，分配支持图片的模型。在有配图的贴文点「漏斗 → AI 分析」，选择一张图和「识别文字」或「解读图片」。核对模型、域名和分享权限，点「发送并分析」。从 X 获取的图片上限 8 MiB，本机重新编码为长边不超过 1600 像素的 JPEG 后发给总结模型。识别结果可复制。若接口拒绝图片，请切换到支持视觉输入的模型。
+- **作者线程分析**　在详情主帖点「漏斗 → AI 分析」，选择作者线程。仅取当前页面连续、已加载且有正文的同作者贴文，遇到其他作者或折叠项停止。发送前会检查完整性，短线程另行确认。一次请求最多 50 条、合计 60000 个字符，超限会提示。结果按帖序号列出观点、依据、修正和未决问题。可取消请求，结果沿用本页缓存开关。
+- **模型用量**　在「AI 助手 → 模型用量」刷新或清除统计。按任务汇总自定义模型和混元的已发送、成功、失败、取消次数。Edge、本机翻译、缓存命中、模型列表和连接测试另行处理。只累加服务商返回的 tokens，缺失次数含失败和取消。超时计入失败，失败或取消仍可能产生费用，以服务商账单为准。统计只保存本机汇总，清除后智能过滤每日限额仍生效。
+- **媒体管理**　在贴文漏斗或「设置 → 图卡与媒体」打开，按文件、按帖或全选当前渲染且未折叠的媒体，滚动后可刷新列表。建议点「下载选中项 ZIP」。逐项下载可能需要授权多个文件，或多次选择保存位置。队列按顺序执行，支持取消、失败重试和移除。单文件和每批 ZIP 各限 80 MiB，合计超限时移除任务后分批选择，单文件超限请改用原站。队列最多 50 项，已交付记录也占用名额。请到浏览器下载记录核对保存结果。关闭面板或站内切换页面时下载继续，刷新或关闭标签页会清空队列。
+
 ## 时间线与媒体
 
 - **可恢复过滤。** 引流、广告和命中屏蔽规则的贴文原位折叠，显示原因。点「展开」查看原帖，点「收起」再次折叠。也可以直接取消账号屏蔽或移除屏蔽词。
@@ -154,9 +163,13 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - 「数据管理」可查看当天过滤、AI 复核请求和本机已读数量，分别清理当前页缓存与已读记录。清缓存后再次总结可能产生新的请求，每日用量继续累计。
 - 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录及阅读历史留在本机。
 
+阅读库收藏和稍后阅读共用 6 MiB 本地容量。历史独立保留最多 1000 条或 2 MiB，先到上限时淘汰最早的片段。缩短期限前会要求确认。扩展隐私窗口和能被脚本管理器标识的隐私窗口暂停记录。使用脚本管理器时，若无法识别隐私状态，可在阅读库关闭历史。普通偏好、阅读库、术语表分别导出。
+
 ## 本地开发
 
 开发时修改主脚本、`extension/translation.js`、`extension/summary.js` 或 `extension/composer.js` 后，运行 `./extension/prepare.sh`。它会将 AI 模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
+
+运行 `node --test tests/*.test.cjs`。浏览器回归需要 `playwright-core` 和 Chromium，运行 `node --test tests/*browser.cjs`。测试使用模拟 X 页面和模型响应，覆盖脚本与已解压的扩展。
 
 # Xink · X Assistant
 
@@ -186,7 +199,7 @@ Translate drafts from the composer toolbar. Short translations replace the draft
 
 Open the funnel menu beside a post to save it, queue it for later or copy and export it. Find the library in the left navigation or Reading settings. Organize saved posts with groups, tags and notes. Save existing translations or summaries optionally. Reading resumes inside the library. Export text, Markdown, bilingual text, summaries or JSON, or customize the copy template. Library JSON backups merge by post ID and keep existing entries. All X accounts in one installation share local records.
 
-Detail history is off by default. When enabled, it stores up to 1,000 visits and excerpts of up to 3,000 characters for 7, 30 or 90 days. Search by author, keyword or visit date. Pause or clear it in the History tab.
+Detail history is off by default. When enabled, it stores up to 1,000 visits and excerpts of up to 3,000 characters for 7, 30 or 90 days. Search by author, keyword or visit date. Pause or clear it in the History tab. History holds up to 2 MiB. Saved items share 6 MiB. The extension and userscript managers that report private mode skip visits in private windows.
 
 Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts in all target languages.
 
@@ -207,6 +220,13 @@ Set a custom same-host listing path such as `/models` if needed. Diagnose checks
 5. Reopen AI Settings, re-enter any unsaved details, choose a model and test the connection. When **连接成功** appears, click **保存** (Save). A 401 or 403 response means the service rejected the request. Check the endpoint, key and account permissions.
 
 Existing API keys migrate to local AES-256-GCM encryption on first use. The extension keeps a non-exportable key in its own IndexedDB. Full userscript backups include both the ciphertext and the separate decryption key. Keep backups private and re-enter API keys if the decryption key is lost.
+
+## Timeline rules, analysis and batch downloads
+
+- **Filters → Timeline rules** combines a handle with a body keyword and an optional location. Both conditions must match when both are set. Keywords ignore spaces and case. Highlight, label or collapse posts. Manage up to 80 rules, with up to three labels per post. General preferences use site storage accessible to page scripts. Settings backups include authors and keywords. Private label rules require separate opt-in. Import replaces rules, including labels. Older backups start with empty rules.
+- **Funnel → AI analysis** lets you extract text or interpret one X image with a vision-capable summary model. Check the provider and sharing permissions before sending. Xink converts photos up to 8 MiB into JPEGs with a maximum edge of 1600 px. On the main post of a detail page you can analyze a continuous thread by the same author. Short threads require confirmation. The limit is 50 loaded posts and 60,000 characters per request. You can cancel or copy the result.
+- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
+- **Funnel → Media** or **Cards & media → Media and download queue** lists rendered, expanded posts. Refresh after scrolling. Select files or whole posts and download one ZIP or queue individual files. Your browser may block multiple downloads or ask where to save each file. Verify in browser downloads. Cancel, retry or remove jobs. Each file and ZIP batch is limited to 80 MiB. Split large batches or use X for oversized files. Up to 50 items per tab including handed-off jobs. Closing the panel keeps the queue active. Reloading the tab clears it.
 
 ## Timeline and media
 

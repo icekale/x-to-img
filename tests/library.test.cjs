@@ -90,3 +90,26 @@ test("worker serializes simultaneous saves, and a storage failure leaves the pre
   assert.deepEqual(writes.map(item => item.status), ["fulfilled", "rejected"]);
   assert.equal((await service.request({ type: "list" })).entries["1"].note, "third");
 });
+
+test("migration separates legacy history atomically without duplicating it or exposing it to a stale edit", async () => {
+  const entry = { id: "123", text: "text", saved: 1, starred: true, status: "unread", progress: 0, revision: "old" };
+  const original = { entries: { 123: entry }, template: "{text}", enabled: true, days: 30, epoch: "policy",
+    history: { 123: { id: "123", visited: Date.now() } } };
+  const stored = { "xink-library-v1": original };
+  const writes = [];
+  const service = vm.runInNewContext(`${source}\nXinkLibraryStore`, {
+    crypto: webcrypto, TextEncoder,
+    chrome: { storage: { local: {
+      get: async () => structuredClone(stored),
+      set: async data => { writes.push(Object.keys(data)); Object.assign(stored, structuredClone(data)); },
+    } } },
+  });
+  const list = await service.request({ type: "list" });
+  assert.deepEqual(writes, [["xink-library-v1", "xink-visits-v1"]]);
+  assert.equal(stored["xink-library-v1"].history, undefined);
+  assert.equal(list.history[123].id, "123");
+  assert.equal(list.entries[123].text, "text");
+  await service.request({ type: "progress", id: entry.id, value: 1, revision: "old" });
+  await assert.rejects(service.request({ type: "save", id: entry.id, item: entry, revision: "old" }), /已更新/);
+  assert.equal((await service.request({ type: "list" })).entries[123].status, "read");
+});
