@@ -249,10 +249,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-spot .dock button.tbtn{border:0;border-radius:999px;padding:7px 14px;background:rgba(var(--pf),.92);color:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(139,152,165,.35);font:650 12px/1 TwitterChirp,"PingFang SC",sans-serif;}
     #x2img-spot[data-light="1"] .dock button.tbtn{box-shadow:inset 0 0 0 1px rgba(15,20,25,.12);}
     [data-x2img-nav-spot],[data-xink-nav-library]{cursor:pointer;}
-    [data-xink-tags]{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0;user-select:none;font:600 14px/1.5 TwitterChirp,system-ui,sans-serif;}
-    [data-xink-tags][data-dark] span{background:#123955;color:#8ecfff;}
     [data-xink-watched][data-dark-watch] ::highlight(xink-words){background:#e9c966;color:#191100;}
-    [data-xink-tags] span{border-radius:999px;padding:2px 10px;background:#e5f3ff;color:#0066a8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     [data-xink-watched]{box-shadow:inset 3px 0 #1d9bf0;}
     ::highlight(xink-words){background:#ffe28c;color:#302200;}
     #x2img-panel [data-rules]>div{padding:10px 0;overflow-wrap:anywhere;border-top:1px solid var(--line)}
@@ -1035,7 +1032,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function ownedByArticle(el, article) {
-    return Boolean(el && article.contains(el) && !el.closest('[data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result], [data-xink-translation]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
+    return Boolean(el && article.contains(el) && !el.closest('[data-xink-tags], [data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result], [data-xink-translation]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
   }
 
   function ownedElement(article, selector) {
@@ -2640,7 +2637,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const placement = article.closest('[data-testid="placementTracking"]');
     if (placement && !isOrganicMediaTracking(placement)) return true;
     for (const el of article.querySelectorAll("span, div[dir='ltr']")) {
-      if (el.children.length || el.closest('a, button, [data-x2img-filter-bar], [role="link"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [data-testid="cardPoll"]')) continue;
+      if (el.children.length || el.closest('a, button, [data-xink-tags], [data-x2img-filter-bar], [role="link"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [data-testid="cardPoll"]')) continue;
       if (el.closest('[data-testid="User-Name"]') && !el.matches('[data-testid="User-Name"] > span:first-child')) continue;
       if (isInsideQuote(el, article)) continue;
       const label = (el.textContent || "").trim();
@@ -2809,34 +2806,76 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       typeof rule.label === "string" && (rule.action === "tag" ? /^[^\x00-\x1f]{1,16}$/.test(rule.label) && !!rule.label.trim() : !rule.label);
   }
 
+  // A label can itself be an X control name (e.g. Ad or Show more). Keep
+  // annotations outside the text tree used by every post parser and export.
+  const tagRows = new WeakMap();
+  function renderTags(article, anchor, before, labels) {
+    let row = tagRows.get(article);
+    if (!anchor) {
+      row?.host.remove();
+      tagRows.delete(article);
+      return;
+    }
+    if (!row) {
+      const host = document.createElement("div");
+      host.dataset.xinkTags = "";
+      const root = host.attachShadow({ mode: "closed" });
+      const style = document.createElement("style");
+      style.textContent = `
+        :host{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0;user-select:none;font:600 14px/1.5 TwitterChirp,system-ui,sans-serif}
+        span{border-radius:999px;padding:2px 10px;background:#e5f3ff;color:#0066a8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        :host([data-dark]) span{background:#123955;color:#8ecfff}`;
+      row = { host, root, style };
+      tagRows.set(article, row);
+    }
+    const { host, root, style } = row;
+    const signature = JSON.stringify(labels);
+    if (row.signature !== signature) {
+      row.signature = signature;
+      root.replaceChildren(style, ...labels.map(label => {
+        const badge = document.createElement("span");
+        badge.textContent = label;
+        return badge;
+      }));
+    }
+    host.toggleAttribute("data-dark", pageIsDark());
+    if (before && anchor.previousElementSibling !== host) anchor.before(host);
+    if (!before && anchor.nextElementSibling !== host) anchor.after(host);
+  }
+
   const highlightRows = new Map();
   let highlights;
   function clearHighlights(article) {
-    for (const range of highlightRows.get(article) || []) highlights.delete(range);
+    for (const range of highlightRows.get(article)?.ranges || []) highlights.delete(range);
     highlightRows.delete(article);
   }
 
-  // Map compacted text back to the original nodes without rewriting React's DOM.
-  function highlightWords(article, source, words) {
+  // Keep ranges until X replaces a text node, including same-text rerenders.
+  function highlightWords(article, source, words, text) {
     if (!CSS.highlights || typeof Highlight !== "function") return;
     if (!highlights) {
       highlights = new Highlight();
       CSS.highlights.set("xink-words", highlights);
     }
+    const previous = highlightRows.get(article);
+    const signature = JSON.stringify(words);
+    const raw = source.textContent;
+    if (previous?.source === source && previous.raw === raw && previous.signature === signature &&
+        previous.ranges.every(range => !range.collapsed && source.contains(range.commonAncestorContainer))) return;
+    clearHighlights(article);
     const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
     const positions = [];
-    let text = "";
-    while (walker.nextNode() && text.length < 60000) {
+    while (walker.nextNode() && positions.length < 60000) {
       const node = walker.currentNode;
-      for (let offset = 0; offset < node.length && text.length < 60000; offset++) {
-        const part = compactText(node.data[offset]);
-        text += part;
-        for (let i = 0; i < part.length; i++) positions.push({ node, offset });
+      for (let offset = 0; offset < node.length && positions.length < 60000; offset++) {
+        const length = compactText(node.data[offset]).length;
+        for (let i = 0; i < length; i++) positions.push({ node, offset });
       }
     }
     const ranges = [];
+    const visibleText = text.slice(0, positions.length);
     for (const word of words) {
-      for (let i = text.indexOf(word); i >= 0 && ranges.length < 100; i = text.indexOf(word, i + word.length)) {
+      for (let i = visibleText.indexOf(word); i >= 0 && ranges.length < 100; i = visibleText.indexOf(word, i + word.length)) {
         const start = positions[i];
         const end = positions[i + word.length - 1];
         const range = new Range();
@@ -2846,16 +2885,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         ranges.push(range);
       }
     }
-    highlightRows.set(article, ranges);
+    highlightRows.set(article, { source, raw, signature, ranges });
   }
 
   function applyRules(article, tweet, zone) {
-    if (!settings.rules.length && !article.hasAttribute("data-xink-watched") && !article.querySelector("[data-xink-tags]")) {
+    if (!settings.rules.length && !article.hasAttribute("data-xink-watched") && !tagRows.has(article)) {
       renderPostFilter(article, tweet, zone);
       return;
     }
-    clearHighlights(article);
-    let tags = article.querySelector("[data-xink-tags]");
     const source = settings.rules.length && (ownedElement(article, "[data-xink-full]") || mainTweetText(article));
     const text = source ? compactText(source.textContent) : "";
     const matches = settings.rules.filter(rule => rule.enabled && (rule.zone === "all" || rule.zone === zone) &&
@@ -2864,28 +2901,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const visible = !article.hasAttribute("data-x2img-folded");
     const labels = visible ? unique(matches.filter(rule => rule.action === "tag").map(rule => rule.label)).slice(0, 3) : [];
     const anchor = labels.length && (source || ownedElement(article, '[data-testid="User-Name"]'));
-    if (!anchor) tags?.remove();
-    else {
-      if (!tags) {
-        tags = document.createElement("div");
-        tags.dataset.xinkTags = "";
-      }
-      tags.toggleAttribute("data-dark", pageIsDark());
-      if (tags.dataset.labels !== JSON.stringify(labels)) {
-        tags.dataset.labels = JSON.stringify(labels);
-        tags.replaceChildren(...labels.map(label => {
-          const badge = document.createElement("span");
-          badge.textContent = label;
-          return badge;
-        }));
-      }
-      if (anchor === source && anchor.previousElementSibling !== tags) anchor.before(tags);
-      else if (anchor !== source && anchor.nextElementSibling !== tags) anchor.after(tags);
-    }
+    renderTags(article, anchor, anchor === source, labels);
     const words = matches.filter(rule => rule.action === "highlight").map(rule => compactText(rule.word));
     article.toggleAttribute("data-dark-watch", visible && !!words.length && pageIsDark());
     article.toggleAttribute("data-xink-watched", visible && !!words.length);
-    if (visible && words.length && source) highlightWords(article, source, words);
+    if (visible && words.length && source) highlightWords(article, source, words, text);
+    else clearHighlights(article);
   }
 
   function setupRules(panel, status, flush) {
@@ -3666,8 +3687,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             signal.throwIfAborted();
             bytes += blob.size;
             if (bytes > MEDIA_FETCH_MAX) throw new Error("zip-limit");
-            if (job.zip) files.push({ name: `${job.done + 1}_${name}`, data: new Uint8Array(await blob.arrayBuffer()) });
-            else downloadBlob(blob, name);
+            if (job.zip) {
+              const data = new Uint8Array(await blob.arrayBuffer());
+              signal.throwIfAborted();
+              files.push({ name: `${job.done + 1}_${name}`, data });
+            } else downloadBlob(blob, name);
             job.done++;
             updateQueue();
           }
@@ -3675,9 +3699,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           if (job.zip) downloadBlob(zipStore(files), `Xink_${job.items[0].id}_${files.length}.zip`);
           job.state = "sent";
         } catch (error) {
-          job.state = signal.aborted ? "cancelled" : "failed";
+          // An immediate retry may already have put this job back in the queue.
+          if (signal.aborted) continue;
+          job.state = "failed";
           job.error = error.message;
-          if (!mediaPanel && !signal.aborted) toast(ui("媒体下载失败，请在媒体管理中重试", "Download failed. Retry in Media."), "err");
+          if (!mediaPanel) toast(ui("媒体下载失败，请在媒体管理中重试", "Download failed. Retry in Media."), "err");
         } finally {
           delete job.controller;
           updateQueue();
@@ -3776,7 +3802,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           if (seen.has(key)) return;
           seen.add(key);
           const kind = { photo: ui("图片", "Photo"), gif: "GIF", video: ui("视频", "Video") }[item.kind];
-          const control = check(grid, `${kind} ${index + 1}`, null, item.fallback || tweet.videoPoster);
+          const video = [...article.querySelectorAll("video[poster]")].find(node => node.currentSrc === item.url || node.src === item.url);
+          const poster = video?.poster || (items.filter(media => media.kind !== "photo").length === 1 ? tweet.videoPoster : "");
+          const control = check(grid, `${kind} ${index + 1}`, null, item.fallback || poster);
           control.checked = previous.has(key);
           choices.set(control, { ...item, id: tweet.id, key, base: expandFileName(settings.fileName, tweet, index, items.length) });
         });
@@ -4139,7 +4167,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function findAgeWarnNode(article) {
     const candidates = [...article.querySelectorAll("span, div")].filter((el) => {
-      if (el.closest('[data-testid="tweetText"]')) return false;
+      if (el.closest('[data-xink-tags], [data-testid="tweetText"]')) return false;
       if (el.querySelector(AGE_MEDIA_RE)) return false;
       const text = (el.textContent || "").trim();
       return text && text.length <= 180 && AGE_WARN_RE.test(text);
@@ -5497,7 +5525,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         status.textContent = ui("配置文件无效", "Invalid backup");
         return;
       }
-      if (!panel.open || !confirm(ui("用备份覆盖通用设置、所有长期规则（含私人标签）、图卡与阅读偏好？", "Replace general settings, all rules including private labels, cards and reading preferences with this backup?"))) return;
+      const replaceLabels = values.rules.some(rule => rule.action === "tag");
+      const message = replaceLabels ? ui("备份包含标签，将覆盖所有设置和规则，继续吗？", "Replace preferences and rules including labels?") :
+        ui("用备份覆盖通用设置、过滤规则、图卡与阅读偏好？本机标签会保留。", "Replace preferences and rules? Local labels will be kept.");
+      if (!panel.open || !confirm(message)) return;
+      if (!replaceLabels) {
+        values.rules.push(...loadSettings().rules.filter(rule => rule.action === "tag"));
+        if (values.rules.length > 80) {
+          status.textContent = ui("保留标签后超过 80 条规则，请先清理", "Over 80 rules including local labels. Remove some rules first.");
+          return;
+        }
+      }
       if (!closeSettingsPanel()) return;
       saveSettings(values);
       refreshSpotPreferences();

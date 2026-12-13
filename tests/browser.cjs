@@ -69,7 +69,7 @@ for (const extension of [false, true]) {
     await rules.locator('[name=action]').selectOption('tag');
     await rules.locator('[name=tag]').fill('Private tag');
     await rules.locator('[type=submit]').click();
-    await page.locator('[data-xink-tags]').getByText('Private tag').waitFor({ state: 'attached' });
+    await page.locator('[data-xink-tags]').waitFor({ state: 'visible' });
     await rules.locator('[name=word]').fill('test post');
     await rules.locator('[type=submit]').click();
     await page.waitForFunction(() => CSS.highlights.get('xink-words')?.size === 1);
@@ -93,7 +93,8 @@ for (const extension of [false, true]) {
     });
     await panel.getByText('配置已导入').waitFor();
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().cardTemplate), 'classic');
-    assert.equal(await page.locator('[data-xink-tags]').count(), 0);
+    assert.equal(await page.locator('[data-xink-tags]').count(), 1);
+    assert.equal(await page.evaluate(() => X2IMG.loadSettings().rules[0].label), 'Private tag');
     await panel.locator('[data-tab=reading]').click();
     await page.waitForTimeout(2150);
     assert.equal(await page.locator('[data-xink-read]').count(), 0);

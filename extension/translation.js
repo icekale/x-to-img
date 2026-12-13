@@ -495,10 +495,12 @@ const X2Translation = (() => {
       const detail = err?.error || err?.message || err?.statusText || err;
       const blocked = /@connect\b|(?:URL|domain) is not permitted|request was blocked by the user/i;
       if (!extension && typeof detail === "string" && blocked.test(detail)) {
+        if (meter) meter.sent = false;
         const denied = new Error("油猴已拦截请求，请检查 Xink 的域名授权");
         denied.blockedHost = url.hostname;
         throw denied;
       }
+      if (meter && /ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN|DNS lookup failed/i.test(String(detail))) meter.sent = false;
       throw new Error("请求失败，请检查网络和域名权限");
     } finally {
       clearTimeout(timer);

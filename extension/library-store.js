@@ -123,7 +123,7 @@ const XinkLibraryStore = (() => {
       let saved;
       if (!visits || !historyOnly) saved = await get(key);
       if (!visits) {
-        const { enabled, days, epoch, history } = saved || empty();
+        const { enabled, days, epoch, history } = { ...empty(), ...saved };
         visits = { enabled, days, epoch, history };
         if (extension && saved?.history) {
           // Replace the legacy blob atomically. Duplicating history temporarily

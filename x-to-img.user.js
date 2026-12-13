@@ -249,10 +249,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-spot .dock button.tbtn{border:0;border-radius:999px;padding:7px 14px;background:rgba(var(--pf),.92);color:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(139,152,165,.35);font:650 12px/1 TwitterChirp,"PingFang SC",sans-serif;}
     #x2img-spot[data-light="1"] .dock button.tbtn{box-shadow:inset 0 0 0 1px rgba(15,20,25,.12);}
     [data-x2img-nav-spot],[data-xink-nav-library]{cursor:pointer;}
-    [data-xink-tags]{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0;user-select:none;font:600 14px/1.5 TwitterChirp,system-ui,sans-serif;}
-    [data-xink-tags][data-dark] span{background:#123955;color:#8ecfff;}
     [data-xink-watched][data-dark-watch] ::highlight(xink-words){background:#e9c966;color:#191100;}
-    [data-xink-tags] span{border-radius:999px;padding:2px 10px;background:#e5f3ff;color:#0066a8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     [data-xink-watched]{box-shadow:inset 3px 0 #1d9bf0;}
     ::highlight(xink-words){background:#ffe28c;color:#302200;}
     #x2img-panel [data-rules]>div{padding:10px 0;overflow-wrap:anywhere;border-top:1px solid var(--line)}
@@ -1035,7 +1032,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function ownedByArticle(el, article) {
-    return Boolean(el && article.contains(el) && !el.closest('[data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result], [data-xink-translation]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
+    return Boolean(el && article.contains(el) && !el.closest('[data-xink-tags], [data-x2img-unlocked], [data-x2img-filter-bar], [data-x2img-result], [data-xink-translation]') && !isInsideQuote(el, article) && !isInsideCardOrPoll(el, article));
   }
 
   function ownedElement(article, selector) {
@@ -2640,7 +2637,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const placement = article.closest('[data-testid="placementTracking"]');
     if (placement && !isOrganicMediaTracking(placement)) return true;
     for (const el of article.querySelectorAll("span, div[dir='ltr']")) {
-      if (el.children.length || el.closest('a, button, [data-x2img-filter-bar], [role="link"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [data-testid="cardPoll"]')) continue;
+      if (el.children.length || el.closest('a, button, [data-xink-tags], [data-x2img-filter-bar], [role="link"], [data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [data-testid="cardPoll"]')) continue;
       if (el.closest('[data-testid="User-Name"]') && !el.matches('[data-testid="User-Name"] > span:first-child')) continue;
       if (isInsideQuote(el, article)) continue;
       const label = (el.textContent || "").trim();
@@ -2809,34 +2806,76 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       typeof rule.label === "string" && (rule.action === "tag" ? /^[^\x00-\x1f]{1,16}$/.test(rule.label) && !!rule.label.trim() : !rule.label);
   }
 
+  // A label can itself be an X control name (e.g. Ad or Show more). Keep
+  // annotations outside the text tree used by every post parser and export.
+  const tagRows = new WeakMap();
+  function renderTags(article, anchor, before, labels) {
+    let row = tagRows.get(article);
+    if (!anchor) {
+      row?.host.remove();
+      tagRows.delete(article);
+      return;
+    }
+    if (!row) {
+      const host = document.createElement("div");
+      host.dataset.xinkTags = "";
+      const root = host.attachShadow({ mode: "closed" });
+      const style = document.createElement("style");
+      style.textContent = `
+        :host{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0;user-select:none;font:600 14px/1.5 TwitterChirp,system-ui,sans-serif}
+        span{border-radius:999px;padding:2px 10px;background:#e5f3ff;color:#0066a8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        :host([data-dark]) span{background:#123955;color:#8ecfff}`;
+      row = { host, root, style };
+      tagRows.set(article, row);
+    }
+    const { host, root, style } = row;
+    const signature = JSON.stringify(labels);
+    if (row.signature !== signature) {
+      row.signature = signature;
+      root.replaceChildren(style, ...labels.map(label => {
+        const badge = document.createElement("span");
+        badge.textContent = label;
+        return badge;
+      }));
+    }
+    host.toggleAttribute("data-dark", pageIsDark());
+    if (before && anchor.previousElementSibling !== host) anchor.before(host);
+    if (!before && anchor.nextElementSibling !== host) anchor.after(host);
+  }
+
   const highlightRows = new Map();
   let highlights;
   function clearHighlights(article) {
-    for (const range of highlightRows.get(article) || []) highlights.delete(range);
+    for (const range of highlightRows.get(article)?.ranges || []) highlights.delete(range);
     highlightRows.delete(article);
   }
 
-  // Map compacted text back to the original nodes without rewriting React's DOM.
-  function highlightWords(article, source, words) {
+  // Keep ranges until X replaces a text node, including same-text rerenders.
+  function highlightWords(article, source, words, text) {
     if (!CSS.highlights || typeof Highlight !== "function") return;
     if (!highlights) {
       highlights = new Highlight();
       CSS.highlights.set("xink-words", highlights);
     }
+    const previous = highlightRows.get(article);
+    const signature = JSON.stringify(words);
+    const raw = source.textContent;
+    if (previous?.source === source && previous.raw === raw && previous.signature === signature &&
+        previous.ranges.every(range => !range.collapsed && source.contains(range.commonAncestorContainer))) return;
+    clearHighlights(article);
     const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
     const positions = [];
-    let text = "";
-    while (walker.nextNode() && text.length < 60000) {
+    while (walker.nextNode() && positions.length < 60000) {
       const node = walker.currentNode;
-      for (let offset = 0; offset < node.length && text.length < 60000; offset++) {
-        const part = compactText(node.data[offset]);
-        text += part;
-        for (let i = 0; i < part.length; i++) positions.push({ node, offset });
+      for (let offset = 0; offset < node.length && positions.length < 60000; offset++) {
+        const length = compactText(node.data[offset]).length;
+        for (let i = 0; i < length; i++) positions.push({ node, offset });
       }
     }
     const ranges = [];
+    const visibleText = text.slice(0, positions.length);
     for (const word of words) {
-      for (let i = text.indexOf(word); i >= 0 && ranges.length < 100; i = text.indexOf(word, i + word.length)) {
+      for (let i = visibleText.indexOf(word); i >= 0 && ranges.length < 100; i = visibleText.indexOf(word, i + word.length)) {
         const start = positions[i];
         const end = positions[i + word.length - 1];
         const range = new Range();
@@ -2846,16 +2885,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         ranges.push(range);
       }
     }
-    highlightRows.set(article, ranges);
+    highlightRows.set(article, { source, raw, signature, ranges });
   }
 
   function applyRules(article, tweet, zone) {
-    if (!settings.rules.length && !article.hasAttribute("data-xink-watched") && !article.querySelector("[data-xink-tags]")) {
+    if (!settings.rules.length && !article.hasAttribute("data-xink-watched") && !tagRows.has(article)) {
       renderPostFilter(article, tweet, zone);
       return;
     }
-    clearHighlights(article);
-    let tags = article.querySelector("[data-xink-tags]");
     const source = settings.rules.length && (ownedElement(article, "[data-xink-full]") || mainTweetText(article));
     const text = source ? compactText(source.textContent) : "";
     const matches = settings.rules.filter(rule => rule.enabled && (rule.zone === "all" || rule.zone === zone) &&
@@ -2864,28 +2901,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const visible = !article.hasAttribute("data-x2img-folded");
     const labels = visible ? unique(matches.filter(rule => rule.action === "tag").map(rule => rule.label)).slice(0, 3) : [];
     const anchor = labels.length && (source || ownedElement(article, '[data-testid="User-Name"]'));
-    if (!anchor) tags?.remove();
-    else {
-      if (!tags) {
-        tags = document.createElement("div");
-        tags.dataset.xinkTags = "";
-      }
-      tags.toggleAttribute("data-dark", pageIsDark());
-      if (tags.dataset.labels !== JSON.stringify(labels)) {
-        tags.dataset.labels = JSON.stringify(labels);
-        tags.replaceChildren(...labels.map(label => {
-          const badge = document.createElement("span");
-          badge.textContent = label;
-          return badge;
-        }));
-      }
-      if (anchor === source && anchor.previousElementSibling !== tags) anchor.before(tags);
-      else if (anchor !== source && anchor.nextElementSibling !== tags) anchor.after(tags);
-    }
+    renderTags(article, anchor, anchor === source, labels);
     const words = matches.filter(rule => rule.action === "highlight").map(rule => compactText(rule.word));
     article.toggleAttribute("data-dark-watch", visible && !!words.length && pageIsDark());
     article.toggleAttribute("data-xink-watched", visible && !!words.length);
-    if (visible && words.length && source) highlightWords(article, source, words);
+    if (visible && words.length && source) highlightWords(article, source, words, text);
+    else clearHighlights(article);
   }
 
   function setupRules(panel, status, flush) {
@@ -3666,8 +3687,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
             signal.throwIfAborted();
             bytes += blob.size;
             if (bytes > MEDIA_FETCH_MAX) throw new Error("zip-limit");
-            if (job.zip) files.push({ name: `${job.done + 1}_${name}`, data: new Uint8Array(await blob.arrayBuffer()) });
-            else downloadBlob(blob, name);
+            if (job.zip) {
+              const data = new Uint8Array(await blob.arrayBuffer());
+              signal.throwIfAborted();
+              files.push({ name: `${job.done + 1}_${name}`, data });
+            } else downloadBlob(blob, name);
             job.done++;
             updateQueue();
           }
@@ -3675,9 +3699,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           if (job.zip) downloadBlob(zipStore(files), `Xink_${job.items[0].id}_${files.length}.zip`);
           job.state = "sent";
         } catch (error) {
-          job.state = signal.aborted ? "cancelled" : "failed";
+          // An immediate retry may already have put this job back in the queue.
+          if (signal.aborted) continue;
+          job.state = "failed";
           job.error = error.message;
-          if (!mediaPanel && !signal.aborted) toast(ui("媒体下载失败，请在媒体管理中重试", "Download failed. Retry in Media."), "err");
+          if (!mediaPanel) toast(ui("媒体下载失败，请在媒体管理中重试", "Download failed. Retry in Media."), "err");
         } finally {
           delete job.controller;
           updateQueue();
@@ -3776,7 +3802,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           if (seen.has(key)) return;
           seen.add(key);
           const kind = { photo: ui("图片", "Photo"), gif: "GIF", video: ui("视频", "Video") }[item.kind];
-          const control = check(grid, `${kind} ${index + 1}`, null, item.fallback || tweet.videoPoster);
+          const video = [...article.querySelectorAll("video[poster]")].find(node => node.currentSrc === item.url || node.src === item.url);
+          const poster = video?.poster || (items.filter(media => media.kind !== "photo").length === 1 ? tweet.videoPoster : "");
+          const control = check(grid, `${kind} ${index + 1}`, null, item.fallback || poster);
           control.checked = previous.has(key);
           choices.set(control, { ...item, id: tweet.id, key, base: expandFileName(settings.fileName, tweet, index, items.length) });
         });
@@ -4139,7 +4167,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function findAgeWarnNode(article) {
     const candidates = [...article.querySelectorAll("span, div")].filter((el) => {
-      if (el.closest('[data-testid="tweetText"]')) return false;
+      if (el.closest('[data-xink-tags], [data-testid="tweetText"]')) return false;
       if (el.querySelector(AGE_MEDIA_RE)) return false;
       const text = (el.textContent || "").trim();
       return text && text.length <= 180 && AGE_WARN_RE.test(text);
@@ -5497,7 +5525,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         status.textContent = ui("配置文件无效", "Invalid backup");
         return;
       }
-      if (!panel.open || !confirm(ui("用备份覆盖通用设置、所有长期规则（含私人标签）、图卡与阅读偏好？", "Replace general settings, all rules including private labels, cards and reading preferences with this backup?"))) return;
+      const replaceLabels = values.rules.some(rule => rule.action === "tag");
+      const message = replaceLabels ? ui("备份包含标签，将覆盖所有设置和规则，继续吗？", "Replace preferences and rules including labels?") :
+        ui("用备份覆盖通用设置、过滤规则、图卡与阅读偏好？本机标签会保留。", "Replace preferences and rules? Local labels will be kept.");
+      if (!panel.open || !confirm(message)) return;
+      if (!replaceLabels) {
+        values.rules.push(...loadSettings().rules.filter(rule => rule.action === "tag"));
+        if (values.rules.length > 80) {
+          status.textContent = ui("保留标签后超过 80 条规则，请先清理", "Over 80 rules including local labels. Remove some rules first.");
+          return;
+        }
+      }
       if (!closeSettingsPanel()) return;
       saveSettings(values);
       refreshSpotPreferences();
@@ -6174,10 +6212,12 @@ const X2Translation = (() => {
       const detail = err?.error || err?.message || err?.statusText || err;
       const blocked = /@connect\b|(?:URL|domain) is not permitted|request was blocked by the user/i;
       if (!extension && typeof detail === "string" && blocked.test(detail)) {
+        if (meter) meter.sent = false;
         const denied = new Error("油猴已拦截请求，请检查 Xink 的域名授权");
         denied.blockedHost = url.hostname;
         throw denied;
       }
+      if (meter && /ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN|DNS lookup failed/i.test(String(detail))) meter.sent = false;
       throw new Error("请求失败，请检查网络和域名权限");
     } finally {
       clearTimeout(timer);
@@ -7195,6 +7235,10 @@ function initAnalysis(options) {
         notice.textContent = t("请在 AI 设置中启用总结并配置模型。", "Enable summaries and configure a model in AI settings.");
         return;
       }
+      if (isThread && posts.length > 50) {
+        notice.textContent = t(`已加载 ${posts.length} 条，超过 50 条上限。请打开较短的线程。`, `${posts.length} posts exceed the 50-post limit. Open a shorter thread.`);
+        return;
+      }
       const scope = isThread ? t(`第 1–${posts.length} 条正文，仅发送完整线程，上限 50 条、60000 字符。`, `Full posts 1–${posts.length}. Limit 50 posts and 60,000 characters.`) :
         t("仅发送所选图片，长边最多 1600px。需要视觉模型，请先确认可分享受保护内容。", "Only the selected image, up to 1600px. Requires vision support. Check protected content before sharing.");
       notice.textContent = `${scope} ${config.model} · ${new URL(config.endpoint).host} · ${t("最多一次请求，可能计费。", "Up to one request. Charges may apply.")}`;
@@ -7921,7 +7965,7 @@ const XinkLibraryStore = (() => {
       let saved;
       if (!visits || !historyOnly) saved = await get(key);
       if (!visits) {
-        const { enabled, days, epoch, history } = saved || empty();
+        const { enabled, days, epoch, history } = { ...empty(), ...saved };
         visits = { enabled, days, epoch, history };
         if (extension && saved?.history) {
           // Replace the legacy blob atomically. Duplicating history temporarily
@@ -8105,13 +8149,14 @@ function initLibrary(options) {
     if (event.type === "keydown" && button.tagName === "BUTTON") return;
     event.preventDefault();
     const action = button.dataset.xinkLibrary;
+    const returnFocus = button.closest("#x2img-filter-menu") ? document.querySelector('[data-x2img-filter][aria-expanded="true"]') : button;
     try {
-      if (action === "open") return await open();
+      if (action === "open") return await open(action, null, returnFocus);
       const post = await capture(button);
       if (action === "later") {
         const added = await store("later", { post: { ...post, summary: "", translation: "" } });
         notify(added ? "已加入稍后阅读" : "已在稍后阅读中");
-      } else await open(action, post);
+      } else await open(action, post, returnFocus);
     } catch (error) { notify(error.message); }
   }
   document.addEventListener("click", activate, true);
@@ -8120,12 +8165,13 @@ function initLibrary(options) {
   const css = `
     :host{--ink:#0f1419;--paper:#fff;--muted:#536471;--rule:#cfd9de;--blue:#0069b2;--hover:#1d9bf016;color-scheme:light}
     :host([data-dark]){--ink:#eff3f4;--paper:#15202b;--muted:#a7b6c2;--rule:#40505e;--blue:#64bcff;color-scheme:dark}
+    :host([data-black]){--paper:#000;--rule:#333639}
     *{box-sizing:border-box}
     main{display:flex;flex-direction:column;width:min(660px,96vw);height:min(800px,92dvh);color:var(--ink);background:var(--paper);font:15px/1.55 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
     header,nav,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     header{padding:12px 16px;border-bottom:1px solid var(--rule)}
     h2{font-size:20px;line-height:1.4;margin:0;flex:1}
-    button,a{cursor:pointer;font:inherit;color:var(--blue);text-decoration:none;font-weight:600;background:transparent;border:0;border-radius:22px;padding:7px 12px}
+    button,a{min-height:44px;cursor:pointer;font:inherit;color:var(--blue);text-decoration:none;font-weight:600;background:transparent;border:0;border-radius:22px;padding:7px 12px}
     button:hover,a:hover{background:var(--hover)}
     header button{font-size:20px;line-height:1}
     button.primary{background:var(--ink);color:var(--paper)}
@@ -8156,18 +8202,19 @@ function initLibrary(options) {
     pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;line-height:1.7;user-select:text}
     .reader{font-size:17px;line-height:1.8}
     [hidden],:is(nav,footer,.bar,output):empty{display:none!important}
-    @media(max-width:460px){main{height:96dvh}footer,header,.bar{padding:8px 10px}button,a{padding:7px 9px}section{padding-inline:14px}nav button{padding:10px 6px}input,textarea{font-size:16px}}
+    @media(max-width:460px){main{height:100dvh;width:100vw}footer,header,.bar{padding:8px 10px}button,a{padding:7px 9px}section{padding-inline:14px}nav button{padding:10px 6px}input,textarea{font-size:16px}}
   `;
 
-  async function open(action = "open", post) {
+  async function open(action, post, returnFocus) {
     const initial = await store("list");
     if (dialog) return;
     const host = document.createElement("dialog");
     host.id = "xink-library";
     host.setAttribute("aria-label", "Xink 阅读库");
-    host.toggleAttribute("data-dark", getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] < 128);
+    const background = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.slice(0, 3).map(Number);
     const privateRoot = document.createElement("div");
-    privateRoot.toggleAttribute("data-dark", host.hasAttribute("data-dark"));
+    privateRoot.toggleAttribute("data-dark", background?.[0] < 128);
+    privateRoot.toggleAttribute("data-black", background?.every(channel => channel < 10));
     const root = privateRoot.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>${css}</style><main>
       <header><button aria-label="返回" hidden>←</button><h2></h2><button aria-label="关闭">✕</button></header>
@@ -8193,7 +8240,12 @@ function initLibrary(options) {
       finish?.();
       finish = null;
     };
-    host.onclose = () => { clear(); host.remove(); dialog = null; };
+    host.onclose = () => {
+      clear();
+      host.remove();
+      dialog = null;
+      returnFocus?.focus({ preventScroll: true });
+    };
     close.onclick = () => { clear(); host.close(); };
     host.oncancel = clear;
     host.addEventListener("keydown", event => event.stopPropagation());

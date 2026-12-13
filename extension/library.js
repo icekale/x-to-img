@@ -145,13 +145,14 @@ function initLibrary(options) {
     if (event.type === "keydown" && button.tagName === "BUTTON") return;
     event.preventDefault();
     const action = button.dataset.xinkLibrary;
+    const returnFocus = button.closest("#x2img-filter-menu") ? document.querySelector('[data-x2img-filter][aria-expanded="true"]') : button;
     try {
-      if (action === "open") return await open();
+      if (action === "open") return await open(action, null, returnFocus);
       const post = await capture(button);
       if (action === "later") {
         const added = await store("later", { post: { ...post, summary: "", translation: "" } });
         notify(added ? "已加入稍后阅读" : "已在稍后阅读中");
-      } else await open(action, post);
+      } else await open(action, post, returnFocus);
     } catch (error) { notify(error.message); }
   }
   document.addEventListener("click", activate, true);
@@ -160,12 +161,13 @@ function initLibrary(options) {
   const css = `
     :host{--ink:#0f1419;--paper:#fff;--muted:#536471;--rule:#cfd9de;--blue:#0069b2;--hover:#1d9bf016;color-scheme:light}
     :host([data-dark]){--ink:#eff3f4;--paper:#15202b;--muted:#a7b6c2;--rule:#40505e;--blue:#64bcff;color-scheme:dark}
+    :host([data-black]){--paper:#000;--rule:#333639}
     *{box-sizing:border-box}
     main{display:flex;flex-direction:column;width:min(660px,96vw);height:min(800px,92dvh);color:var(--ink);background:var(--paper);font:15px/1.55 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
     header,nav,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     header{padding:12px 16px;border-bottom:1px solid var(--rule)}
     h2{font-size:20px;line-height:1.4;margin:0;flex:1}
-    button,a{cursor:pointer;font:inherit;color:var(--blue);text-decoration:none;font-weight:600;background:transparent;border:0;border-radius:22px;padding:7px 12px}
+    button,a{min-height:44px;cursor:pointer;font:inherit;color:var(--blue);text-decoration:none;font-weight:600;background:transparent;border:0;border-radius:22px;padding:7px 12px}
     button:hover,a:hover{background:var(--hover)}
     header button{font-size:20px;line-height:1}
     button.primary{background:var(--ink);color:var(--paper)}
@@ -196,18 +198,19 @@ function initLibrary(options) {
     pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;line-height:1.7;user-select:text}
     .reader{font-size:17px;line-height:1.8}
     [hidden],:is(nav,footer,.bar,output):empty{display:none!important}
-    @media(max-width:460px){main{height:96dvh}footer,header,.bar{padding:8px 10px}button,a{padding:7px 9px}section{padding-inline:14px}nav button{padding:10px 6px}input,textarea{font-size:16px}}
+    @media(max-width:460px){main{height:100dvh;width:100vw}footer,header,.bar{padding:8px 10px}button,a{padding:7px 9px}section{padding-inline:14px}nav button{padding:10px 6px}input,textarea{font-size:16px}}
   `;
 
-  async function open(action = "open", post) {
+  async function open(action, post, returnFocus) {
     const initial = await store("list");
     if (dialog) return;
     const host = document.createElement("dialog");
     host.id = "xink-library";
     host.setAttribute("aria-label", "Xink 阅读库");
-    host.toggleAttribute("data-dark", getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] < 128);
+    const background = getComputedStyle(document.body).backgroundColor.match(/\d+/g)?.slice(0, 3).map(Number);
     const privateRoot = document.createElement("div");
-    privateRoot.toggleAttribute("data-dark", host.hasAttribute("data-dark"));
+    privateRoot.toggleAttribute("data-dark", background?.[0] < 128);
+    privateRoot.toggleAttribute("data-black", background?.every(channel => channel < 10));
     const root = privateRoot.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>${css}</style><main>
       <header><button aria-label="返回" hidden>←</button><h2></h2><button aria-label="关闭">✕</button></header>
@@ -233,7 +236,12 @@ function initLibrary(options) {
       finish?.();
       finish = null;
     };
-    host.onclose = () => { clear(); host.remove(); dialog = null; };
+    host.onclose = () => {
+      clear();
+      host.remove();
+      dialog = null;
+      returnFocus?.focus({ preventScroll: true });
+    };
     close.onclick = () => { clear(); host.close(); };
     host.oncancel = clear;
     host.addEventListener("keydown", event => event.stopPropagation());

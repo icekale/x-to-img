@@ -60,6 +60,34 @@ for (const extension of [false, true]) {
     const close = async () => { await click("关闭"); await dialog.waitFor({ state: "detached" }); };
     const nav = page.locator("[data-xink-nav-library]");
     await nav.waitFor();
+    for (const label of ["广告", "Ad", "Promoted", "展开", "Show more", "敏感内容"]) {
+      const states = await page.evaluate(async label => {
+        const row = document.querySelector("article");
+        const stats = () => JSON.parse(localStorage.getItem("x2img-filter-stats-v1"))?.counts?.ad || 0;
+        const before = stats();
+        X2IMG.saveSettings({ rules: [{ author: "alice", word: "", zone: "all", action: "tag", label, enabled: true }] });
+        const states = [];
+        for (let i = 0; i < 4; i++) {
+          X2IMG.injectAll();
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const tags = row.querySelector("[data-xink-tags]");
+          const post = X2IMG.parseTweet(row);
+          states.push({ visible: !!tags?.offsetHeight, folded: row.hasAttribute("data-x2img-folded"),
+            ad: X2IMG.isAdArticle(row), truncated: post.truncated, labelInPost: row.textContent.includes(label),
+            text: post.text, stats: stats() - before });
+        }
+        return states;
+      }, label);
+      for (const state of states) assert.deepEqual(state, { visible: true, folded: false, ad: false, truncated: false,
+        labelInPost: false, text: "Library example", stats: 0 }, label);
+      await menu("save");
+      await click("保存");
+      await dialog.getByText("已保存到阅读库").waitFor();
+      await click("Library example");
+      assert.equal(await dialog.locator("pre").first().textContent(), "Library example");
+      await close();
+    }
+    await page.evaluate(() => X2IMG.saveSettings({ rules: [] }));
     await page.keyboard.press("Alt+s");
     await page.locator("#x2img-spot").waitFor({ state: "attached" });
     await menu("save");

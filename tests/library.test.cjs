@@ -113,3 +113,16 @@ test("migration separates legacy history atomically without duplicating it or ex
   await assert.rejects(service.request({ type: "save", id: entry.id, item: entry, revision: "old" }), /已更新/);
   assert.equal((await service.request({ type: "list" })).entries[123].status, "read");
 });
+
+test("a missing history key does not prevent opening an existing library", async () => {
+  const saved = new Map([["xink-library-v1", { entries: { 123: { id: "123" } }, template: "{text}" }]]);
+  const service = vm.runInNewContext(`${source}\nXinkLibraryStore`, {
+    crypto: webcrypto, TextEncoder,
+    GM_getValue: key => structuredClone(saved.get(key)),
+    GM_setValue: (key, value) => saved.set(key, structuredClone(value)),
+  });
+  const list = await service.request({ type: "list" });
+  assert.equal(list.entries[123].id, "123");
+  assert.deepEqual(Object.keys(list.history), []);
+  assert.equal(list.enabled, false);
+});

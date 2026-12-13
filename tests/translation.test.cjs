@@ -588,3 +588,14 @@ test("model usage counts actual attempts, including missing tokens, SSE totals, 
   await service.modelUsage("clear");
   assert.deepEqual(Object.keys(await service.modelUsage()), []);
 });
+
+test("explicit userscript host denials do not count as model calls", async () => {
+  const entries = new Map();
+  const { service, post } = setup({
+    GM_getValue: (key, fallback) => entries.get(key) ?? fallback,
+    GM_setValue: (key, value) => entries.set(key, value),
+    GM_xmlhttpRequest: options => options.onerror({ error: "URL is not permitted" }),
+  });
+  await assert.rejects(service.run(config, post, new AbortController().signal), /油猴已拦截/);
+  assert.deepEqual(Object.keys(await service.modelUsage()), []);
+});

@@ -107,6 +107,10 @@ function initAnalysis(options) {
         notice.textContent = t("请在 AI 设置中启用总结并配置模型。", "Enable summaries and configure a model in AI settings.");
         return;
       }
+      if (isThread && posts.length > 50) {
+        notice.textContent = t(`已加载 ${posts.length} 条，超过 50 条上限。请打开较短的线程。`, `${posts.length} posts exceed the 50-post limit. Open a shorter thread.`);
+        return;
+      }
       const scope = isThread ? t(`第 1–${posts.length} 条正文，仅发送完整线程，上限 50 条、60000 字符。`, `Full posts 1–${posts.length}. Limit 50 posts and 60,000 characters.`) :
         t("仅发送所选图片，长边最多 1600px。需要视觉模型，请先确认可分享受保护内容。", "Only the selected image, up to 1600px. Requires vision support. Check protected content before sharing.");
       notice.textContent = `${scope} ${config.model} · ${new URL(config.endpoint).host} · ${t("最多一次请求，可能计费。", "Up to one request. Charges may apply.")}`;
