@@ -8,6 +8,8 @@ It picks up the usual stuff — who posted, the text, photos, quotes, polls, lin
 
 If the timeline collapsed the text, it tries to expand first and tells you to open the post when it can't. Locked posts work if you can already see them.
 
+Each source image on a card is limited to 8 MiB. Retry failed images or turn off Media in the editor.
+
 ## Reading
 
 - Set per-author translation from a post’s funnel menu. Always translates visible foreign-language posts even when global auto-translation is off. Never pauses automatic translation for that author. Override provider, language or display and save. Reset and save to remove an override.
@@ -54,6 +56,8 @@ Translate drafts from the composer toolbar, change languages or undo the transla
 
 Add profiles in AI assistant and assign them separately to summaries, custom LLM translation and smart filtering. Enter the model ID manually if the service restricts model listing. Edit or reset system prompts per task. Summaries and translations can be reused in memory on the current page. Disable caching in AI assistant or clear it in Data.
 
+Use the provider's final endpoint URL. Model lists, translations and AI responses are limited to 8 MiB each, including the full stream. If the list exceeds the limit, enter the model ID manually.
+
 API keys are encrypted locally. Keep full userscript backups private because they include the decryption key. [Detailed permission guide](https://github.com/icekale/x-to-img#allow-a-custom-api-host)
 
 ## Timeline rules, analysis and batch downloads
@@ -62,7 +66,7 @@ API keys are encrypted locally. Keep full userscript backups private because the
 - **Local filters** can hide or keep selected languages using X’s language tags. Unknown languages remain visible. Collapse repetitive emoji, stock replies and bait on detail pages, or match cross-account duplicates by normalized exact text, balanced (95%) or broad (85%) similarity. These filters default to off. Mute accounts or words for 1 hour, 24 hours or 7 days from the funnel. Extend or remove mutes in settings.
 - **Daily counts** appear under each rule. Data shows collapses and false-positive restores by reason. Expanding a post temporarily does not count as a false positive.
 - **Funnel → AI analysis** lets you extract text or interpret one X image with a vision-capable summary model. Check the provider and sharing permissions before sending. Xink converts photos up to 8 MiB into JPEGs with a maximum edge of 1600 px. On the main post of a detail page you can analyze a continuous thread by the same author. Short threads require confirmation. The limit is 50 loaded posts and 60,000 characters per request. You can cancel or copy the result.
-- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
+- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude explicit host permission denials, Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
 - **Funnel → Media** or **Cards & media → Media and download queue** lists rendered, expanded posts. Refresh after scrolling. Select files or whole posts and download one ZIP or queue individual files. Your browser may block multiple downloads or ask where to save each file. Verify in browser downloads. Cancel, retry or remove jobs. Each file and ZIP batch is limited to 80 MiB. Split large batches or use X for oversized files. Up to 50 items per tab including handed-off jobs. Closing the panel keeps the queue active. Reloading the tab clears it.
 
 ## Timeline and media

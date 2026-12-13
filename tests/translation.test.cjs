@@ -13,8 +13,8 @@ const config = {
 function setup(overrides = {}) {
   const requests = [];
   const service = vm.runInNewContext(`${source}\nX2Translation`, {
-    URL, URLSearchParams, AbortController, DOMException, TextDecoderStream, setTimeout, clearTimeout,
-    chrome: { runtime: { id: "test" } },
+    URL, URLSearchParams, AbortController, DOMException, TextDecoder, TextEncoder, setTimeout, clearTimeout,
+    chrome: { runtime: { id: "test" }, permissions: { contains: async () => true } },
     fetch: async (url, options) => {
       requests.push(JSON.parse(options.body));
       return Response.json({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] });
@@ -490,6 +490,121 @@ test("filtered completions and broken streams are never treated as final", async
     const { service, post } = setup({ fetch: async () => new Response(body) });
     await assert.rejects(service.run(config, post, new AbortController().signal, () => {}), /完整/);
   }
+});
+
+test("revoked model access stops requests before the photo fetch, review quota and model counters", async () => {
+  const saved = { ...config, filterEnabled: true, filterCategories: ["marketing"] };
+  const writes = [];
+  const hosts = [];
+  const { service, requests, post, translation } = setup({
+    chrome: {
+      runtime: { id: "test" },
+      permissions: {
+        request: async () => true,
+        contains: async ({ origins }) => { hosts.push(origins[0]); return false; },
+      },
+      storage: { local: {
+        get: async () => ({ "x2img-translation-v1": saved }),
+        set: async values => writes.push(values),
+      } },
+    },
+  });
+  const signal = new AbortController().signal;
+  const filter = service.publicConfig(saved).filter;
+  for (const job of [
+    translation, post, { ...post, type: "question", question: "Why?", history: [] },
+    { ...post, type: "thread-analysis", posts: ["One", "Two"] },
+    { ...post, type: "image-analysis", photo: "https://pbs.twimg.com/media/example" },
+    { type: "filter", filter, posts: ["test"] },
+  ]) {
+    await assert.rejects(service.run(saved, job, signal), /域名授权/);
+  }
+  await assert.rejects(service.listModels(saved, signal), /域名授权/);
+  await assert.rejects(service.testConnection(saved, signal), /域名授权/);
+  assert.equal((await service.diagnose(saved, signal)).denied, true);
+  assert.deepEqual(hosts, Array(9).fill("https://example.org/*"));
+  assert.deepEqual(requests, []);
+  assert.deepEqual(writes, []);
+  const unavailable = setup({
+    chrome: { runtime: { id: "test" }, permissions: { contains() { throw new Error("internal error"); } } },
+  });
+  await assert.rejects(unavailable.service.run(saved, post, signal), { name: "NotAllowedError", message: /域名授权/ });
+  assert.deepEqual(unavailable.requests, []);
+});
+
+test("extension bounds raw JSON and streaming responses, including unknown lengths and multibyte chunks", async () => {
+  const limit = 8 * 1024 * 1024;
+  const signal = new AbortController().signal;
+  const redirect = setup({
+    fetch: async (_url, options) => {
+      assert.equal(options.redirect, "manual");
+      assert.equal(options.credentials, "omit");
+      assert.equal(options.referrerPolicy, "no-referrer");
+      return { type: "opaqueredirect" };
+    },
+  });
+  await assert.rejects(redirect.service.run(config, redirect.post, signal), /重定向/);
+  const moved = setup({ fetch: async () => new Response("private", { status: 307 }) });
+  await assert.rejects(moved.service.run(config, moved.post, signal), /重定向/);
+  for (const declared of [true, false]) {
+    let cancelled = false;
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        if (!declared) {
+          controller.enqueue(new Uint8Array(limit));
+          controller.enqueue(Uint8Array.of(1));
+        }
+      },
+      cancel() { cancelled = true; },
+    }), { headers: declared ? { "Content-Length": String(limit + 1) } : {} });
+    const { service, post } = setup({ fetch: async () => response });
+    await assert.rejects(service.run(config, post, signal, declared ? undefined : () => {}), /8 MiB/);
+    assert.equal(cancelled, true);
+  }
+  const bytes = new TextEncoder().encode('data: {"choices":[{"delta":{"content":"你好🌍"}}]}\r\n\r\ndata: [DONE]\n');
+  const { service, post } = setup({ fetch: async () => new Response(new ReadableStream({
+    start(controller) {
+      for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    },
+  })) });
+  const parts = [];
+  assert.equal(await service.run(config, post, signal, delta => parts.push(delta)), "你好🌍");
+  assert.deepEqual(parts, ["你好🌍"]);
+});
+
+test("userscript discards redirected, oversized and HTTP error bodies before displaying provider output", async () => {
+  const signal = new AbortController().signal;
+  const privateText = 'data: {"choices":[{"delta":{"content":"private"}}]}\n\ndata: [DONE]\n';
+  for (const [response, pattern] of [
+    [{ status: 200, finalUrl: "https://other.example.org/private", responseText: privateText }, /重定向/],
+    [{ status: 0, finalUrl: "https://other.example.org/private" }, /重定向/],
+    [{ status: 302, responseText: privateText }, /重定向/],
+    [{ status: 403, responseText: privateText }, /HTTP 403/],
+    [{ status: 200, responseText: "界".repeat(2800000) }, /8 MiB/],
+  ]) {
+    const { service, post } = setup({ GM_getValue() {}, GM_xmlhttpRequest: request => request.onload(response) });
+    const deltas = [];
+    await assert.rejects(service.run(config, post, signal, delta => deltas.push(delta)),
+      error => pattern.test(error.message) && !/other.example|private/.test(error.message));
+    assert.deepEqual(deltas, []);
+  }
+  const blocked = setup({
+    GM_getValue() {},
+    GM_xmlhttpRequest: request => request.onerror({ status: 0, error: "Redirect blocked to https://other.example.org/private" }),
+  });
+  await assert.rejects(blocked.service.run(config, blocked.post, signal),
+    error => /重定向/.test(error.message) && !/other.example|private/.test(error.message));
+  let aborted = false;
+  const { service, post } = setup({
+    GM_getValue() {},
+    GM_xmlhttpRequest(request) {
+      queueMicrotask(() => request.onprogress({ status: 200, loaded: 8 * 1024 * 1024 + 1 }));
+      return { abort() { aborted = true; } };
+    },
+  });
+  await assert.rejects(service.run(config, post, signal), /8 MiB/);
+  assert.equal(aborted, true);
 });
 
 test("userscript cancellation settles even without an onabort callback", async () => {

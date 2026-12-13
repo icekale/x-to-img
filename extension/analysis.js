@@ -1,7 +1,7 @@
 // Keep model information, the user's choice and the final send button isolated.
 function initAnalysis(options) {
   "use strict";
-  const { cloudRequest, readPost, weightedLength, openSettings, notify } = options;
+  const { cloudRequest, readPost, weightedLength, openSettings, notify, dialogUI } = options;
   const cache = createResultCache(20);
   let config, dialog, cacheEnabled;
 
@@ -30,10 +30,10 @@ function initAnalysis(options) {
   function open(button) {
     const { tweetId: id, theme, lang } = button.dataset;
     if (dialog || !/^\d+$/.test(id)) return;
+    const t = (zh, en) => lang === "en" ? en : zh;
     const row = [...document.querySelectorAll(`article[data-xink-post="${id}"]:not([data-x2img-folded])`)]
       .find(item => item.querySelector('[data-x2img-filter][aria-expanded="true"]'));
-    if (!row) return notify("贴文已更新，请重试");
-    const t = (zh, en) => lang === "en" ? en : zh;
+    if (!row) return notify(t("贴文已更新，请重试", "Post changed. Try again."));
     const images = photos(row);
     const posts = thread(row);
     if (!images.length && posts.length < 2) return notify(t("没有符合条件的图片或作者线程", "No eligible image or author thread"));
@@ -41,23 +41,27 @@ function initAnalysis(options) {
     const host = document.createElement("dialog");
     dialog = host;
     host.id = "xink-analysis";
+    host.lang = t("zh-CN", "en");
     host.setAttribute("aria-label", t("AI 分析", "AI analysis"));
     const container = document.createElement("div");
     container.dataset.theme = theme;
     host.append(container);
     const root = container.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
-      :host{--ink:#0f1419;--bg:#fff;--line:#cfd9de;--muted:#536471;--blue:#006ebc;display:block;color:var(--ink);background:var(--bg);font:15px/1.55 TwitterChirp,system-ui,sans-serif}
-      :host([data-theme=dim]),:host([data-theme=black]){--ink:#f7f9f9;--bg:#15202b;--line:#536471;--muted:#adbfce;--blue:#62bfff;color-scheme:dark}
-      :host([data-theme=black]){--bg:#000}*{box-sizing:border-box}main{width:min(540px,100vw);padding:12px 20px 22px;max-height:90dvh;overflow:auto;overscroll-behavior:contain}
-      header,footer,.inputs{display:flex;gap:10px;align-items:center;flex-wrap:wrap}h2{font-size:20px;margin:0}button,select{border:1px solid var(--line);color:inherit;min-height:44px;padding:0 15px;font:inherit;border-radius:24px;cursor:pointer;background:var(--bg)}button{font-weight:650}button:hover{box-shadow:inset 0 0 0 50px #8999aa24}
-      button:first-child{background:var(--ink);color:var(--bg)}header button:first-child{background:transparent;color:inherit;border:0;font-size:20px}select{flex:1;min-width:135px;border-radius:10px}p{color:var(--muted);overflow-wrap:anywhere}img{display:block;max-width:100%;max-height:230px;margin:12px auto;border-radius:14px}output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;margin:16px 0}button:disabled{opacity:.6}[hidden]{display:none}
-      @media(max-width:520px){main{height:100dvh;max-height:100dvh;padding:12px 14px 28px}}
-    </style><main><header><button aria-label="${t("关闭", "Close")}">×</button><h2>${t("AI 分析", "AI analysis")}</h2></header>
-    <img alt="${t("所选配图", "Selected photo")}" referrerpolicy="no-referrer"><div class="inputs"><select aria-label="${t("分析对象", "Source")}"></select>
+      ${dialogUI.css}
+      main{--width:540px}
+      .inputs{display:flex;gap:10px;flex-wrap:wrap}
+      select{flex:1 1 150px}
+      img{display:block;max-width:100%;max-height:min(230px,32dvh);margin:0 auto 16px;border-radius:12px}
+      p{margin:12px 0 0}
+      output:not(:empty){display:block;white-space:pre-wrap;user-select:text;margin-top:16px;color:inherit;font-size:16px;line-height:1.6}
+      footer button:first-child{margin-right:auto;padding-inline:4px;color:var(--blue);border:none}
+    </style><main><header><button aria-label="${t("关闭", "Close")}">${dialogUI.closeIcon}</button><h2>${t("AI 分析", "AI analysis")}</h2></header>
+    <section><img alt="${t("所选配图", "Selected photo")}" referrerpolicy="no-referrer"><div class="inputs"><select aria-label="${t("分析对象", "Source")}"></select>
     <select aria-label="${t("分析方式", "Analysis type")}"><option value="ocr">${t("识别文字", "Extract text")}</option><option value="image-analysis">${t("解读图片", "Describe image")}</option></select></div>
-    <p></p><footer><button></button><button hidden>${t("复制", "Copy")}</button><button>${t("AI 设置", "AI settings")}</button></footer><output role="status" dir="auto"></output></main>`;
-    const [close, send, copy, settings] = root.querySelectorAll("button");
+    <p></p><output role="status" dir="auto"></output></section>
+    <footer><button>${t("AI 设置", "AI settings")}</button><button hidden>${t("复制", "Copy")}</button><button class="primary"></button></footer></main>`;
+    const [close, settings, copy, send] = root.querySelectorAll("button");
     const [source, task] = root.querySelectorAll("select");
     const preview = root.querySelector("img");
     preview.onerror = () => { preview.hidden = true; };
@@ -139,7 +143,7 @@ function initAnalysis(options) {
             signal.throwIfAborted();
             const control = article.querySelector("[data-x2img-summary]");
             if (!control || control.dataset.tweetId !== postId || !article.isConnected) throw new Error(stale);
-            const post = await readPost(control, signal);
+            const post = await readPost(control, signal, lang === "en");
             if (post.id !== postId || post.truncated || !post.text?.trim()) throw new Error(t("请先展开完整线程", "Expand the full thread first"));
             job.posts.push(post.text.trim());
           }
@@ -154,6 +158,7 @@ function initAnalysis(options) {
         const result = await cache.run(key, signal, shared => cloudRequest(job, shared));
         signal.throwIfAborted();
         output.textContent = result;
+        output.scrollIntoView({ block: "nearest" });
         copy.hidden = false;
       } catch (error) {
         output.textContent = signal.aborted ? t("已取消", "Cancelled") : error.message;

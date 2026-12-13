@@ -7,20 +7,6 @@
   const REQUEST_EVENT = "x2img-extension-request";
   const RESPONSE_EVENT = "x2img-extension-response";
   const menus = [];
-  let requestNumber = 0;
-
-  function requestId() {
-    requestNumber += 1;
-    return `${Date.now().toString(36)}-${requestNumber}-${Math.random().toString(36).slice(2)}`;
-  }
-
-  function respond(id, payload) {
-    document.dispatchEvent(
-      new CustomEvent(RESPONSE_EVENT, {
-        detail: { channel: CHANNEL, id, ...payload },
-      })
-    );
-  }
 
   function GM_addStyle(css) {
     const style = document.createElement("style");
@@ -46,14 +32,15 @@
     }
   }
 
-  function GM_registerMenuCommand(title, fn) {
-    menus.push({ title: String(title || ""), fn });
+  function GM_registerMenuCommand(_title, fn) {
+    if (menus.length >= 3 || typeof fn !== "function") return;
+    menus.push(fn);
     return menus.length;
   }
 
   function GM_xmlhttpRequest(details) {
     const req = details || {};
-    const id = requestId();
+    const id = crypto.randomUUID();
     let timer = 0;
     let ended = false;
 
@@ -105,7 +92,7 @@
           id,
           type: "fetch",
           url: String(req.url || ""),
-          responseType: req.responseType || "text",
+          limit: req.xinkLimit,
         },
       })
     );
@@ -119,21 +106,17 @@
     };
   }
 
-  document.addEventListener(REQUEST_EVENT, (event) => {
-    const data = event.detail;
-    if (data?.channel !== CHANNEL || !data.id) return;
-    if (data.type === "menus") {
-      respond(data.id, { type: "menus", ok: true, titles: menus.map((item) => item.title) });
+  // bridge.js authenticates the event in the capture phase. Acknowledge
+  // synchronously so the popup can distinguish an uninitialized page.
+  document.addEventListener("x2img-popup-command", event => {
+    const index = event.detail;
+    if (index === null) {
+      if (menus.length === 3) event.preventDefault();
       return;
     }
-    if (data.type !== "menu") return;
-    const item = menus[Number(data.index)];
-    try {
-      item?.fn?.();
-      respond(data.id, { type: "menu", ok: Boolean(item) });
-    } catch (err) {
-      respond(data.id, { type: "menu", ok: false, error: String(err?.message || err) });
-    }
+    if (!Number.isInteger(index) || !menus[index]) return;
+    menus[index]();
+    event.preventDefault();
   });
 
   globalThis.GM_addStyle = GM_addStyle;

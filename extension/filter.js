@@ -119,6 +119,10 @@ function initSmartFilter(cloudRequest, cache) {
     changes.disconnect();
     visible.clear();
     cache.clear();
+    if (!document.body) return;
+    // The timeline owns the follow-status exemption. Re-evaluate existing
+    // posts when reviews are enabled, even if X hasn't changed their text.
+    document.body.toggleAttribute("data-xink-smart-filter", Boolean(config?.enabled));
     document.querySelectorAll("[data-x2img-verdict]").forEach((node) => node.removeAttribute("data-x2img-verdict"));
     if (!config?.enabled) return;
     changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-x2img-review"] });

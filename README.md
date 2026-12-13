@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.35.0**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
+**v0.35.1**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -20,7 +20,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 点分享旁的图卡图标，图片会复制到剪贴板。浏览器限制复制时会自动下载 PNG。图卡默认跟随 X 的浅色或深色主题，可在设置中调整主题、二维码和互动数据。
 
-图卡包含作者、正文、配图、引用、投票和链接卡片。视频显示封面，扫描右下角的二维码即可打开原帖。
+图卡包含作者、正文、配图、引用、投票和链接卡片。视频显示封面，扫描右下角的二维码即可打开原帖。图卡每张源图上限 8 MiB。加载失败时，可在编辑器重试图片或关闭配图。
 
 **右键、长按或 Shift + 单击图卡按钮**打开编辑器。可预览经典、X 原生、极简、渐变、阅读、纯文字六种模板，调整字号、边距、圆角和颜色，分别控制头像、作者、时间、配图、互动数据和二维码。单次编辑只用于当前导出。在「图卡与媒体」中设置单击复制时使用的默认模板。
 
@@ -130,11 +130,12 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 ### Violentmonkey（暴力猴）与独立扩展
 
 - **Violentmonkey** 通常直接点「测试连接」即可。若请求被拦截，检查管理器的网络访问黑名单。若浏览器将该扩展限制为「在特定网站上」，在扩展详情的「网站访问权限」中添加 API 站点后重试。[请求接口说明](https://violentmonkey.github.io/api/gm/) · [网络访问黑名单说明](https://github.com/violentmonkey/violentmonkey/releases/tag/v2.21.0)
-- **独立扩展版** 在拉取模型、测试或保存时按需申请站点访问权限。核对浏览器提示的域名并点「允许」。若之前拒绝，可再次点「测试连接」发起申请。
+- **独立扩展版** 在拉取模型、测试或保存时按需申请站点访问权限。扩展在请求自定义模型或混元前复核授权。撤销权限后，回到 AI 或翻译设置，核对域名并重新授权保存。
 
 ### 连接失败时怎么排查
 
 - **请求失败，请检查网络和域名权限**　检查上面的域名授权、服务地址和网络。远程服务使用 HTTPS，本机服务可使用 HTTP。
+- **重定向或响应过大**　填写服务商提供的最终接口地址。模型列表、翻译与 AI 请求的单次响应上限均为 8 MiB，流式响应按整次请求累计。列表超限时可手动填写模型 ID。
 - **HTTP 401 或 403**　核对 API Key 和账号的接口访问权限。
 - **暂无可用模型**　向服务商确认模型 ID，手动填写后点「测试连接」。
 
@@ -187,7 +188,7 @@ Turn an X post into a shareable image, summarize a long post, translate a reply,
 
 [Install or update](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [Allow a custom API host](#allow-a-custom-api-host)
 
-The card includes the author, text, photos, video covers, quotes, polls, link cards and an optional QR code linking to the post.
+The card includes the author, text, photos, video covers, quotes, polls, link cards and an optional QR code linking to the post. Each source image is limited to 8 MiB. Retry failed images or turn off Media in the editor.
 
 Right-click, hold or Shift-click the card button to preview six templates, edit colors and layout, choose what to show, and export PNG or JPEG at 1×, 2× or 3×. Set your default template under Cards & media. On a detail page, select consecutive loaded posts by the author. Long exports split into numbered images in a ZIP file.
 
@@ -240,6 +241,8 @@ Set a custom same-host listing path such as `/models` if needed. Diagnose checks
 4. In Violentmonkey, check the [network access blacklist](https://github.com/violentmonkey/violentmonkey/releases/tag/v2.21.0) if the request is blocked. The standalone browser extension asks for host access directly in the browser.
 5. Reopen AI Settings, re-enter any unsaved details, choose a model and test the connection. When **连接成功** appears, click **保存** (Save). A 401 or 403 response means the service rejected the request. Check the endpoint, key and account permissions.
 
+The extension checks host access before each custom model or Hunyuan request. If you revoke access, open AI or Translation settings, verify the host and grant access again when saving. Use the provider's final endpoint URL. Model lists, translations and AI responses are limited to 8 MiB each, including the full stream. If the list exceeds the limit, enter the model ID manually.
+
 Existing API keys migrate to local AES-256-GCM encryption on first use. The extension keeps a non-exportable key in its own IndexedDB. Full userscript backups include both the ciphertext and the separate decryption key. Keep backups private and re-enter API keys if the decryption key is lost.
 
 ## Timeline rules, analysis and batch downloads
@@ -248,7 +251,7 @@ Existing API keys migrate to local AES-256-GCM encryption on first use. The exte
 - **Local filters** can hide or keep selected languages using X’s language tags. Unknown languages remain visible. Collapse repetitive emoji, stock replies and bait on detail pages, or match cross-account duplicates by normalized exact text, balanced (95%) or broad (85%) similarity. These filters default to off. Mute accounts or words for 1 hour, 24 hours or 7 days from the funnel. Extend or remove mutes in settings.
 - **Daily counts** appear under each rule. Data shows collapses and false-positive restores by reason. Expanding a post temporarily does not count as a false positive.
 - **Funnel → AI analysis** lets you extract text or interpret one X image with a vision-capable summary model. Check the provider and sharing permissions before sending. Xink converts photos up to 8 MiB into JPEGs with a maximum edge of 1600 px. On the main post of a detail page you can analyze a continuous thread by the same author. Short threads require confirmation. The limit is 50 loaded posts and 60,000 characters per request. You can cancel or copy the result.
-- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
+- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude explicit host permission denials, Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
 - **Funnel → Media** or **Cards & media → Media and download queue** lists rendered, expanded posts. Refresh after scrolling. Select files or whole posts and download one ZIP or queue individual files. Your browser may block multiple downloads or ask where to save each file. Verify in browser downloads. Cancel, retry or remove jobs. Each file and ZIP batch is limited to 80 MiB. Split large batches or use X for oversized files. Up to 50 items per tab including handed-off jobs. Closing the panel keeps the queue active. Reloading the tab clears it.
 
 ## Timeline and media
@@ -271,7 +274,7 @@ Data shows daily filtering counts, AI review requests and local read markers tot
 
 You can also load it as an unpacked Chrome / Edge / Arc extension. `extension/` already contains the current script and icons. Don't run it next to the userscript.
 
-Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, Load unpacked, and pick `extension/`. On x.com the toolbar icon is Settings, Spotlight, and Make card. Not on the Chrome Web Store yet.
+Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, Load unpacked, and pick `extension/`. On x.com the toolbar menu offers Settings, Spotlight and Copy current post as card.
 
 After changing `x-to-img.user.js` in this repository, run `./extension/prepare.sh`, then click Reload on the extension-management page.
 

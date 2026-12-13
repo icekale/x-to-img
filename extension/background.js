@@ -1,4 +1,4 @@
-importScripts("translation.js");
+importScripts("translation.js", "media.js");
 
 chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 // The options tab may close immediately after saving. Only the worker can
@@ -75,23 +75,10 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-const FETCH_PORT = "x2img-media-fetch-v1";
-const MAX_RESPONSE_BYTES = 80 * 1024 * 1024;
 const CHUNK_BYTES = 192 * 1024;
-const MEDIA_HOSTS = [/(^|\.)twimg\.com$/i, /^ton\.twitter\.com$/i];
-
-function mediaUrl(raw) {
-  try {
-    const url = new URL(String(raw || ""));
-    return url.protocol === "https:" && !url.username && !url.password && MEDIA_HOSTS.some((re) => re.test(url.hostname))
-      ? url
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function encodeChunk(bytes) {
+  if (typeof bytes.toBase64 === "function") return bytes.toBase64();
   let binary = "";
   for (let start = 0; start < bytes.length; start += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
@@ -99,19 +86,22 @@ function encodeChunk(bytes) {
   return btoa(binary);
 }
 
-async function streamResponse(port, id, rawUrl, controller) {
-  const url = mediaUrl(rawUrl);
-  if (!url) throw new Error("blocked-url");
-  const response = await fetch(url.href, {
+async function streamResponse(port, { id, url, limit }, controller) {
+  const response = await fetch(url, {
     method: "GET",
     credentials: "omit",
     redirect: "error",
+    referrerPolicy: "no-referrer",
     cache: "no-store",
     signal: controller.signal,
   });
-  if (!mediaUrl(response.url)) throw new Error("blocked-redirect");
+  if (response.redirected || response.url !== url) throw new Error("blocked-redirect");
+  if (!response.ok) {
+    port.postMessage({ type: "done", id, status: response.status });
+    return;
+  }
   const length = Number(response.headers.get("content-length"));
-  if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) throw new Error("too-large");
+  if (length > limit) throw new Error("too-large");
 
   let received = 0;
   const reader = response.body?.getReader();
@@ -120,10 +110,7 @@ async function streamResponse(port, id, rawUrl, controller) {
       const { done, value } = await reader.read();
       if (done) break;
       received += value.byteLength;
-      if (received > MAX_RESPONSE_BYTES) {
-        reader.cancel().catch(() => {});
-        throw new Error("too-large");
-      }
+      if (received > limit) throw new Error("too-large");
       for (let start = 0; start < value.byteLength; start += CHUNK_BYTES) {
         port.postMessage({ type: "chunk", id, data: encodeChunk(value.subarray(start, start + CHUNK_BYTES)) });
       }
@@ -134,12 +121,11 @@ async function streamResponse(port, id, rawUrl, controller) {
     id,
     status: response.status,
     contentType: response.headers.get("content-type") || "",
-    finalUrl: response.url,
   });
 }
 
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== FETCH_PORT) return;
+  if (port.name !== XinkMedia.port) return;
   let active = null;
 
   port.onMessage.addListener((message) => {
@@ -147,20 +133,27 @@ chrome.runtime.onConnect.addListener((port) => {
       active.controller.abort();
       return;
     }
-    if (message?.type !== "fetch" || active || !message.id) return;
+    if (message?.type !== "fetch" || active) return;
+    const request = XinkMedia.request(message);
+    if (!request) return port.disconnect();
     const controller = new AbortController();
-    active = { id: message.id, controller };
-    streamResponse(port, message.id, message.url, controller)
+    const timer = setTimeout(() => controller.abort(new DOMException("timeout", "TimeoutError")), 60000);
+    active = { id: request.id, controller };
+    streamResponse(port, request, controller)
       .catch((err) => {
-        if (!controller.signal.aborted) {
+        const timeout = controller.signal.reason?.name === "TimeoutError";
+        if (!controller.signal.aborted || timeout) {
           try {
-            port.postMessage({ type: "error", id: message.id, error: String(err?.message || err) });
+            const error = timeout ? "timeout" : ["blocked-redirect", "too-large"].includes(err?.message) ? err.message : "network";
+            port.postMessage({ type: "error", id: request.id, error });
           } catch {
             /* receiver closed the port */
           }
         }
       })
       .finally(() => {
+        clearTimeout(timer);
+        controller.abort();
         active = null;
       });
   });

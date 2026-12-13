@@ -6,49 +6,20 @@
   const CHANNEL = "x2img-extension-v1";
   const REQUEST_EVENT = "x2img-extension-request";
   const RESPONSE_EVENT = "x2img-extension-response";
-  const FETCH_PORT = "x2img-media-fetch-v1";
-  const MEDIA_HOSTS = [/(^|\.)twimg\.com$/i, /^ton\.twitter\.com$/i];
-  const MAX_RESPONSE_BYTES = 80 * 1024 * 1024;
+  const POPUP_EVENT = "x2img-popup-command";
   const activeFetches = new Map();
-  let requestNumber = 0;
+  const popupCommands = new WeakSet();
 
-  function requestId() {
-    requestNumber += 1;
-    return `${Date.now().toString(36)}-${requestNumber}-${Math.random().toString(36).slice(2)}`;
-  }
+  // Only events dispatched here may reach the MAIN menu listener. The
+  // isolated world retains the event identity, with no token in the DOM.
+  document.addEventListener(POPUP_EVENT, event => {
+    if (!popupCommands.delete(event)) event.stopImmediatePropagation();
+  }, true);
 
-  function sendToMain(type, payload) {
-    const id = requestId();
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        document.removeEventListener(RESPONSE_EVENT, receive);
-        reject(new Error("page-not-ready"));
-      }, 2500);
-      const receive = (event) => {
-        const data = event.detail;
-        if (data?.channel !== CHANNEL || data.id !== id || data.type !== type) return;
-        clearTimeout(timer);
-        document.removeEventListener(RESPONSE_EVENT, receive);
-        resolve(data);
-      };
-      document.addEventListener(RESPONSE_EVENT, receive);
-      document.dispatchEvent(
-        new CustomEvent(REQUEST_EVENT, {
-          detail: { channel: CHANNEL, id, type, ...payload },
-        })
-      );
-    });
-  }
-
-  function mediaUrl(raw) {
-    try {
-      const url = new URL(String(raw || ""));
-      return url.protocol === "https:" && !url.username && !url.password && MEDIA_HOSTS.some((re) => re.test(url.hostname))
-        ? url
-        : null;
-    } catch {
-      return null;
-    }
+  function popupCommand(index = null) {
+    const event = new CustomEvent(POPUP_EVENT, { detail: index, cancelable: true });
+    popupCommands.add(event);
+    return !document.dispatchEvent(event);
   }
 
   function respond(id, payload) {
@@ -60,18 +31,17 @@
   }
 
   function decodeChunk(value) {
-    const binary = atob(String(value || ""));
+    if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(value);
+    const binary = atob(value);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
     return bytes;
   }
 
   function fetchMedia(data) {
-    const url = mediaUrl(data.url);
-    if (!url) return Promise.reject(new Error("blocked-url"));
     return new Promise((resolve, reject) => {
       const chunks = [];
-      const port = chrome.runtime.connect({ name: FETCH_PORT });
+      const port = chrome.runtime.connect({ name: XinkMedia.port });
       let received = 0;
       let settled = false;
 
@@ -94,7 +64,7 @@
           try {
             const bytes = decodeChunk(message.data);
             received += bytes.byteLength;
-            if (received > MAX_RESPONSE_BYTES) throw new Error("too-large");
+            if (received > data.limit) throw new Error("too-large");
             chunks.push(bytes);
           } catch (err) {
             try {
@@ -112,7 +82,7 @@
             ok: true,
             status: Number(message.status) || 0,
             response: new Blob(chunks, { type: String(message.contentType || "") }),
-            finalUrl: String(message.finalUrl || url.href),
+            finalUrl: data.url,
           });
           return;
         }
@@ -131,7 +101,7 @@
         finish(new Error("aborted"));
       });
       try {
-        port.postMessage({ type: "fetch", id: data.id, url: url.href });
+        port.postMessage({ type: "fetch", ...data });
       } catch (err) {
         finish(err);
       }
@@ -140,30 +110,35 @@
 
   document.addEventListener(REQUEST_EVENT, (event) => {
     const data = event.detail;
-    if (data?.channel !== CHANNEL || !data.id) return;
+    if (data?.channel !== CHANNEL || !XinkMedia.validId(data.id)) return;
     if (data.type === "fetch-abort") {
       activeFetches.get(data.id)?.();
       return;
     }
-    if (data.type !== "fetch") return;
-    fetchMedia(data)
-      .then((result) => respond(data.id, result))
-      .catch((err) => respond(data.id, { type: "fetch", ok: false, error: String(err?.message || err) }));
+    if (data.type !== "fetch" || activeFetches.has(data.id)) return;
+    const request = XinkMedia.request(data);
+    if (!request) return respond(data.id, { type: "fetch", ok: false, error: "blocked-url" });
+    // One card may include an avatar, four photos, a poster, a quote and a link.
+    if (activeFetches.size >= 12) return respond(request.id, { type: "fetch", ok: false, error: "busy" });
+    fetchMedia(request)
+      .then(result => respond(request.id, result))
+      .catch(error => {
+        const reason = ["too-large", "blocked-redirect", "blocked-url", "timeout", "aborted"].includes(error.message) ? error.message : "network";
+        respond(request.id, { type: "fetch", ok: false, error: reason });
+      });
   });
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (sender.id !== chrome.runtime.id) return;
     if (message?.type === "x2img-menus") {
-      sendToMain("menus")
-        .then((data) => sendResponse(Array.isArray(data.titles) ? data.titles : []))
-        .catch(() => sendResponse([]));
-      return true;
+      const { xinkLang, xinkTheme } = document.documentElement.dataset;
+      sendResponse({
+        ready: popupCommand(),
+        lang: xinkLang === "en" ? "en" : "zh",
+        theme: ["light", "dim", "black"].includes(xinkTheme) ? xinkTheme : "light",
+      });
+    } else if (message?.type === "x2img-menu" && [0, 1, 2].includes(message.index)) {
+      sendResponse({ ok: popupCommand(message.index) });
     }
-    if (message?.type === "x2img-menu") {
-      sendToMain("menu", { index: Number(message.index) })
-        .then((data) => sendResponse({ ok: Boolean(data.ok), error: data.error || "" }))
-        .catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
-      return true;
-    }
-    return undefined;
   });
 })();

@@ -1,7 +1,7 @@
 // Single-post export runs in the isolated world. Only the custom template persists.
 function initPostExport(options) {
   "use strict";
-  const { extension, summaries, reading, notify } = options;
+  const { extension, summaries, reading, notify, dialogUI } = options;
   const defaultTemplate = "# {author}\n\n{date}\n\n{summary}\n\n{text}\n\n{translation}\n\n{url}";
   let active = false;
 
@@ -40,7 +40,8 @@ function initPostExport(options) {
     const text = post.text.trim();
     const source = article.querySelector('[data-x2img-source="article"]') ||
       article.querySelector("[data-xink-reading]") || article.querySelector("[data-x2img-source]");
-    const handle = post.handle || article.dataset.xinkAuthor;
+    const account = post.handle || article.dataset.xinkAuthor;
+    const handle = typeof account === "string" && /^\w{1,15}$/.test(account) ? account : "";
     const author = post.author || article.querySelector('[data-testid="User-Name"] a')?.textContent.trim() || "";
     return { id, text, author, handle, date: post.date, url: `https://x.com/${handle || "i"}/status/${id}`,
       summary: summaries.existing(control, text), translation: source && reading.existing(source, text) || "" };
@@ -71,32 +72,22 @@ function initPostExport(options) {
     const tr = (zh, en) => english ? en : zh;
     const host = document.createElement("dialog");
     host.id = "xink-export";
+    host.lang = tr("zh-CN", "en");
     host.setAttribute("aria-label", tr("复制与导出", "Copy and export"));
     const privateRoot = document.createElement("div");
     const root = privateRoot.attachShadow({ mode: "closed" });
     privateRoot.dataset.theme = button.dataset.theme;
     root.innerHTML = `<style>
-      :host{--ink:#0f1419;--paper:#fff;--muted:#536471;--rule:#cfd9de;color-scheme:light}
-      :host([data-theme=dim]),:host([data-theme=black]){--ink:#eff3f4;--paper:#15202b;--muted:#a7b6c2;--rule:#40505e;color-scheme:dark}
-      :host([data-theme=black]){--paper:#000;--rule:#333639}
-      *{box-sizing:border-box}
-      main{display:flex;flex-direction:column;width:min(660px,96vw);max-height:92dvh;color:var(--ink);background:var(--paper);font:15px/1.55 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
-      header,footer{display:flex;align-items:center;gap:12px;padding:10px 18px}
-      header{border-bottom:1px solid var(--rule);font-size:20px;font-weight:700;justify-content:space-between}
-      footer{border-top:1px solid var(--rule);justify-content:end}
-      section{padding:16px 18px;overflow:auto;overscroll-behavior:contain}
-      select,textarea,button{font:inherit;min-height:44px;color:inherit;background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:8px 12px}
-      select,textarea{width:100%}textarea{resize:vertical;margin-top:12px}
-      button{cursor:pointer;min-width:44px;font-weight:700;border-radius:24px}button:hover{background:#1d9bf01a}
-      header button{border:none}footer button:last-child{background:var(--ink);color:var(--paper)}button:disabled{opacity:.5}
-      pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;line-height:1.7;user-select:text}
-      small,output{font-size:14px;color:var(--muted);overflow-wrap:anywhere}output{flex:1}
-      @media(max-width:520px){main{width:100vw;height:100dvh;max-height:100dvh}section{flex:1}}
-    </style><main><header>${tr("复制与导出", "Copy and export")}<button aria-label="${tr("关闭", "Close")}">✕</button></header>
+      ${dialogUI.css}
+      main{--width:660px}
+      textarea{resize:vertical;margin-top:12px}
+      pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:16px;line-height:1.65;user-select:text;margin:16px 0 0}
+      output{flex:1}
+    </style><main><header><button aria-label="${tr("关闭", "Close")}">${dialogUI.closeIcon}</button><h2>${tr("复制与导出", "Copy and export")}</h2></header>
       <section><select aria-label="${tr("导出格式", "Export format")}"></select>
       <label hidden><textarea maxlength="4000" rows="5" aria-label="${tr("自定义模板", "Custom template")}"></textarea>
       <small>{author} {handle} {date} {text} {translation} {summary} {url}</small></label><pre dir="auto"></pre></section>
-      <footer><output role="status"></output><button>${tr("下载", "Download")}</button><button>${tr("复制", "Copy")}</button></footer></main>`;
+      <footer><output role="status"></output><button>${tr("下载", "Download")}</button><button class="primary">${tr("复制", "Copy")}</button></footer></main>`;
     host.append(privateRoot);
     const [close, download, copy] = root.querySelectorAll("button");
     const format = root.querySelector("select");

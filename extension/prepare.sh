@@ -25,6 +25,7 @@ manifest["version"] = match.group(1)
 path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 PY
 node --check ./shim.js
+node --check ./media.js
 node --check ./bridge.js
 node --check ./popup.js
 node --check ./background.js

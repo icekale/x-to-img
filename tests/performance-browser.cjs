@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
+const { origin } = require('./preview.cjs');
 
 test('timeline work follows content changes, yields between batches and releases removed rows', async t => {
   const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.XINK_CHROMIUM });
@@ -15,11 +16,11 @@ test('timeline work follows content changes, yields between batches and releases
   await page.route('**/*', route => route.request().isNavigationRequest()
     ? route.fulfill({ contentType: 'text/html', body: '<html data-x2img-preview="1"><body><main></main></body></html>' })
     : route.abort());
-  await page.goto('https://x.com/home');
+  await page.goto(`${origin}/home`);
   await page.evaluate(() => {
     window.GM_getValue = (_, fallback) => fallback;
     window.GM_setValue = () => {};
-    window.calls = { timelinePost: 0, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 0 };
+    window.calls = { timelinePost: 0, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 0, fiberFollowing: 0 };
     window.populate = start => {
       document.querySelector('main').innerHTML = Array.from({ length: 32 }, (_, offset) => {
         const id = start + offset;
@@ -28,7 +29,7 @@ test('timeline work follows content changes, yields between batches and releases
           <div data-testid="tweetText"><span>sample</span><a href="/topic">#topic</a></div>
           <div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/media/${id}.jpg"></div>
           <div role="group"><button data-testid="reply">Reply</button><button data-testid="like"><span>1</span></button>
-          <button data-testid="share">Share</button></div></article>`;
+          <button data-testid="share"><svg width="18" height="18" style="color:rgb(81, 99, 111)"></svg></button></div></article>`;
       }).join('');
     };
     populate(1000);
@@ -46,15 +47,40 @@ test('timeline work follows content changes, yields between batches and releases
   assert.ok(await page.evaluate(() => firstBatch > 0 && firstBatch < 32));
   const ready = () => page.waitForFunction(() => document.querySelectorAll('[data-x2img-download]').length === 32);
   await ready();
-  assert.deepEqual(await page.evaluate(() => calls), { timelinePost: 32, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 1 });
+  assert.deepEqual(await page.evaluate(() => calls), { timelinePost: 32, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 1, fiberFollowing: 0 });
+  assert.equal(await page.locator('[data-x2img-download] button').first().evaluate(node => getComputedStyle(node).color), 'rgb(81, 99, 111)');
   await page.evaluate(() => {
     document.querySelectorAll('time').forEach(time => { time.firstChild.data = '1m'; });
     document.querySelectorAll('[data-testid=like] span').forEach(span => { span.textContent = '2'; });
     document.querySelector('[data-testid=tweetText] span').firstChild.data = 'edited';
   });
   await page.waitForFunction(() => calls.timelinePost > 32);
-  assert.deepEqual(await page.evaluate(() => calls), { timelinePost: 33, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 1 });
+  assert.deepEqual(await page.evaluate(() => calls), { timelinePost: 33, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 1, fiberFollowing: 0 });
   assert.equal(await page.evaluate(() => X2IMG.parseTweet(document.querySelector('article')).text), 'edited#topic');
+  const media = await page.evaluate(() => {
+    const article = document.querySelector('article');
+    const player = article.querySelector('[data-testid=tweetPhoto]');
+    const note = { text: 'edited#topic and its additional content' };
+    const video = { type: 'video', video_info: { variants: [
+      { content_type: 'video/mp4', bitrate: 256000, url: 'https://video.twimg.com/1000.mp4' },
+    ] } };
+    const shared = { video };
+    let fiber = { memoizedProps: shared };
+    for (let i = 0; i < 8; i++) fiber = { return: fiber, memoizedProps: {} };
+    fiber.memoizedProps.tweet = { rest_id: '1000', note_tweet: { note_tweet_results: { result: note } } };
+    article.__reactFiber$fixture = fiber;
+    player.__reactFiber$fixture = { memoizedProps: shared, return: fiber };
+    const { items } = X2IMG.collectDownloadMedia(article);
+    const text = X2IMG.hydrateTweet(article).text;
+    note.text += ' updated';
+    const updated = X2IMG.hydrateTweet(article).text;
+    delete article.__reactFiber$fixture;
+    delete player.__reactFiber$fixture;
+    return { urls: items.filter(item => item.kind === 'video').map(item => item.url), text, updated };
+  });
+  assert.deepEqual(media.urls, ['https://video.twimg.com/1000.mp4']);
+  assert.equal(media.text, 'edited#topic and its additional content');
+  assert.equal(media.updated, media.text + ' updated');
   await page.evaluate(() => {
     const first = document.querySelector('article');
     first.querySelector('[data-xink-translate]').remove();
@@ -102,7 +128,7 @@ test('timeline work follows content changes, yields between batches and releases
   assert.equal(await page.evaluate(() => CSS.highlights.get('xink-words').size), 32);
   const peer = await context.newPage();
   await peer.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
-  await peer.goto('https://x.com/home');
+  await peer.goto(`${origin}/home`);
   const settings = await page.evaluate(() => X2IMG.loadSettings());
   await peer.evaluate(values => localStorage.setItem('x2img-settings-v1', JSON.stringify(values)), { ...settings, rules: [] });
   await page.waitForFunction(() => !X2IMG.highlightRows.size);
@@ -144,5 +170,52 @@ test('timeline work follows content changes, yields between batches and releases
   await page.waitForTimeout(200);
   await first.locator('[data-testid=tweetText] img').evaluate(image => { image.alt = '😎'; });
   await page.waitForSelector('[data-xink-post="6000"][data-x2img-folded]');
+  await page.evaluate(() => {
+    const [followed, other] = document.querySelectorAll('article');
+    followed.__reactFiber$test = { memoizedProps: { screen_name: 'alice', following: true } };
+    for (const row of [followed, other]) row.querySelector('[data-testid=tweetText]').textContent = 'link in bio · telegram';
+    X2IMG.injectAll();
+  });
+  assert.equal(await first.getAttribute('data-x2img-folded'), null);
+  await page.waitForSelector('[data-xink-post="6001"][data-x2img-folded]');
+  await page.evaluate(() => {
+    for (const row of document.querySelectorAll('article')) row.querySelector('[data-testid=tweetText]').textContent = 'another regular post';
+    window.GM_getValue = (key, fallback) => key === 'x2img-translation-v1'
+      ? { filterEnabled: true, endpoint: 'https://example.org/v1', model: 'test' } : fallback;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await page.waitForFunction(() => document.querySelectorAll('[data-x2img-review]').length === 31);
+  assert.equal(await first.locator('[data-x2img-review]').count(), 0, 'the follow exemption also applies to model review');
+  for (const customWords of [[], ['unrelated']]) {
+    await page.evaluate(words => {
+      X2IMG.saveSettings({ hideAdult: false, customWords: words });
+      X2IMG.injectAll();
+    }, customWords);
+    assert.equal(await first.locator('[data-x2img-review]').count(), 0, 'model review respects follows with the local spam filter off');
+    assert.equal(await page.locator('[data-x2img-review]').count(), 31);
+  }
+  await page.evaluate(() => X2IMG.saveSettings({ skipFollowing: false }));
+  await page.waitForFunction(() => document.querySelectorAll('[data-x2img-review]').length === 32);
+  await page.evaluate(() => {
+    window.GM_getValue = (_, fallback) => fallback;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await page.waitForFunction(() => !document.querySelector('[data-x2img-review]'));
+  await page.evaluate(() => {
+    const column = document.createElement('section');
+    column.dataset.testid = 'primaryColumn';
+    column.style.cssText = 'background:#15202b;color:#f7f9f9';
+    column.append(document.querySelector('main'));
+    document.body.append(column);
+  });
+  await page.waitForFunction(() => document.documentElement.dataset.xinkTheme === 'dim');
+  await page.locator('[data-testid=primaryColumn]').evaluate(column => { column.style.background = 'black'; });
+  await page.waitForFunction(() => document.documentElement.dataset.xinkTheme === 'black');
+  const sweeps = await page.evaluate(() => {
+    populate(7000);
+    return calls.sweepAds;
+  });
+  await page.waitForSelector('[data-xink-post="7031"]');
+  assert.equal(await page.evaluate(() => calls.sweepAds), sweeps, 'replacing timeline rows does not rescan page ads');
   assert.deepEqual(errors, []);
 });

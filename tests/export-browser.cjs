@@ -1,14 +1,13 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { cp, mkdtemp, readFile, writeFile, rm } = require("node:fs/promises");
+const { readFile, writeFile } = require("node:fs/promises");
 const path = require("node:path");
-const { tmpdir } = require("node:os");
-const { chromium } = require("playwright-core");
+const { origin, previewContext } = require("./preview.cjs");
 
 const fixture = `<html data-x2img-preview="1"><body style="background:white">
   <header role="banner"><nav><a>Home</a><a>Lists</a><button data-testid="AppTabBar_More_Menu">More</button></nav></header>
   <main><article data-testid="tweet">
-    <div data-testid="User-Name"><a href="/alice">Alice</a><a href="/alice/status/123"><time datetime="2026-12-10">today</time></a></div>
+    <div data-testid="User-Name"><a href="/alice">Alice @alice</a><a href="/alice/status/123"><time datetime="2026-12-10">today</time></a></div>
     <div data-testid="tweetText" lang="en">Export example</div>
     <div role="group" style="display:flex"><button data-testid="reply">Reply</button><button data-testid="share">Share</button></div>
   </article></main></body></html>`;
@@ -17,20 +16,9 @@ const fixture = `<html data-x2img-preview="1"><body style="background:white">
 const inspectable = script => script.replace('privateRoot.attachShadow({ mode: "closed" })', 'privateRoot.attachShadow({ mode: "open" })');
 for (const extension of [false, true]) {
   test(`post export on ${extension ? "Chrome" : "userscript"}`, async t => {
-    const dir = await mkdtemp(path.join(tmpdir(), "xink-export-"));
-    if (extension) {
-      await cp(path.resolve(__dirname, "../extension"), dir, { recursive: true });
+    const context = await previewContext(t, extension, { width: extension ? 375 : 980, height: 740 }, async dir => {
       const script = path.join(dir, "export.js");
       await writeFile(script, inspectable(await readFile(script, "utf8")));
-    }
-    const context = await chromium.launchPersistentContext("", {
-      channel: "chromium", executablePath: process.env.XINK_CHROMIUM,
-      args: extension ? [`--load-extension=${dir}`, `--disable-extensions-except=${dir}`] : [],
-      viewport: { width: extension ? 375 : 980, height: 740 },
-    });
-    t.after(async () => {
-      await context.close();
-      await rm(dir, { force: true, recursive: true });
     });
     const legacy = {
       "xink-library-v1": { entries: { 123: { note: "private note" } }, template: "legacy template" },
@@ -47,7 +35,7 @@ for (const extension of [false, true]) {
     page.setDefaultTimeout(4000);
     await page.route("**/*", route => route.request().isNavigationRequest()
       ? route.fulfill({ contentType: "text/html", body: fixture }) : route.abort());
-    await page.goto("https://x.com/home");
+    await page.goto(`${origin}/home`);
     if (!extension) {
       await page.evaluate(() => {
         const data = new Map();
@@ -104,7 +92,28 @@ for (const extension of [false, true]) {
       assert.match(await dialog.locator("pre").textContent(), /Export example/);
       await close();
     }
+    const detection = await page.evaluate(() => {
+      const row = document.querySelector("article");
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = `<div data-xink-translation><div dir="auto">敏感内容</div></div>
+        <div data-x2img-result><span>Ad</span><span>Show more</span></div>`;
+      row.append(wrapper);
+      X2IMG.injectAll();
+      const states = [X2IMG.isAdArticle(row), X2IMG.parseTweet(row).truncated, !!row.querySelector(".x2img-age-cover")];
+      const warning = document.createElement("span");
+      warning.textContent = "Sensitive media";
+      wrapper.append(warning);
+      X2IMG.injectAll();
+      states.push(warning.classList.contains("x2img-age-cover"), wrapper.classList.contains("x2img-age-cover"));
+      wrapper.remove();
+      return states;
+    });
+    assert.deepEqual(detection, [false, false, false, true, false], "only X's own warning may be hidden");
+    await page.evaluate(() => X2IMG.saveSettings({ panelTheme: "black" }));
     await menu();
+    assert.equal(await dialog.locator("header button").evaluate(node => node.offsetWidth), 44);
+    assert.equal(await dialog.locator("div[data-theme]").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(0, 0, 0)");
+    assert.match(await dialog.locator("pre").innerText(), /^Alice @alice\n/);
     await dialog.getByLabel("导出格式").selectOption("json");
     const post = JSON.parse(await dialog.locator("pre").textContent());
     assert.equal(post.text, "Export example");

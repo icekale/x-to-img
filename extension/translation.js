@@ -425,12 +425,14 @@ const X2Translation = (() => {
     };
   }
 
-  async function checkHost(route) {
-    if (!extension || !chrome.permissions?.contains || !["custom", "hunyuan"].includes(route.provider)) return;
-    const url = new URL(route.origin);
-    if (!await chrome.permissions.contains({ origins: [`${url.protocol}//${url.hostname}/*`] })) {
-      throw new Error("需要域名授权，请在翻译设置中选择此服务并保存");
+  async function checkHost(url) {
+    const origins = [`${url.protocol}//${url.hostname}/*`];
+    try {
+      if (await chrome.permissions.contains({ origins })) return;
+    } catch {
+      // An unavailable permission service cannot confirm access.
     }
+    throw new DOMException("需要域名授权，请在 AI 或翻译设置中重新授权并保存", "NotAllowedError");
   }
 
   async function setAuthor({ author, rule, previous }) {
@@ -443,7 +445,9 @@ const X2Translation = (() => {
         if (!["", "always", "never"].includes(rule.mode) || !["", "both", "only"].includes(rule.display) ||
             (rule.target && !Object.hasOwn(languages, rule.target)) ||
             (rule.provider && !Object.hasOwn(publicConfig(saved).alternatives, rule.provider))) throw new Error("请检查翻译偏好");
-        if (rule.provider) await checkHost(publicConfig(saved).alternatives[rule.provider]);
+        if (extension && ["custom", "hunyuan"].includes(rule.provider)) {
+          await checkHost(new URL(publicConfig(saved).alternatives[rule.provider].origin));
+        }
         authors[author] = { mode: rule.mode, target: rule.target, provider: rule.provider, display: rule.display };
       } else delete authors[author];
       if (Object.keys(authors).length > 500) throw new Error("最多保存 500 个账号的翻译偏好");
@@ -513,7 +517,6 @@ const X2Translation = (() => {
     else if (typeof GM_setValue === "function") GM_setValue(targetKey, target);
   }
 
-  // Read complete SSE lines only. Some compatible servers return plain JSON even for stream requests.
   const totalsKey = "xink-model-usage-v1";
   const usageTasks = { summary: "总结与对话", translation: "翻译", filter: "智能过滤", image: "图片分析", thread: "线程分析" };
 
@@ -542,6 +545,7 @@ const X2Translation = (() => {
     if (Number.isSafeInteger(total) && total >= 0) meter.tokens = total;
   }
 
+  // Read complete SSE lines only. Some compatible servers return plain JSON even for stream requests.
   function completionStream(onDelta, meter) {
     let pending = "";
     let content = "";
@@ -550,6 +554,7 @@ const X2Translation = (() => {
     let streaming = false;
     function push(chunk) {
       pending += chunk;
+      if (!chunk.includes("\n")) return;
       const lines = pending.split(/\r?\n/);
       pending = lines.pop();
       for (const line of lines) {
@@ -579,50 +584,102 @@ const X2Translation = (() => {
       if (failed || !done || !content.trim()) throw new Error("未收到完整摘要，请重试");
       return content.trim();
     }
-    return { push, finish };
+    return { push, finish, get streaming() { return streaming; } };
+  }
+
+  const maxResponseBytes = 8 * 1024 * 1024;
+  const oversized = "服务响应超过 8 MiB 上限，请缩小请求范围";
+  const redirected = "服务发生重定向，请检查接口地址";
+  const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+  // These errors must not expose the response or trigger a fallback provider.
+  class ResponseError extends Error {}
+
+  async function readResponse(response, stream) {
+    const reader = response.body?.getReader();
+    let received = 0;
+    const decoder = new TextDecoder();
+    const parts = [];
+    function append(text) {
+      if (response.ok) stream?.push(text);
+      if (!stream?.streaming) parts.push(text);
+    }
+    try {
+      if (response.type === "opaqueredirect" || response.redirected || redirectStatuses.has(response.status)) throw new ResponseError(redirected);
+      if (Number(response.headers.get("content-length")) > maxResponseBytes) throw new ResponseError(oversized);
+      if (!reader) return "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (received > maxResponseBytes) throw new ResponseError(oversized);
+        append(decoder.decode(value, { stream: true }));
+      }
+      append(decoder.decode());
+      return parts.join("");
+    } catch (error) {
+      reader?.cancel().catch(() => {});
+      throw error;
+    }
   }
 
   async function send(url, headers, body, signal, stream, meter) {
     const method = body === undefined ? "GET" : "POST";
     if (extension) {
-      const pending = fetch(url, { method, credentials: "omit", redirect: "error", headers, body, signal });
+      // Manual mode exposes redirects as a distinct response. Treating one
+      // as a network failure could share the post with a fallback provider.
+      const pending = fetch(url, { method, credentials: "omit", redirect: "manual", referrerPolicy: "no-referrer", headers, body, signal });
       if (meter) meter.sent = true;
       const res = await pending;
-      if (!stream || !res.ok || !res.body) return { status: res.status, text: await res.text() };
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let text = "";
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        text += chunk.value;
-        stream.push(chunk.value);
-      }
-      return { status: res.status, text };
+      return { status: res.status, text: await readResponse(res, stream) };
     }
     return new Promise((resolve, reject) => {
+      let req;
       let offset = 0;
-      function progress(res) {
-        if (!stream || !res.responseText || signal.aborted) return;
-        stream.push(res.responseText.slice(offset));
-        offset = res.responseText.length;
+      let failed = false;
+      let measured = 0;
+      let bytes = 0;
+      function progress(res, final = false) {
+        if (failed || signal.aborted) return false;
+        const text = res.responseText || "";
+        const changed = redirectStatuses.has(res.status) || (res.finalUrl && res.finalUrl !== url.href);
+        // Some managers omit progress totals. For large responses count only
+        // new UTF-8 bytes and defer a split surrogate pair to the next chunk.
+        if (text.length > maxResponseBytes / 3 && text.length <= maxResponseBytes && text.length > measured) {
+          const end = !final && /[\uD800-\uDBFF]$/.test(text) ? text.length - 1 : text.length;
+          bytes += new TextEncoder().encode(text.slice(measured, end)).length;
+          measured = end;
+        }
+        if (changed || res.loaded > maxResponseBytes || res.total > maxResponseBytes ||
+            text.length > maxResponseBytes || bytes > maxResponseBytes) {
+          failed = true;
+          reject(new ResponseError(changed ? redirected : oversized));
+          req?.abort?.();
+          return false;
+        }
+        if (stream && text.length > offset && res.status >= 200 && res.status < 300) {
+          stream.push(text.slice(offset));
+          offset = text.length;
+        }
+        return true;
       }
-      const req = GM_xmlhttpRequest({
+      req = GM_xmlhttpRequest({
         method, url: url.href, headers, data: body, anonymous: true, redirect: "error",
-        onprogress: progress,
+        onprogress: res => progress(res),
         onload: (res) => {
+          if (!progress(res, true)) return;
           if (!res.status) return reject(res);
-          progress(res);
-          resolve({ status: res.status, text: res.responseText });
+          resolve({ status: res.status, text: res.responseText || "" });
         },
         onerror: reject,
         ontimeout: () => reject(new DOMException("timeout", "TimeoutError")),
         onabort: () => reject(signal.reason),
       });
       if (meter) meter.sent = true;
+      if (failed || signal.aborted) req?.abort?.();
       signal.addEventListener("abort", () => {
         // Some userscript managers never call onabort after abort().
         reject(signal.reason);
-        req?.abort();
+        req?.abort?.();
       }, { once: true });
     });
   }
@@ -643,6 +700,7 @@ const X2Translation = (() => {
       signal.throwIfAborted();
     } catch (err) {
       if (signal.aborted) throw signal.reason;
+      if (err instanceof ResponseError) throw err;
       if (controller.signal.aborted || err?.name === "TimeoutError") throw new Error("请求超时，请重试");
       // Tampermonkey includes the full request URL in its denial. Only the settings UI needs the hostname.
       const detail = err?.error || err?.message || err?.statusText || err;
@@ -652,6 +710,11 @@ const X2Translation = (() => {
         const denied = new Error("油猴已拦截请求，请检查 Xink 的域名授权");
         denied.blockedHost = url.hostname;
         throw denied;
+      }
+      // Managers may report redirect:"error" through onerror with status 0.
+      if (!extension && (redirectStatuses.has(err?.status) || (err?.finalUrl && err.finalUrl !== url.href) ||
+          (typeof detail === "string" && /\bredirect(?:ed|s)?\b|ERR_(?:UNSAFE_REDIRECT|TOO_MANY_REDIRECTS)|重定向/i.test(detail)))) {
+        throw new ResponseError(redirected);
       }
       if (meter && /ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN|DNS lookup failed/i.test(String(detail))) meter.sent = false;
       throw new Error("请求失败，请检查网络和域名权限");
@@ -685,6 +748,7 @@ const X2Translation = (() => {
 
   async function fetchModels(config, url, signal) {
     const key = await decryptCredential(config, "custom");
+    if (extension) await checkHost(url);
     const data = parseResponse(await apiRequest(url, key, undefined, signal));
     const lists = [data, data?.data, data?.models, data?.data?.models, data?.data?.list,
       data?.list, data?.result?.models, data?.result?.data, data?.data?.items, data?.items];
@@ -699,7 +763,8 @@ const X2Translation = (() => {
       if (ids.size) break;
     }
     if (!ids.size) throw new Error("暂无可用模型");
-    return [...ids].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+    const byModelName = new Intl.Collator("en", { numeric: true });
+    return [...ids].sort(byModelName.compare);
   }
 
   async function request(config, provider, messages, signal, onDelta, task) {
@@ -734,7 +799,7 @@ const X2Translation = (() => {
         messages, stream: Boolean(stream),
       };
     }
-    if (extension && meter?.task === "translation") await checkHost({ provider, origin: url.origin });
+    if (extension && !edge) await checkHost(url);
     const text = await apiRequest(url, key, payload, signal, stream, meter);
     const summary = stream?.finish();
     if (summary) return summary;
@@ -776,8 +841,8 @@ const X2Translation = (() => {
         let reason = "network";
         if (/超时/.test(message)) reason = "timeout";
         if (/解密/.test(message)) reason = "key";
-        if (/未返回|无法解析|暂无可用/.test(message)) reason = "response";
-        if (error.blockedHost) reason = "permission";
+        if (/未返回|无法解析|暂无可用/.test(message) || error instanceof ResponseError) reason = "response";
+        if (error.blockedHost || error.name === "NotAllowedError") reason = "permission";
         return { ok: false, reason: code || reason, ms: Date.now() - start };
       }
     }
@@ -846,6 +911,8 @@ const X2Translation = (() => {
       if (!filter.enabled || Object.keys(filter).some((key) => JSON.stringify(job.filter?.[key]) !== JSON.stringify(filter[key]))) {
         throw new Error("智能过滤设置已变化");
       }
+      // A revoked permission must not use the daily review budget.
+      if (extension) await checkHost(new URL(filter.endpoint));
       const usage = await filterUsage();
       signal.throwIfAborted();
       if (usage.count >= filter.limit) throw new Error("今日智能过滤已达上限");
@@ -915,8 +982,11 @@ const X2Translation = (() => {
       signal.throwIfAborted();
       let blob;
       if (extension) {
-        const response = await fetch(url, { credentials: "omit", redirect: "error", signal: controller.signal });
-        if (!response.ok || Number(response.headers.get("Content-Length")) > limit) throw new Error();
+        const response = await fetch(url, { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal });
+        if (!response.ok || response.redirected || (response.url && response.url !== url) || Number(response.headers.get("Content-Length")) > limit) {
+          stop();
+          throw new Error();
+        }
         const reader = response.body.getReader();
         const chunks = [];
         let size = 0;
@@ -930,11 +1000,14 @@ const X2Translation = (() => {
         blob = new Blob(chunks, { type: response.headers.get("Content-Type") || "" });
       } else {
         blob = await new Promise((resolve, reject) => {
-          const request = GM_xmlhttpRequest({ method: "GET", url, anonymous: true, redirect: "error", responseType: "blob",
-            onload: res => res.status === 200 ? resolve(res.response) : reject(), onerror: reject, onabort: reject,
-            onprogress: res => { if (res.loaded > limit) stop(); },
+          let request;
+          controller.signal.addEventListener("abort", () => { reject(); request?.abort?.(); }, { once: true });
+          request = GM_xmlhttpRequest({ method: "GET", url, anonymous: true, redirect: "error", responseType: "blob",
+            onload: res => res.status === 200 && (!res.finalUrl || res.finalUrl === url) ? resolve(res.response) : reject(),
+            onerror: reject, onabort: reject,
+            onprogress: res => { if (res.loaded > limit || res.total > limit) stop(); },
           });
-          controller.signal.addEventListener("abort", () => { reject(); request?.abort(); }, { once: true });
+          if (controller.signal.aborted) request?.abort?.();
         });
       }
       if (!blob?.size || blob.size > limit || !/^image\/(jpeg|png|webp)$/i.test(blob.type)) throw new Error();
@@ -975,6 +1048,7 @@ const X2Translation = (() => {
     } else {
       instruction = job.type === "ocr" ? "逐行转录图片中可见的原文。保留语言、标点、列和换行。模糊处标为[无法辨认]，没有可读文字时明确说明。" :
         `用${lang}解读 X 配图。先描述可见内容，再说明图表的单位、数值、趋势和局限。区分直接观察和推断，不猜测身份或出处。`;
+      if (extension) await checkHost(new URL(job.endpoint));
       const url = await photoData(job.photo, signal);
       content = [{ type: "image_url", image_url: { url } }];
       config = await load();

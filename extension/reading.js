@@ -2,7 +2,7 @@
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { translateText, protect, readPost, notify, addTerm, setAuthor, englishLanguages, englishProviders } = options;
+  const { translateText, protect, readPost, notify, addTerm, setAuthor, englishLanguages, englishProviders, dialogUI, ui } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
   const bodies = '[data-testid="tweetText"], [data-xink-full], [data-testid="twitterArticleRichTextView"], .x-article-body, [data-testid="twitterArticleReadView"] .public-DraftEditor-content[contenteditable="false"]';
   const rows = new Map();
@@ -62,26 +62,34 @@ function initReadingTranslation(options) {
     const english = entry.dataset.lang === "en";
     const t = (zh, en) => english ? en : zh;
     const author = entry.dataset.xinkAuthorPrefs;
-    const article = document.querySelector(`article[data-xink-post="${CSS.escape(entry.dataset.tweetId)}"]`);
-    if (!article || authorOf(article) !== author || !/^[a-z0-9_]{1,15}$/.test(author)) return;
+    const article = document.querySelector('[data-x2img-filter][aria-expanded="true"]')?.closest("article");
+    if (!article || article.dataset.xinkPost !== entry.dataset.tweetId || authorOf(article) !== author || !/^[a-z0-9_]{1,15}$/.test(author)) return;
     const previous = Object.hasOwn(config.authors, author) ? config.authors[author] : null;
     const dialog = document.createElement("dialog");
-    dialog.style.cssText = "padding:0;border:none;border-radius:20px;width:min(430px,94vw);max-height:95dvh";
+    const title = t(`@${author} 的翻译偏好`, `Translation for @${author}`);
+    dialog.id = "xink-author-prefs";
+    dialog.lang = t("zh-CN", "en");
+    dialog.setAttribute("aria-label", title);
     const host = document.createElement("div");
+    host.dataset.theme = entry.dataset.theme;
     dialog.append(host);
     const root = host.attachShadow({ mode: "closed" });
-    const dark = entry.dataset.theme !== "light";
     root.innerHTML = `<style>
-      :host{display:block;color-scheme:${dark ? "dark" : "light"};background:${dark ? entry.dataset.theme === "black" ? "#000" : "#15202b" : "#fff"};color:${dark ? "#eff3f4" : "#0f1419"}}
-      form{padding:20px;display:grid;gap:14px;font:15px/1.45 TwitterChirp,system-ui,sans-serif}strong{font-size:19px}
-      label{display:grid;gap:4px}select,button{color:inherit;background:none;font:inherit;min-height:42px;border:1px solid #8395a678;border-radius:12px;padding:6px 12px;cursor:pointer}
-      footer{display:flex;gap:8px;flex-wrap:wrap}button{border-radius:22px;font-weight:600}button:last-child{background:#1d9bf0;color:white;margin-left:auto}
-      </style><form><strong></strong><label>${t("自动翻译", "Auto-translate")}<select name="mode"></select></label><label>${t("翻译源", "Provider")}<select name="provider"></select></label>
+      ${dialogUI.css}
+      form{--width:430px}
+      label{display:grid;gap:4px;font-weight:600}
+      label+label{margin-top:12px}
+      select{font-weight:400}
+      p{margin:14px 0 0}
+      output:empty{display:none}
+      footer button:first-child{color:var(--blue);border:none;padding-inline:4px;margin-right:auto}
+      </style><form><header><button type="button" aria-label="${t("关闭", "Close")}">${dialogUI.closeIcon}</button><h2></h2></header>
+      <section><label>${t("自动翻译", "Auto-translate")}<select name="mode"></select></label><label>${t("翻译源", "Provider")}<select name="provider"></select></label>
       <label>${t("目标语言", "Target language")}<select name="target"></select></label><label>${t("显示方式", "Display")}<select name="display"></select></label>
-      <span>${t("「始终翻译」在全局自动翻译关闭时也会生效。可见正文可能发送至所选服务并产生费用。手动翻译仍可使用。", "Always overrides global auto-translation settings. Visible posts may be sent to the selected service and incur charges.")}</span>
-      <output role="status"></output><footer><button type="reset">${t("恢复全局", "Reset")}</button><button type="button">${t("取消", "Cancel")}</button><button>${t("保存", "Save")}</button></footer></form>`;
+      <p>${t("「始终翻译」在全局自动翻译关闭时也会生效。可见正文可能发送至所选服务并产生费用。手动翻译仍可使用。", "Always overrides global auto-translation settings. Visible posts may be sent to the selected service and incur charges.")}</p>
+      <output role="status"></output></section><footer><button type="reset">${t("恢复全局", "Reset")}</button><button type="button">${t("取消", "Cancel")}</button><button class="primary">${t("保存", "Save")}</button></footer></form>`;
     const form = root.querySelector("form");
-    root.querySelector("strong").textContent = t(`@${author} 的翻译偏好`, `Translation for @${author}`);
+    root.querySelector("h2").textContent = title;
     const choices = { mode: { always: t("始终翻译", "Always"), never: t("永不自动翻译", "Never") }, provider: availableProviders(english),
       target: english ? englishLanguages : X2Translation.languages, display: { both: t("双语对照", "Bilingual"), only: t("仅译文", "Translation only") } };
     for (const [key, list] of Object.entries(choices)) {
@@ -90,7 +98,7 @@ function initReadingTranslation(options) {
       for (const [value, name] of Object.entries(list)) field.add(new Option(name, value));
       if (previous?.[key]) field.value = previous[key];
     }
-    root.querySelector('[type="button"]').onclick = () => dialog.close();
+    for (const button of root.querySelectorAll('[type="button"]')) button.onclick = () => dialog.close();
     form.onreset = event => {
       event.preventDefault();
       for (const key of Object.keys(choices)) form.elements[key].value = "";
@@ -126,7 +134,7 @@ function initReadingTranslation(options) {
   function action(label, handler) {
     const button = document.createElement("button");
     button.type = "button";
-    button.style.cssText = "padding:4px 0;border:0;background:transparent;color:#1d9bf0;cursor:pointer;font:500 14px/1.4 TwitterChirp,sans-serif";
+    button.style.cssText = "padding:4px 0;border:0;background:transparent;color:var(--xink-link,#006bb3);cursor:pointer;font:500 14px/1.4 TwitterChirp,system-ui,sans-serif";
     button.textContent = label;
     button.onclick = event => { if (event.isTrusted) handler(); };
     return button;
@@ -138,8 +146,9 @@ function initReadingTranslation(options) {
     const panel = document.createElement("div");
     panel.dataset.xinkTranslation = row.id;
     panel.style.cssText = "margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text";
-    panel.style.font = getComputedStyle(node).font;
-    panel.style.color = getComputedStyle(node).color;
+    const style = getComputedStyle(node);
+    panel.style.font = style.font;
+    panel.style.color = style.color;
     const bar = document.createElement("div");
     bar.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:0 12px";
     const body = document.createElement("div");
@@ -159,12 +168,12 @@ function initReadingTranslation(options) {
     }
     const picker = document.createElement("select");
     picker.setAttribute("aria-label", t("临时切换翻译源", "Temporary provider"));
-    picker.style.cssText = "font:14px TwitterChirp,system-ui;color:#1d9bf0;background:transparent;border:none;max-width:145px;cursor:pointer";
+    picker.style.cssText = "font:14px TwitterChirp,system-ui;color:var(--xink-link,#006bb3);background:transparent;border:none;max-width:145px;cursor:pointer";
     for (const [value, name] of Object.entries(availableProviders(english))) picker.add(new Option(name, value));
     picker.value = row.used || row.route.provider;
     const change = action(t("切换", "Switch"), () => retry(picker.value));
     if (error) {
-      bar.append(action(`${error.message || "翻译失败"} · ${t("点击重试", "Retry")}`, () => retry(row.temporary)), picker, change);
+      bar.append(action(`${error.message || t("翻译失败", "Translation failed")} · ${t("点击重试", "Retry")}`, () => retry(row.temporary)), picker, change);
       return;
     }
     let bilingual = row.route.bilingual;
@@ -175,7 +184,7 @@ function initReadingTranslation(options) {
       catch { notify(t("复制失败，请手动选择译文", "Select the translation to copy it manually")); }
     });
     const source = document.createElement("span");
-    source.style.cssText = "font:14px TwitterChirp,system-ui;opacity:.75";
+    source.style.cssText = "font:14px TwitterChirp,system-ui;color:var(--xink-muted,#536471)";
     const code = language(node, row.text);
     const sourceName = code === "zh" ? t("中文", "Chinese") : (english ? englishLanguages : X2Translation.languages)[code];
     function showSource() {
@@ -263,6 +272,7 @@ function initReadingTranslation(options) {
   }
 
   function bodyText(node) {
+    if (!node.querySelector("img,br")) return node.textContent.trim();
     const copy = node.cloneNode(true);
     copy.querySelectorAll("br").forEach(line => line.replaceWith("\n"));
     copy.querySelectorAll("img").forEach(image => image.replaceWith(image.alt));
@@ -298,20 +308,23 @@ function initReadingTranslation(options) {
     const text = row.fullText || bodyText(node);
     row.author = authorOf(node);
     row.route = X2Translation.readingRoute(config, row.author, row.temporary);
-    if (!row.route) return notify("请检查作者翻译源设置");
+    if (!row.route) return notify(ui("请检查作者翻译源设置", "Check this author's translation provider."));
     if (!text || (!manual && (!row.route.enabled || sameLanguage(node, text, row.route.target)))) return;
     const protectedText = protect(text, row.route.target);
     row.fingerprint = protectedText.fingerprint;
     if (!protectedText.hasWords) {
-      if (manual) notify("没有需要翻译的文字");
+      if (manual) notify(ui("没有需要翻译的文字", "No text to translate"));
       return;
     }
     const controller = new AbortController();
     row.manual = manual;
     row.controller = controller;
     const button = node.closest("article")?.querySelector("[data-xink-translate]");
-    button?.setAttribute("aria-busy", "true");
-    if (button) button.title = "取消翻译";
+    if (button) {
+      button.setAttribute("aria-busy", "true");
+      button.title = ui("取消翻译", "Cancel translation");
+      button.setAttribute("aria-label", button.title);
+    }
     const { signal } = controller;
     try {
       row.text = text;
@@ -322,14 +335,15 @@ function initReadingTranslation(options) {
       if (signal.aborted || !valid(node, row)) return;
       row.result = result;
       if (row.parts || result.trim() !== text) display(node, row, result);
-      else if (manual) notify("译文与原文相同");
+      else if (manual) notify(ui("译文与原文相同", "Translation matches the original"));
     } catch (error) {
       if (!signal.aborted && valid(node, row)) display(node, row, "", error);
     } finally {
       row.controller = null;
       if (button?.dataset.tweetId === row.id && !rows.get(node)?.controller) {
         button.removeAttribute("aria-busy");
-        button.title = "翻译贴文";
+        button.title = ui("翻译贴文", "Translate post");
+        button.setAttribute("aria-label", button.title);
       }
     }
   }
@@ -362,7 +376,7 @@ function initReadingTranslation(options) {
         const post = await readPost(control, controller.signal);
         if (controller.signal.aborted || !button.isConnected || article.dataset.xinkPost !== id) return;
         node = article.querySelector("[data-x2img-source]");
-        if (!node || post.truncated || !post.text?.trim()) throw new Error("正文仍有折叠，请打开贴文详情再翻译");
+        if (!node || post.truncated || !post.text?.trim()) throw new Error(ui("正文仍有折叠，请打开贴文详情再翻译", "Open the post to translate the full text."));
         fullText = post.text.trim();
       }
       if (!node.isConnected || article.hasAttribute("data-x2img-folded")) return;
@@ -426,24 +440,38 @@ function initReadingTranslation(options) {
   const changes = new MutationObserver((records) => {
     if (!auto && !rows.size && !selection) return;
     let removed = false;
+    const changed = new Set();
     for (const record of records) {
-      if (record.removedNodes.length) removed = true;
-      if (record.attributeName === "data-xink-author") record.target.querySelectorAll(selector).forEach(track);
+      if (!record.target.isConnected) continue;
+      if (record.attributeName === "data-xink-author") {
+        record.target.querySelectorAll(selector).forEach(node => changed.add(node));
+        continue;
+      }
       if (record.attributeName === "data-xink-post" || record.attributeName === "data-x2img-folded") {
         for (const node of record.target.querySelectorAll(bodies)) {
           const row = rows.get(node);
           if (row && !valid(node, row)) clear(node);
         }
+        continue;
+      }
+      // Text-only updates to like counters cannot detach a tracked post.
+      if (!removed) for (const node of record.removedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) { removed = true; break; }
       }
       const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
       const source = target?.closest(bodies);
-      if (source) track(source);
-      if (!auto) continue;
+      if (source) changed.add(source);
+      if (!auto || source) continue;
       for (const node of record.addedNodes) {
-        if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        if (node.matches(selector)) track(node);
-        node.querySelectorAll(selector).forEach(track);
+        if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
+        if (node.matches(selector)) changed.add(node);
+        if (node.childElementCount) node.querySelectorAll(selector).forEach(body => changed.add(body));
       }
+    }
+    for (const node of changed) {
+      const row = rows.get(node);
+      if (row?.text && !row.fullText && node.textContent === row.original && bodyText(node) !== row.text) clear(node);
+      track(node);
     }
     if (removed) for (const node of rows.keys()) if (!node.isConnected) clear(node);
     if (selection && !selection.valid()) dismissSelection();
@@ -455,9 +483,9 @@ function initReadingTranslation(options) {
 
   let selection;
   function syncObserver() {
-    if (auto || rows.size || selection) {
+    if (document.body && (auto || rows.size || selection)) {
       changes.observe(document.body, { subtree: true, childList: true, characterData: true,
-        attributeFilter: ["data-xink-reading", "data-xink-post", "data-xink-author", "data-x2img-folded", "lang"] });
+        attributeFilter: ["data-xink-reading", "data-xink-post", "data-xink-author", "data-x2img-folded", "lang", "alt"] });
     } else changes.disconnect();
   }
 
@@ -491,16 +519,31 @@ function initReadingTranslation(options) {
     if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) return;
     const host = document.createElement("div");
     host.dataset.xinkSelection = "1";
-    host.style.cssText = "position:fixed;z-index:2147483647;max-width:min(390px,calc(100vw - 24px));max-height:65dvh;overflow:auto;overscroll-behavior:contain;background:#15202b;color:white;border-radius:16px;box-shadow:0 3px 18px #0003;font:15px/1.5 TwitterChirp,system-ui,sans-serif";
+    host.dataset.theme = document.documentElement.dataset.xinkTheme;
+    host.lang = ui("zh-CN", "en");
+    host.style.cssText = "position:fixed;z-index:2147483647;width:max-content;max-width:min(400px,calc(100vw - 24px));max-height:65dvh;overflow:auto;overscroll-behavior:contain;border-radius:16px;box-shadow:0 3px 16px #0004,0 1px 5px #53647155";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      button{cursor:pointer;background:none;border:0;font:inherit;font-weight:600;color:#fff;padding:9px 14px;border-radius:18px}
-      button:hover{background:#ffffff20}button:disabled{opacity:.7}
-      section{max-height:35vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 14px 12px;user-select:text}
-      input{margin:6px 0 12px 12px;border:1px solid #8899a6;border-radius:10px;background:none;color:inherit;font:inherit;padding:8px;max-width:55%}
-      </style><button type="button">翻译选中内容</button><button hidden type="button">复制</button><button type="button">加术语</button><button type="button" aria-label="关闭">✕</button><section hidden dir="auto" role="status"></section>
-      <form hidden><input required maxlength="200" aria-label="译词" placeholder="输入指定译词"><button>保存</button></form>`;
-    const [translate, copy, term, close] = root.querySelectorAll("button");
+      *{box-sizing:border-box}
+      [hidden]{display:none!important}
+      header,form{display:flex;align-items:center;padding:4px}
+      header{flex-wrap:wrap}
+      button{display:grid;place-items:center;cursor:pointer;background:none;border:0;font:inherit;font-weight:600;color:inherit;padding:0 10px;min-width:44px;min-height:44px;border-radius:24px}
+      header button:first-child{padding:0}
+      button:enabled:hover{background:var(--hover)}
+      button:disabled{color:var(--muted);cursor:default}
+      button:nth-child(2):enabled,form button{color:var(--blue)}
+      :focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+      section{max-height:35dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 14px 14px;user-select:text}
+      form{padding:0 6px 10px 12px;gap:4px}
+      input{flex:1;min-width:0;border:1px solid var(--edge);border-radius:10px;background:none;color:inherit;font:inherit;padding:8px;min-height:44px}
+      input::placeholder{color:var(--muted)}
+      @media(max-width:400px){button{font-size:14px;padding-inline:7px}}
+      </style><header><button type="button" aria-label="${ui("关闭", "Close")}">${dialogUI.closeIcon}</button>
+      <button type="button">${ui("翻译选中内容", "Translate")}</button><button hidden type="button">${ui("复制", "Copy")}</button>
+      <button type="button">${ui("加术语", "Add term")}</button></header><section hidden dir="auto" role="status"></section>
+      <form hidden><input required maxlength="200" aria-label="${ui("译词", "Translation")}" placeholder="${ui("输入指定译词", "Preferred translation")}"><button>${ui("保存", "Save")}</button></form>`;
+    const [close, translate, copy, term] = root.querySelectorAll("button");
     const output = root.querySelector("section");
     const controller = new AbortController();
     const original = source.textContent;
@@ -523,15 +566,19 @@ function initReadingTranslation(options) {
     const form = root.querySelector("form");
     const input = form.querySelector("input");
     term.hidden = /[=\r\n]/.test(text) || text.length > 200;
-    term.onclick = () => {
+    term.onclick = event => {
+      if (!event.isTrusted) return;
       state.started = true;
       form.hidden = !form.hidden;
       if (!form.hidden) input.focus({ preventScroll: true });
       place();
     };
-    form.onsubmit = async event => {
+    form.onsubmit = event => event.preventDefault();
+    // requestSubmit() can produce a trusted submit without a user gesture.
+    // A real Enter in this single field activates its default button too.
+    form.querySelector("button").onclick = async event => {
       event.preventDefault();
-      if (!valid() || !event.isTrusted || input.disabled) return;
+      if (!event.isTrusted || !valid() || input.disabled || form.hidden || !form.reportValidity()) return;
       input.disabled = true;
       try {
         await addTerm({ target: config.target, source: text, replacement: input.value });
@@ -540,42 +587,55 @@ function initReadingTranslation(options) {
       catch (error) { notify(error.message); input.disabled = false; }
     };
     host.addEventListener("keydown", event => event.stopPropagation());
-    host.onmousedown = event => { if (event.composedPath()[0].matches?.("button")) event.preventDefault(); };
+    host.onmousedown = event => { if (event.composedPath()[0].closest?.("button")) event.preventDefault(); };
     close.onclick = dismissSelection;
     translate.onclick = async event => {
       if (!event.isTrusted || !valid() || translate.disabled) return;
       state.started = true;
       translate.disabled = true;
-      translate.textContent = "正在翻译…";
+      translate.textContent = ui("正在翻译…", "Translating…");
       try {
         const job = { ...config, type: "selection-translation" };
         const result = await translateText(text, protect(text, config.target), job, controller.signal, () => {});
         if (!valid()) return;
         output.textContent = result;
-        translate.textContent = "译文";
+        translate.textContent = ui("译文", "Translation");
         copy.hidden = false;
         copy.onclick = async event => {
           if (!event.isTrusted) return;
-          try { await navigator.clipboard.writeText(result); notify("已复制译文"); }
-          catch { notify("复制失败，请手动选择译文复制"); }
+          try { await navigator.clipboard.writeText(result); notify(ui("已复制译文", "Translation copied")); }
+          catch { notify(ui("复制失败，请手动选择译文复制", "Select the translation to copy it manually")); }
         };
       } catch (error) {
         if (!valid()) return;
         output.textContent = error.message;
         translate.disabled = false;
-        translate.textContent = "重试翻译";
+        translate.textContent = ui("重试翻译", "Retry");
       }
       output.hidden = false;
       place();
     };
     document.body.append(host);
     place();
+    let frame = 0;
+    function reposition() {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    }
+    controller.signal.addEventListener("abort", () => cancelAnimationFrame(frame), { once: true });
     const opts = { signal: controller.signal, capture: true };
     document.addEventListener("pointerdown", event => { if (event.target !== host) dismissSelection(); }, opts);
-    document.addEventListener("keydown", event => { if (event.key === "Escape") dismissSelection(); }, opts);
-    window.addEventListener("scroll", event => { if (event.target !== host) place(); }, opts);
-    window.addEventListener("resize", place, opts);
-    window.visualViewport?.addEventListener("resize", place, opts);
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.stopPropagation();
+      event.preventDefault();
+      dismissSelection();
+    }, opts);
+    window.addEventListener("scroll", event => { if (event.target !== host) reposition(); }, opts);
+    window.addEventListener("resize", reposition, opts);
+    window.visualViewport?.addEventListener("resize", reposition, opts);
   }
 
   function refreshTerms() {

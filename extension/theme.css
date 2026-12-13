@@ -1,0 +1,43 @@
+/* Palette for the standalone extension pages. Inline panels inherit from Xink. */
+:root {
+  color-scheme: light;
+  --paper: #fff;
+  --ink: #0f1419;
+  --muted: #536471;
+  --line: #e1e8ed;
+  --edge: #adbec9;
+  --blue: #006bb3;
+  --hover: #eff3f4;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.5 TwitterChirp, -apple-system, "PingFang SC", sans-serif;
+}
+
+:root:is([data-theme="dim"], [data-theme="black"]) {
+  color-scheme: dark;
+  --paper: #15202b;
+  --ink: #f7f9f9;
+  --muted: #a7b6c2;
+  --line: #38444d;
+  --edge: #596d7b;
+  --blue: #62bfff;
+  --hover: #ffffff14;
+}
+
+:root[data-theme="black"] {
+  --paper: #000;
+  --line: #2f3336;
+  --edge: #536471;
+  --muted: #a3a9ae;
+}
+
+body {
+  margin: 0;
+  font: inherit;
+}
+
+body > [role="alert"] {
+  max-width: 36em;
+  margin: 8vh auto;
+  padding: 0 20px;
+}

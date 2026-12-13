@@ -1,9 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require('playwright-core');
+const { origin, previewContext } = require('./preview.cjs');
 
-const extensionDir = path.resolve(__dirname, '../extension');
 const original = 'The researchers published their experimental results after reviewing the last batch of samples.';
 const posts = [
   ['alice', 'en', 'Big launch'], ['bob', 'zh-Hans', '新产品发布'], ['alice', 'en', 'Launch notes'],
@@ -19,19 +18,14 @@ const html = `<html data-x2img-preview="1"><meta charset="utf-8"><body><main>${p
 
 for (const extension of [false, true]) {
   test(`timeline filters, preview and recovery on ${extension ? 'Chrome' : 'userscript'}`, async t => {
-    const context = await chromium.launchPersistentContext('', {
-      channel: 'chromium', executablePath: process.env.XINK_CHROMIUM,
-      args: extension ? [`--load-extension=${extensionDir}`, `--disable-extensions-except=${extensionDir}`] : [],
-      viewport: { width: 375, height: 780 },
-    });
-    t.after(() => context.close());
+    const context = await previewContext(t, extension, { width: 375, height: 780 });
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => route.request().isNavigationRequest()
       ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
-    await page.goto('https://x.com/alice/status/100');
+    await page.goto(`${origin}/alice/status/100`);
     if (!extension) await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
     await page.waitForFunction(() => window.X2IMG);
     const folded = () => page.locator('article[data-x2img-folded]').evaluateAll(nodes => nodes.map(n => n.id));

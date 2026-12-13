@@ -14,6 +14,45 @@
   let config;
   let settingsHost;
 
+  function ui(zh, en) {
+    return document.documentElement.dataset.xinkLang === "en" ? en : zh;
+  }
+
+  // These dialogs live in separate shadow roots. Their hosts inherit the
+  // current Xink palette from the timeline, even when X changes theme.
+  const dialogUI = {
+    closeIcon: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
+    css: `
+      :host{display:block}
+      *{box-sizing:border-box}
+      [hidden]{display:none!important}
+      main,form{display:flex;flex-direction:column;width:min(var(--width),96vw);max-height:92dvh}
+      header,footer{display:flex;align-items:center;gap:10px;padding:8px 20px;flex:none}
+      header{border-bottom:1px solid var(--line)}
+      h2{font-size:20px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+      section{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 20px}
+      footer{border-top:1px solid var(--line);justify-content:flex-end;flex-wrap:wrap;padding-block:12px}
+      select,textarea,button{color:inherit;font:inherit;min-height:44px;border:1px solid var(--edge);border-radius:10px;background:var(--paper);padding:8px 12px}
+      select,textarea{width:100%;min-width:0}
+      button,select{cursor:pointer}
+      button{min-width:44px;font-weight:650;border-radius:999px;padding:8px 16px}
+      button:enabled:hover{background:var(--hover)}
+      button.primary{background:var(--ink);color:var(--paper);border-color:transparent}
+      button.primary:enabled:hover{background:var(--ink);opacity:.86}
+      button:disabled{opacity:.55;cursor:default}
+      header button{display:grid;place-items:center;border:none;width:44px;padding:0;margin-left:-10px;flex:none}
+      :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+      small,p,output{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+      @media(max-width:520px){
+        main,form{width:100vw;height:100dvh;max-height:100dvh}
+        header,section,footer{padding-inline:16px}
+        h2{font-size:18px}
+        section{flex:1}
+        footer{gap:8px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+        footer button{padding-inline:12px;font-size:14px}
+      }`,
+  };
+
   function addChoices(select, choices, selected) {
     for (const [value, name] of Object.entries(choices)) select.add(new Option(name, value));
     select.value = selected;
@@ -34,7 +73,41 @@
     let models = [];
     let matches = [];
     let active = -1;
+    let first = 0;
     let loading;
+
+    // Keep a small window even when the selected model is last in a large
+    // catalog. Anchor to an overlapping row because long model IDs can wrap.
+    const windowSize = 64;
+    function renderOptions(start, scrolling = false) {
+      const next = Math.max(0, Math.min(start, matches.length - windowSize));
+      const anchor = Math.max(next, first);
+      const offset = scrolling ? list.children[anchor - first].offsetTop - list.scrollTop : 0;
+      first = next;
+      const end = Math.min(first + windowSize, matches.length);
+      const fragment = document.createDocumentFragment();
+      for (let index = first; index < end; index++) {
+        const item = document.createElement("div");
+        item.id = `model-${index}`;
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-posinset", index + 1);
+        item.setAttribute("aria-setsize", matches.length);
+        if (index === active) item.setAttribute("aria-selected", "true");
+        item.textContent = matches[index];
+        fragment.append(item);
+      }
+      list.replaceChildren(fragment);
+      if (scrolling) list.scrollTop = list.children[anchor - first].offsetTop - offset;
+      if (active >= first && active < end) model.setAttribute("aria-activedescendant", `model-${active}`);
+      else model.removeAttribute("aria-activedescendant");
+    }
+    list.onscroll = () => {
+      if (list.hidden || matches.length <= windowSize) return;
+      if (first > 0 && list.scrollTop < 100) renderOptions(first - windowSize / 2, true);
+      else if (first + windowSize < matches.length && list.scrollTop + list.clientHeight >= list.scrollHeight - 100) {
+        renderOptions(first + windowSize / 2, true);
+      }
+    };
 
     function close() {
       list.hidden = true;
@@ -44,9 +117,11 @@
     }
 
     function highlight(index) {
-      list.children[active]?.setAttribute("aria-selected", "false");
+      if (index < 0 || index >= matches.length) return;
+      if (index < first || index >= first + windowSize) renderOptions(index - windowSize / 2);
+      list.children[active - first]?.removeAttribute("aria-selected");
       active = index;
-      const option = list.children[index];
+      const option = list.children[index - first];
       option.setAttribute("aria-selected", "true");
       model.setAttribute("aria-activedescendant", option.id);
       if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
@@ -62,14 +137,10 @@
       status.textContent = matches.length ? "" : label("列表中没有匹配项，将使用手动输入的模型 ID", "No match. Using your model ID.");
       close();
       if (!matches.length) return;
-      list.replaceChildren(...matches.map((id, index) => {
-        const item = document.createElement("div");
-        item.id = `model-${index}`;
-        item.setAttribute("role", "option");
-        item.textContent = id;
-        return item;
-      }));
+      const exact = matches.findIndex((id) => id.toLowerCase() === query);
+      renderOptions(exact - windowSize / 2);
       list.hidden = false;
+      list.scrollTop = 0;
       model.setAttribute("aria-expanded", "true");
       const bounds = model.getBoundingClientRect();
       const header = form.querySelector("header");
@@ -78,7 +149,6 @@
       const below = form.querySelector("footer").getBoundingClientRect().top - bounds.bottom - 6;
       list.toggleAttribute("data-above", below < 210 && above > below);
       list.style.maxHeight = `${Math.min(210, Math.max(44, above, below))}px`;
-      const exact = matches.findIndex((id) => id.toLowerCase() === query);
       if (exact >= 0) highlight(exact);
       else if (!all && query && matches.length === 1) highlight(0);
     }
@@ -210,19 +280,30 @@
   async function openSettings(page = "ai", panel = null) {
     if (!extension && !panel && !document.dispatchEvent(new CustomEvent("xink-open-service", { detail: page, cancelable: true }))) return;
     const params = new URLSearchParams(location.search);
-    const english = optionsPage ? params.get("lang") === "en" : panel?.lang === "en";
-    const theme = optionsPage ? params.get("theme") : panel?.dataset.theme;
+    const english = optionsPage ? params.get("lang") === "en" : (panel?.lang || document.documentElement.dataset.xinkLang) === "en";
+    const theme = optionsPage ? params.get("theme") : panel?.dataset.theme || document.documentElement.dataset.xinkTheme;
     const label = (zh, en) => english ? en : zh;
+    if (optionsPage) {
+      const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dim" : "light";
+      document.documentElement.dataset.theme = ["light", "dim", "black"].includes(theme) ? theme : system;
+      document.documentElement.lang = label("zh-CN", "en");
+      document.title = label("AI 与翻译 · Xink", "AI & translation · Xink");
+    }
     if (extension && !optionsPage) {
-      const opened = await chrome.runtime.sendMessage({ type: "x2img-translation-settings", page, lang: panel?.lang, theme }).catch(() => false);
-      if (!opened) notify("打开 AI 设置失败，请刷新页面后重试");
+      const opened = await chrome.runtime.sendMessage({ type: "x2img-translation-settings", page, lang: label("zh", "en"), theme }).catch(() => false);
+      if (!opened) notify(label("打开 AI 设置失败，请刷新页面后重试", "Reload the page and try opening AI settings again."));
       return;
     }
     let saved;
     try { saved = await service.load(); }
     catch {
       const message = label("读取或加密设置失败，请检查浏览器存储权限后重试", "Unable to load settings. Check storage permissions and try again.");
-      if (panel) panel.querySelector("output").textContent = message;
+      if (optionsPage) {
+        const error = document.createElement("p");
+        error.setAttribute("role", "alert");
+        error.textContent = message;
+        document.body.append(error);
+      } else if (panel) panel.querySelector("output").textContent = message;
       else notify(message);
       return;
     }
@@ -234,60 +315,70 @@
     host.addEventListener("keydown", (event) => event.stopPropagation());
     if (panel) host.dataset.inline = "1";
     else if (!optionsPage) host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,20,25,.35)";
-    if (optionsPage && ["light", "dim", "black"].includes(theme)) {
-      document.documentElement.style.colorScheme = theme === "light" ? "light" : "dark";
-      document.body.style.background = { light: "#fff", dim: "#15202b", black: "#000" }[theme];
-      host.style.setProperty("--paper", document.body.style.background);
-    }
     const root = host.attachShadow({ mode: optionsPage ? "open" : "closed" });
     const taskNames = { summary: label("贴文总结", "Summaries"), translation: label("翻译", "Translation"), filter: label("智能过滤", "Smart filtering") };
     root.innerHTML = `
       <style>
-        :host{color-scheme:light dark;display:block;font:15px/1.5 TwitterChirp,-apple-system,"PingFang SC",sans-serif}
+        :host{display:block;font:15px/1.5 TwitterChirp,-apple-system,"PingFang SC",sans-serif;color-scheme:inherit;
+          --bg:var(--paper,Canvas);--fg:var(--ink,CanvasText)}
         *{box-sizing:border-box}
-        form{margin:4vh auto 0;width:min(500px,calc(100% - 24px));background:Canvas;color:CanvasText;padding:0 22px;max-height:92vh;overflow:auto;border-radius:16px}
-        header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-        header,footer{position:sticky;top:0;padding:14px 0;background:Canvas;z-index:1}footer{top:auto;bottom:0}
-        h2{font-size:20px;margin:0}h3{font-size:16px;margin:0}label{display:block;font-weight:600;margin:12px 0 0}
-        section{padding:16px 0;border-top:1px solid #87939d50}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair label{min-width:0}
-        input,select,button{font:inherit;accent-color:#1d9bf0}input:not([type=checkbox]),select{margin-top:6px;width:100%;padding:10px;border:1px solid #87939d;border-radius:8px;background:Canvas;color:CanvasText;font-weight:400}
-        input[type=checkbox]{height:18px;width:18px}button{cursor:pointer;border:0;font-weight:650;background:transparent;color:inherit}
-        button[type=submit]{color:Canvas;background:CanvasText;padding:9px 22px;border-radius:24px;white-space:nowrap}
-        header button{font-size:22px}button[data-test],button[data-models],button[data-clear]{white-space:nowrap;font-size:14px;color:LinkText;padding:6px 0}
-        .credential{margin-top:12px}.credential label{margin:0}
-        .model-label{margin-top:8px}.model-label label,#model{margin:0}
-        .picker{position:relative}#model-options{position:absolute;top:calc(100% + 4px);width:100%;max-height:min(210px,30vh);overflow:auto;overscroll-behavior:contain;background:Canvas;color:CanvasText;border:1px solid #87939d;border-radius:8px;box-shadow:0 6px 18px #0002;z-index:2}
-        #model-options[data-above]{top:auto;bottom:calc(100% + 4px)}
-        [role=option]{padding:8px 10px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
-        [role=option]:hover{background:#1d9bf01a}[role=option][aria-selected=true]{background:#1d9bf033;font-weight:600}
-        #model-status:empty{display:none}
-        button:disabled{opacity:.55;cursor:wait}
-        p,output{margin:8px 0 0;font-size:13px;opacity:.8;overflow-wrap:anywhere}output{margin:0}
-        a{color:LinkText}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
-        :host{color-scheme:inherit;--bg:var(--paper,Canvas);--fg:var(--ink,CanvasText)}
-        form,header,footer,input:not([type=checkbox]),select,#model-options{background:var(--bg);color:var(--fg)}
+        [hidden]{display:none!important}
+        form{margin:4dvh auto 0;width:min(660px,100%);padding:0 24px;max-height:92dvh;overflow:auto;border-radius:16px;overflow-wrap:anywhere;scroll-padding-block:70px}
+        form,header,footer,input:not([type=checkbox]),select,textarea,#model-options{background:var(--bg);color:var(--fg)}
         :host([data-inline]) form{margin:0;width:100%;padding:0;max-height:none;overflow:visible}
         :host([data-inline]) header,:host([data-inline]) nav{display:none}
-        nav{display:flex;gap:18px}nav button{padding:10px 0;border-bottom:3px solid transparent}
-        nav button[aria-pressed=true]{border-color:#1d9bf0;color:var(--blue,#1d9bf0)}
-        footer{border-top:1px solid #87939d50}button[type=submit]{color:var(--bg);background:var(--fg)}
+        header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+        header,footer{position:sticky;top:0;padding:8px 0;z-index:1}
+        header{justify-content:flex-start}
+        footer{top:auto;bottom:0;border-top:1px solid var(--line);padding-block:12px}
+        h2{font-size:20px;margin:0}h3{font-size:17px;margin:0}
+        label{display:block;font-weight:600;margin:12px 0 0}
+        label.row{min-height:46px;cursor:pointer;font-weight:400;margin:0}
+        section{padding:16px 0;border-top:1px solid var(--line)}
+        section:first-of-type,section[data-has-provider]{border-top:none}
+        .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+        input,select,textarea,button{font:inherit;accent-color:var(--blue)}
+        input:not([type=checkbox]),select,textarea{margin-top:6px;width:100%;min-width:0;min-height:44px;padding:9px 12px;border:1px solid var(--edge);border-radius:10px;font-weight:400}
+        textarea{resize:vertical;min-height:150px}
+        select,button{cursor:pointer}
+        button{border:0;font-weight:650;background:transparent;color:var(--blue);min-height:44px;padding:6px 0}
+        section button:enabled:hover{text-decoration:underline}
+        button[type=submit]{color:var(--bg);background:var(--fg);padding:9px 22px;border-radius:24px;white-space:nowrap}
+        button[type=submit]:enabled:hover{opacity:.86;text-decoration:none}
+        header button{color:inherit;display:grid;place-items:center;min-width:44px;border-radius:50%;margin-left:-10px}
+        header button:hover{background:var(--hover)}
+        button[data-test],button[data-models],button[data-clear]{font-size:14px;flex:none}
+        .credential,.model-label{margin-top:6px}
+        .credential label,.model-label label,#model,#customKey{margin:0}
+        .picker{position:relative}
+        #model-options{position:absolute;top:calc(100% + 4px);width:100%;max-height:min(210px,30vh);overflow:auto;overflow-anchor:none;overscroll-behavior:contain;border:1px solid var(--edge);border-radius:10px;box-shadow:0 6px 18px #0002;z-index:2}
+        #model-options[data-above]{top:auto;bottom:calc(100% + 4px)}
+        [role=option]{min-height:44px;padding:11px 12px;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
+        [role=option]:hover{background:var(--hover)}[role=option][aria-selected=true]{background:#1d9bf020;color:var(--blue);font-weight:600}
+        #model-status:empty{display:none}
+        button:disabled{opacity:.55;cursor:wait}
+        p,output{margin:6px 0 0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}output{margin:0}
+        ::placeholder{color:var(--muted);opacity:1}
+        a{color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+        nav{display:flex;gap:18px;border-bottom:1px solid var(--line)}
+        nav button{padding:10px 0;border-bottom:3px solid transparent;color:var(--muted)}
+        nav button[aria-pressed=true]{border-color:#1d9bf0;color:var(--blue)}
         input[type=checkbox]{flex:none;appearance:none;width:38px;height:22px;border:0;margin:0;padding:3px;border-radius:16px;background:#788895;cursor:pointer}
         input[type=checkbox]::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white}
         input:checked{background:#1d9bf0}input:checked::before{transform:translateX(16px)}
-        input:disabled{opacity:.5}section:first-of-type,section[data-has-provider]{border-top:none}section[hidden]{display:none}
-        button[data-test],button[data-models],button[data-clear]{color:var(--blue,#1d9bf0)}
-        textarea{resize:vertical;width:100%;min-height:150px;color:inherit;background:var(--bg);font:inherit;padding:10px;border:1px solid #87939d;border-radius:8px}
+        input:disabled{opacity:.5}
         .profile select,.route select{min-width:0;flex:1;margin:0}.route select{max-width:65%}
-        .profile{margin-top:10px;gap:6px}.profile button,[data-reset-prompt]{color:var(--blue,#1d9bf0);padding:8px 4px}
+        .profile{margin-top:8px;gap:8px}.profile button,[data-reset-prompt]{padding:8px 4px}
         [data-recent],.diagnose{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;font-size:14px}
         [data-recent]:empty{display:none}[data-recent] button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-        [data-recent] button,.diagnose button{padding:6px 10px;background:#1d9bf014;color:var(--blue,#1d9bf0);border-radius:18px}
-        [data-report]:not(:empty){margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px;padding:12px;background:#87939d13;border-radius:12px;overflow-wrap:anywhere}
-        details{margin-top:16px}summary{cursor:pointer;font-weight:650}summary:hover{color:#1d9bf0}
-        @media(max-width:440px){.pair{grid-template-columns:1fr;gap:0}form{padding:0 12px}h2{font-size:18px}}
+        [data-recent] button,.diagnose button{padding:6px 12px;background:#1d9bf014;border-radius:24px}
+        [data-report]:not(:empty){margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px;padding:12px;background:var(--hover);border-radius:12px;overflow-wrap:anywhere}
+        details{margin-top:8px}summary{cursor:pointer;font-weight:650;min-height:44px;padding-block:10px}summary:hover{color:var(--blue)}
+        @media(max-width:520px){.pair{grid-template-columns:1fr;gap:0}form{padding:0 16px;margin:0;max-height:100dvh;border-radius:0}h2{font-size:18px}}
+        @media(forced-colors:active){input[type=checkbox]{appearance:auto}input[type=checkbox]::before{display:none}}
       </style>
       <form autocomplete="off">
-        <header><h2>Xink · ${label("AI 与翻译", "AI & translation")}</h2><button type="button" aria-label="${label("关闭", "Close")}">×</button></header>
+        <header><button type="button" aria-label="${label("关闭", "Close")}">${dialogUI.closeIcon}</button><h2>Xink · ${label("AI 与翻译", "AI & translation")}</h2></header>
         <nav><button type="button" data-mode="ai">${label("AI 助手", "AI assistant")}</button><button type="button" data-mode="translate">${label("翻译设置", "Translation")}</button></nav>
         <section data-group="ai">
           <div class="row"><h3>${label("自定义 LLM", "Custom LLM")}</h3><button type="button" data-test>${label("测试连接", "Test connection")}</button></div>
@@ -849,8 +940,6 @@
       output.textContent = label("尚未保存", "Unsaved changes");
     };
     if (optionsPage) {
-      document.documentElement.lang = label("zh-CN", "en");
-      document.title = label("AI 与翻译 · Xink", "AI & translation · Xink");
       window.addEventListener("beforeunload", event => {
         if (dirty) event.preventDefault();
       });
@@ -889,7 +978,7 @@
         save.disabled = false;
       }
     };
-    if (!panel) document.documentElement.appendChild(host);
+    if (!panel) document.body.append(host);
   }
 
   if (optionsPage) {
@@ -1173,14 +1262,12 @@
     document.querySelector('[data-x2img-notice]')?.remove();
     const box = document.createElement("div");
     box.dataset.x2imgNotice = "1";
-    box.style.cssText = "position:fixed;bottom:26px;left:50%;transform:translateX(-50%);max-width:min(440px,90vw);z-index:2147483647;padding:14px 16px;border-radius:14px;color:white;background:#15202b;font:14px/1.5 TwitterChirp,system-ui,sans-serif;box-shadow:0 8px 30px #0003;overflow-wrap:anywhere";
     box.setAttribute("role", "status");
     box.textContent = message;
     setTimeout(() => box.remove(), 4200);
     const close = document.createElement("button");
     close.type = "button";
-    close.textContent = "关闭";
-    close.style.cssText = "background:transparent;color:#8dd2ff;cursor:pointer;border:0;padding:4px 8px;font:inherit";
+    close.textContent = ui("关闭", "Close");
     close.onclick = () => box.remove();
     box.append(close);
     document.documentElement.append(box);
@@ -1289,75 +1376,75 @@
   function translationPreview(editor, text, title, fill, dismiss) {
     const panel = document.createElement("div");
     panel.dataset.x2imgTranslationPreview = "1";
-    // X can use a different theme from the OS, including its dim blue theme.
-    for (let node = editor; node; node = node.parentElement) {
-      const rgb = getComputedStyle(node).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
-      if (!rgb) continue;
-      panel.toggleAttribute("data-dark", +rgb[1] * 299 + +rgb[2] * 587 + +rgb[3] * 114 < 128000);
-      break;
-    }
+    panel.lang = ui("zh-CN", "en");
     const root = panel.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
         :host{display:block;box-sizing:border-box;min-width:0;width:100%;margin:8px 0;container-type:inline-size;
-          color:#0f1419;--border:#cfd9de;--hover:#0f141910;--surface:#f7f9f9;--on-primary:white;
+          color:var(--xink-ink);--border:#8395a688;--hover:#1d9bf01c;--surface:#8395a60e;
           font:16px/1.5 TwitterChirp,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}
-        :host([data-dark]){color-scheme:dark;color:#e7e9ea;--border:#536471;--hover:#ffffff14;--surface:#ffffff0a;--on-primary:#0f1419}
         section{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:8px 16px 14px}
         header,footer,button{display:flex;align-items:center;gap:8px}
-        header{font-weight:700;margin-bottom:6px}
+        header{font-weight:700;margin-bottom:6px;overflow-wrap:anywhere}
         svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-        header>svg{color:#1d9bf0}
+        header>svg{color:var(--xink-link)}
         .text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;max-height:min(40vh,320px);overflow:auto;scrollbar-width:thin;font-size:17px}
         footer{justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
-        .count{font-size:13px;font-weight:500;white-space:nowrap}
+        .count{font-size:14px;font-weight:500;color:var(--xink-muted);white-space:nowrap}
         .over{color:#f4212e}
         .back:not(:empty){border-top:1px solid var(--border);margin-top:10px;padding-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
         .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
         .actions:empty{display:none}button:disabled{opacity:.55;cursor:wait}
-        button{justify-content:center;box-sizing:border-box;min-height:38px;padding:0 16px;border:1px solid var(--border);border-radius:999px;
+        button{justify-content:center;box-sizing:border-box;min-height:44px;padding:0 16px;border:1px solid var(--border);border-radius:999px;
           cursor:pointer;background:transparent;font:inherit;font-size:15px;font-weight:700;line-height:1.3;color:inherit}
         button:hover{background:var(--hover)}
-        :focus-visible{outline:2px solid #1d9bf0;outline-offset:2px}
-        .close{width:36px;min-height:36px;border:0;margin:0 -8px 0 auto;padding:0}
-        .fill{background:#0f1419;color:var(--on-primary);border:0}
-        :host([data-dark]) .fill{background:#eff3f4}
+        :focus-visible{outline:2px solid var(--xink-link);outline-offset:2px}
+        .close{width:44px;flex:none;border:0;margin:0 -8px 0 auto;padding:0}
+        .fill{background:var(--xink-ink);color:var(--xink-paper);border:0}
         .fill:hover{opacity:.85}
-        @container (max-width:320px){section{padding:6px 12px 12px}button{padding:0 12px}.text{font-size:16px}}
+        @container (max-width:320px){section{padding:6px 12px 12px}button{padding:0 12px}.text{font-size:16px}header>svg{display:none}}
       </style>
       <section aria-labelledby="title">
         <header>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg>
           <span id="title"></span><span class="count"></span>
-          <button type="button" class="close" title="关闭预览" aria-label="关闭预览"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <button type="button" class="close" title="${ui("关闭预览", "Close preview")}" aria-label="${ui("关闭预览", "Close preview")}">${dialogUI.closeIcon}</button>
         </header>
-        <div class="text" dir="auto" tabindex="0" aria-label="译文"></div>
+        <div class="text" dir="auto" tabindex="0" aria-label="${ui("译文", "Translation")}"></div>
         <div class="back" dir="auto" role="status"></div><div class="actions"></div>
         <footer>
-          <button type="button" class="copy" aria-live="polite">复制译文</button>
-          <button type="button" class="fill" title="替换输入框中的文字">一键填入</button>
+          <button type="button" class="copy" aria-live="polite">${ui("复制译文", "Copy")}</button>
+          <button type="button" class="fill" title="${ui("替换输入框中的文字", "Replace draft text")}">${ui("一键填入", "Replace draft")}</button>
         </footer>
       </section>`;
     root.querySelector("#title").textContent = title;
     const length = weightedLength(text);
     const count = root.querySelector(".count");
-    count.textContent = `约 ${length} / 280`;
+    count.textContent = ui(`约 ${length} / 280`, `~${length} / 280`);
     count.classList.toggle("over", length > 280);
     const content = root.querySelector(".text");
     content.textContent = text;
     root.querySelector(".close").onclick = dismiss;
+    panel.onkeydown = event => {
+      event.stopPropagation();
+      if (event.key === "Escape" && !event.isComposing) {
+        event.preventDefault();
+        dismiss();
+        editor.focus({ preventScroll: true });
+      }
+    };
     root.querySelector(".fill").onclick = (event) => { if (event.isTrusted) fill(); };
     const copy = root.querySelector(".copy");
     copy.onclick = async (event) => {
       if (!event.isTrusted) return;
       try {
         await navigator.clipboard.writeText(text);
-        copy.textContent = "已复制";
-        setTimeout(() => { copy.textContent = "复制译文"; }, 1800);
+        copy.textContent = ui("已复制", "Copied");
+        setTimeout(() => { copy.textContent = ui("复制译文", "Copy"); }, 1800);
       } catch {
         if (!panel.isConnected) return;
         window.getSelection().selectAllChildren(content);
-        notify("已选中译文，请手动复制");
+        notify(ui("已选中译文，请手动复制", "Copy the selected translation manually"));
       }
     };
     return panel;
@@ -1380,7 +1467,7 @@
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
-        :host{font:600 14px/1.3 TwitterChirp,-apple-system,"PingFang SC",sans-serif;color:#1d9bf0}
+        :host{font:600 14px/1.3 TwitterChirp,-apple-system,"PingFang SC",sans-serif;color:var(--xink-link,#006bb3)}
         button,label{display:inline-flex;align-items:center;justify-content:center;height:36px;background:transparent;color:inherit;cursor:pointer;border:0;position:relative;box-sizing:border-box}
         button{gap:5px;padding:0 5px 0 8px;border-radius:20px 0 0 20px;font:inherit;white-space:nowrap}
         label{width:30px;border-radius:0 20px 20px 0}
@@ -1391,14 +1478,20 @@
         label svg{width:17px} :host([data-compact]) span{display:none}
       </style>
       <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></button>
-      <label title="选择语言或翻译设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><select aria-label="选择语言并翻译"></select></label>`;
+      <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><select></select></label>`;
     const button = root.querySelector("button");
     const label = root.querySelector("span");
     const select = root.querySelector("select");
     const path = root.querySelector("button path");
-    addChoices(select, languages, config.target);
-    select.add(new Option("预览与优化译文", "preview"));
-    select.add(new Option("翻译设置…", "settings"));
+    function localize() {
+      host.lang = ui("zh-CN", "en");
+      select.parentElement.title = ui("选择语言或翻译设置", "Language and translation settings");
+      select.setAttribute("aria-label", ui("选择语言并翻译", "Choose a language and translate"));
+      select.replaceChildren();
+      addChoices(select, ui(languages, englishLanguages), config.target);
+      select.add(new Option(ui("预览与优化译文", "Preview and edit translation"), "preview"));
+      select.add(new Option(ui("翻译设置…", "Translation settings…"), "settings"));
+    }
     let submit;
     const resize = new ResizeObserver((entries) => {
       const row = entries.find((entry) => entry.target === host.parentElement);
@@ -1424,6 +1517,7 @@
         parent.insertBefore(host, before);
       }
       syncParent();
+      if (host.lang !== ui("zh-CN", "en")) paint();
       if (preview) placePreview();
     }
     function syncParent() {
@@ -1450,12 +1544,14 @@
     let previous = readDraft(editor);
 
     function paint() {
+      if (host.lang !== ui("zh-CN", "en")) localize();
       const parent = replyParent(editor);
       const target = manualTarget || draftTarget(parent, previous);
-      const action = pending ? "取消翻译" : undo ? "撤销翻译" : `译成${languages[target]}`;
+      const action = pending ? ui("取消翻译", "Cancel translation") : undo ? ui("撤销翻译", "Undo translation") :
+        ui(`译成${languages[target]}`, `Translate to ${englishLanguages[target]}`);
       label.textContent = action;
       const provider = parent ? config.reply.provider : config.provider;
-      button.title = `${action} · ${providers[provider]} · 约 ${weightedLength(previous)} / 280`;
+      button.title = `${action} · ${ui(providers, englishProviders)[provider]} · ${ui("约 ", "~")}${weightedLength(previous)} / 280`;
       button.setAttribute("aria-label", action);
       button.disabled = composing || writing || (!pending && !undo && !protect(previous).hasWords);
       select.disabled = composing || writing;
@@ -1569,7 +1665,7 @@
       };
       function showPreview(text) {
         dismissPreview();
-        const title = revert ? "原文" : `${languages[target]}译文`;
+        const title = revert ? ui("原文", "Original") : ui(`${languages[target]}译文`, `${englishLanguages[target]} translation`);
         const panel = translationPreview(editor, text, title, () => {
           if (preview !== panel || !valid()) return;
           run(target, { revert, prepared: text, remember });
@@ -1590,14 +1686,14 @@
           const language = back ? config.backTarget : target;
           const controls = actions.querySelectorAll("button[data-rewrite]");
           if (!back) controls.forEach(control => { control.disabled = true; });
-          output.textContent = back ? "正在回译…" : "正在优化译文…";
+          output.textContent = back ? ui("正在回译…", "Back-translating…") : ui("正在优化译文…", "Revising…");
           try {
             const converted = await translateText(text, protect(text, language),
               { ...job, target: language, operation, automatic: back && automatic }, request.signal, () => {}, target);
             if (request.signal.aborted || preview !== panel || !valid()) return;
-            if (back) output.textContent = `回译 · ${languages[language]}\n${converted}`;
-            else if (converted === text) output.textContent = "译文没有变化";
-            else if (operation === "shorten" && weightedLength(converted) >= weightedLength(text)) output.textContent = "未能缩短，请重试";
+            if (back) output.textContent = `${ui(`回译 · ${languages[language]}`, `Back-translation · ${englishLanguages[language]}`)}\n${converted}`;
+            else if (converted === text) output.textContent = ui("译文没有变化", "Translation unchanged");
+            else if (operation === "shorten" && weightedLength(converted) >= weightedLength(text)) output.textContent = ui("未能缩短，请重试", "Could not shorten. Try again.");
             else showPreview(converted);
           } catch (error) {
             if (!request.signal.aborted) output.textContent = error.message || "操作失败，请重试";
@@ -1606,12 +1702,12 @@
           }
         }
         if (canRewrite) {
-          for (const [operation, name] of [["polish", "润色"], ["shorten", "智能缩短"]]) {
+          for (const [operation, name] of [["polish", ui("润色", "Polish")], ["shorten", ui("智能缩短", "Shorten")]]) {
             const control = document.createElement("button");
             control.type = "button";
             control.textContent = name;
             control.dataset.rewrite = operation;
-            control.title = `使用${providers[provider]}，可能产生额外费用`;
+            control.title = ui(`使用${providers[provider]}，可能产生额外费用`, `Uses ${englishProviders[provider]}. Charges may apply.`);
             control.onclick = event => { if (event.isTrusted) transform(operation); };
             actions.append(control);
           }
@@ -1838,8 +1934,8 @@
   const summaryCache = createResultCache(50);
   const filterCache = new Map();
   const translationCache = createResultCache(150);
-  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, cache: summaryCache });
-  const analysis = initAnalysis({ cloudRequest, readPost: summaries.readPost, weightedLength, openSettings, notify });
+  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, cache: summaryCache, ui, englishLanguages });
+  const analysis = initAnalysis({ cloudRequest, readPost: summaries.readPost, weightedLength, openSettings, notify, dialogUI });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
   async function addTerm(term) {
     if (extension) {
@@ -1847,10 +1943,10 @@
       if (!response?.ok) throw new Error(response?.error || "保存术语失败");
     } else await service.addTerm(term);
     await refreshConfig();
-    notify("已添加到阅读语言术语表");
+    notify(ui("已添加到阅读语言术语表", "Term saved for the reading language"));
   }
-  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm, setAuthor, englishLanguages, englishProviders });
-  initPostExport({ extension, summaries, reading, notify });
+  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm, setAuthor, englishLanguages, englishProviders, dialogUI, ui });
+  initPostExport({ extension, summaries, reading, notify, dialogUI });
   // Only a physical click starts a card request. Re-read the posts from X rather
   // than accepting text, API settings or credentials from a page message.
   let cardRequest;
@@ -1957,13 +2053,9 @@
     const configChangedForCard = config && (termsChanged || JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
     if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
-    if (config?.enabled !== next.enabled) {
-      editorChanges.disconnect();
-      if (next.enabled) editorChanges.observe(document.body, {
-        childList: true, subtree: true, attributeFilter: ["contenteditable", "data-testid", "role"],
-      });
-    }
+    const editorModeChanged = config?.enabled !== next.enabled;
     config = next;
+    if (editorModeChanged) observeEditors();
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     if (configChangedForCard) {
       cardRequest?.abort();
@@ -1975,7 +2067,7 @@
     reading.configure(next.reading);
     if (termsChanged) reading.refreshTerms();
     instances.forEach((item) => changed ? item.resetTarget() : termsChanged ? item.cancel() : item.paint());
-    scan();
+    if (!document.hidden || !config.enabled) scan();
   }
 
   function renderServiceStatus(panel) {
@@ -2054,21 +2146,37 @@
   }
   window.addEventListener("focus", refreshConfig);
   document.addEventListener("focusin", (event) => {
-    if (config?.enabled && event.target.matches?.(editorSelector)) scan();
+    if (!document.hidden && config?.enabled && event.target.matches?.(editorSelector)) scan();
   });
   const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer], [data-x2img-translation-preview]`;
-  let scheduled = false;
+  let scanFrame = 0;
   const editorChanges = new MutationObserver((records) => {
-    if (scheduled || !config?.enabled) return;
+    if (scanFrame || document.hidden || !config?.enabled) return;
     const changed = records.some((record) => {
+      if (record.attributeName === "data-xink-lang") return instances.size > 0;
       if (record.type === "attributes") return instances.has(record.target) || record.target.matches(relevant);
-      return [...record.addedNodes, ...record.removedNodes].some(
-        (node) => node.matches?.(relevant) || node.querySelector?.(relevant)
-      );
+      for (const node of [...record.addedNodes, ...record.removedNodes]) {
+        if (node.nodeType !== Node.ELEMENT_NODE || node.matches("[data-x2img-tools], [data-xink-translation], [data-x2img-result]")) continue;
+        if (node.matches(relevant) || (node.childElementCount && node.querySelector(relevant))) return true;
+      }
+      return false;
     });
     if (!changed) return;
-    scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; scan(); });
+    scanFrame = requestAnimationFrame(() => { scanFrame = 0; scan(); });
+  });
+  function observeEditors() {
+    editorChanges.disconnect();
+    cancelAnimationFrame(scanFrame);
+    scanFrame = 0;
+    if (!document.body || document.hidden || !config?.enabled) return;
+    editorChanges.observe(document.documentElement, { attributeFilter: ["data-xink-lang"] });
+    editorChanges.observe(document.body, {
+      childList: true, subtree: true, attributeFilter: ["contenteditable", "data-testid", "role"],
+    });
+  }
+  document.addEventListener("visibilitychange", () => {
+    observeEditors();
+    if (!document.hidden && config?.enabled) scan();
   });
   refreshConfig();
 })();

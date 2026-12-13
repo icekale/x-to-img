@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
+const { origin, previewContext } = require('./preview.cjs');
 
-const extensionDir = path.resolve(__dirname, '../extension');
 const html = `<html data-x2img-preview="1"><body><main style="padding-top:70px">
   <article data-testid="tweet">
     <div data-testid="User-Name"><a href="/alice">Alice</a><a href="/alice/status/123"><time>today</time></a></div>
@@ -16,20 +16,14 @@ const html = `<html data-x2img-preview="1"><body><main style="padding-top:70px">
 
 for (const extension of [false, true]) {
   test(extension ? 'Chrome extension' : 'userscript', async t => {
-    const context = await chromium.launchPersistentContext('', {
-      channel: 'chromium',
-      executablePath: process.env.XINK_CHROMIUM,
-      args: extension ? [`--load-extension=${extensionDir}`, `--disable-extensions-except=${extensionDir}`] : [],
-      viewport: { width: extension ? 375 : 980, height: 740 },
-    });
-    t.after(() => context.close());
+    const context = await previewContext(t, extension, { width: extension ? 375 : 980, height: 740 });
     const errors = [];
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => route.request().isNavigationRequest()
       ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
-    await page.goto('https://x.com/home');
+    await page.goto(`${origin}/home`);
     if (!extension) {
       await page.evaluate(() => {
         const store = new Map();
@@ -67,6 +61,11 @@ for (const extension of [false, true]) {
       await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
     }
     await page.waitForFunction(() => window.X2IMG);
+    assert.deepEqual(await page.evaluate(() => [
+      X2IMG.expandFileName('{name}', { name: 'A$&{n}/\u202etest' }, 1, 2),
+      X2IMG.expandFileName('{name}_{n}', { name: '🌿'.repeat(100) }, 2, 3),
+      X2IMG.tweetPermalink({ url: 'https://example.org/other' }),
+    ]), ['A$&{n}_test_2', '🌿'.repeat(54) + '_3', '']);
     const header = await page.evaluate(() => {
       const name = document.querySelector('[data-testid="User-Name"]');
       const row = document.createElement('div');
@@ -92,6 +91,10 @@ for (const extension of [false, true]) {
     });
     assert.equal(header.offset, 0, 'the filter must not push down X’s translation hint');
     assert.ok(header.hitHeight >= 34);
+    assert.deepEqual(await page.evaluate(() => {
+      const prefs = X2IMG.saveSettings({ markRead: 'false', unknownFlag: true, customWords: [{ toString: null }, 'fixture'] });
+      return [prefs.markRead, Object.hasOwn(prefs, 'unknownFlag'), prefs.customWords];
+    }), [false, false, ['fixture']]);
     await page.evaluate(() => {
       X2IMG.saveSettings({ markRead: true, customWords: ['fixture'], filterZones: { search: false } });
       X2IMG.openSettingsPanel('data');
@@ -191,8 +194,39 @@ for (const extension of [false, true]) {
       assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
       await page.keyboard.press('Escape');
     }
+    await page.evaluate(() => X2IMG.saveSettings({ uiLanguage: 'en', panelTheme: 'black' }));
+    const funnel = page.getByRole('button', { name: 'Copy, export and filter' });
+    assert.equal(await page.locator('[data-xink-translate]').getAttribute('aria-label'), 'Translate post');
+    await funnel.click();
+    const menu = page.locator('#x2img-filter-menu');
+    assert.equal(await menu.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(0, 0, 0)');
+    assert.doesNotMatch(await menu.innerText(), /\p{Script=Han}/u);
+    await page.keyboard.press('End');
+    assert.equal(await menu.locator(':focus').innerText(), 'Filter settings');
+    await page.keyboard.press('Home');
+    assert.equal(await menu.locator(':focus').innerText(), 'Copy and export');
+    await page.keyboard.press('Escape');
+    assert.ok(await funnel.evaluate(node => node === document.activeElement));
+    if (extension) {
+      await page.evaluate(() => document.dispatchEvent(new CustomEvent('x2img-popup-command', { detail: 0, cancelable: true })));
+      assert.equal(await panel.count(), 0);
+      const worker = context.serviceWorkers()[0];
+      const popup = await worker.evaluate(async () => {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        const info = await chrome.tabs.sendMessage(tab.id, { type: 'x2img-menus' });
+        const result = await chrome.tabs.sendMessage(tab.id, { type: 'x2img-menu', index: 0 });
+        return { info, result };
+      });
+      assert.deepEqual(popup.info, { ready: true, lang: 'en', theme: 'black' });
+      assert.equal(popup.result.ok, true);
+      await panel.getByRole('tab', { name: 'General' }).waitFor();
+      await page.keyboard.press('Escape');
+    }
+    await page.evaluate(() => X2IMG.saveSettings({ uiLanguage: 'zh', panelTheme: 'light' }));
     const card = page.locator('[data-x2img-action] button').first();
     const editorDialog = page.locator('#xink-card-editor');
+    await card.evaluate(node => node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+    assert.equal(await editorDialog.count(), 0);
     const downloadCard = async () => {
       const [download] = await Promise.all([
         page.waitForEvent('download'), editorDialog.locator('[data-download]').click(),
@@ -376,6 +410,36 @@ for (const extension of [false, true]) {
     const items = options.locator('#model-options [role=option]');
     await items.last().click();
     assert.equal(await options.locator('#model').inputValue(), 'model-p');
+    const catalog = Array.from({ length: 1000 }, (_, i) => `provider/long-name-for-a-model-${i + 1}`);
+    if (extension) {
+      await options.route('https://edge.microsoft.com/catalog', route => route.fulfill({ json: catalog }));
+    } else {
+      await page.evaluate(models => {
+        const previous = window.GM_xmlhttpRequest;
+        window.GM_xmlhttpRequest = request => request.url.endsWith('/catalog')
+          ? request.onload({ status: 200, responseText: JSON.stringify(models) }) : previous(request);
+      }, catalog);
+    }
+    await options.getByText('自定义模型列表路径').click();
+    await options.locator('[name=modelsPath]').fill('/catalog');
+    const model = options.locator('#model');
+    await model.fill(catalog.at(-1));
+    await options.locator('[data-models]').click();
+    await options.locator('#model-options [aria-selected=true][aria-posinset="1000"]').waitFor();
+    assert.ok(await items.count() <= 64);
+    await model.press('ArrowDown');
+    assert.equal(await model.getAttribute('aria-activedescendant'), 'model-0');
+    await options.locator('#model-options').evaluate(list => { list.scrollTop = list.scrollHeight; });
+    await options.locator('#model-options [aria-posinset="70"]').waitFor({ state: 'attached' });
+    await options.locator('#model-options').evaluate(list => { list.scrollTop = 0; });
+    await options.locator('#model-options [aria-posinset="1"]').waitFor({ state: 'attached' });
+    await model.press('ArrowUp');
+    assert.equal(await model.getAttribute('aria-activedescendant'), 'model-999');
+    assert.ok(await items.count() <= 64);
+    await model.fill('model-501');
+    await items.filter({ hasText: catalog[500] }).click();
+    assert.equal(await model.inputValue(), catalog[500]);
+    await options.locator('[name=modelsPath]').fill('');
     await options.locator('[name=endpoint]').fill('https://edge.microsoft.com/v1');
     assert.equal(await options.locator('[name=customKey]').inputValue(), '');
     await options.locator('[name=customKey]').fill('fixture');
@@ -636,7 +700,10 @@ for (const extension of [false, true]) {
     await source.evaluate(node => window.getSelection().selectAllChildren(node));
     await selection.getByText('加术语').click();
     await selection.getByLabel('译词').fill('本地译词');
-    await selection.getByText('保存').click();
+    await selection.locator('form').evaluate(form => form.requestSubmit());
+    assert.equal(await selection.getByLabel('译词').isEnabled(), true);
+    if (extension) await selection.getByLabel('译词').press('Enter');
+    else await selection.getByText('保存').click();
     await selection.waitFor({ state: 'detached' });
     await translate.click();
     await translated.getByText('本地译词').waitFor();
