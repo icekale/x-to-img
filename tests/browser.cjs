@@ -120,6 +120,7 @@ for (const extension of [false, true]) {
     assert.equal(previousBackup.settings.cardTemplate, 'classic');
     assert.doesNotMatch(json, /Private tag/);
     assert.equal(previousBackup.settings.rules.length, 1);
+    for (const key of ['duplicateLevel', 'languageMode', 'filterLanguages', 'hideWeakReplies']) delete previousBackup.settings[key];
     delete previousBackup.settings.rules;
     delete previousBackup.settings.cardTemplate;
     await page.evaluate(() => X2IMG.saveSettings({ cardTemplate: 'reading' }));
