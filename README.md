@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-在 X 分享按钮旁点一下，把贴文转成图卡，直接粘贴到微信或微博。还可以在贴文下方看 **AI 总结**，在发帖和回复时**翻译草稿**，下载原图、视频和 GIF，或用「聚光」专注阅读当前贴文。
+**v0.30.0 稳定版**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -59,10 +59,21 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **追问**会发送原文、当前问题和最近三轮问答。关闭面板后清空对话。线程追问会包含参与总结的整组正文。
 - **拟回复**适用于单帖。选好语气和语言，点「生成回复」预览草稿。模型收到的是原帖和回复要求。可复制草稿，也可点「填入回复框」打开本帖的空白回复框，检查后自行发布。已有草稿时可手动粘贴。
 
+## 阅读库
+
+点贴文「更多」旁的漏斗，选择「收藏到 Xink」「加入稍后阅读」或「复制与导出」。从 X 左侧的「阅读库」或「设置 → 阅读增强」打开本机阅读库。
+
+- **收藏**保存作者、时间、原文和原帖链接。可填写分组、标签和个人备注，按分组筛选或搜索全文。若本页已显示译文或摘要，保存时可勾选附带这些结果。
+- **稍后阅读**支持未读、已读和已归档。在库内点正文阅读，滚动后自动记录进度，下次打开恢复位置。读到底会标为已读。
+- **复制与导出**支持纯文本、Markdown、双语 Markdown、摘要与原文、JSON 和自定义模板。先生成译文或摘要即可使用相应格式。在自定义模板中可使用 `{author}`、`{handle}`、`{date}`、`{text}`、`{translation}`、`{summary}`、`{note}`、`{group}`、`{tags}` 和 `{url}`。复制或下载时记住模板。
+- **阅读历史默认关闭**。开启后记录打开的贴文详情、访问时间和最多 3000 个字符的正文片段，按作者、关键词或访问日期查找。保留 7、30 或 90 天，最多 1000 条。关闭后暂停记录，可单独清空历史。
+
+阅读库保存在当前脚本管理器或浏览器扩展中。同一安装内的 X 账号共用阅读库。单帖分享时勾选「包含个人备注、分组和标签」才会附上这些信息。使用「导出阅读库」备份收藏、稍后阅读、备注和已保存的译文与摘要。导入 JSON 时按贴文 ID 合并，保留本机已有记录。阅读历史与密钥独立存储。收藏、检索、导出均在本机完成。
+
 ## 阅读增强
 
 - **单帖翻译和划词翻译。** 点星光旁的翻译图标翻译整帖，再点可收起。只想看某一句时，在正文中选中文字，点「翻译选中内容」。选中时只显示按钮，点击后才翻译选段。两个按钮都能在「翻译设置 → 阅读翻译」中单独关闭。手动翻译使用阅读语言，自动翻译关闭时也能用。
-- **翻译术语表。** 在「翻译设置」中每行写一组 `原词 = 译词`，例如 `AI agent = 智能体` 或 `Xink = Xink`。区分大小写，优先匹配较长的词。阅读、划词、图卡和草稿翻译共用一份术语表，所有目标语言都适用。匹配的词在本机替换为标记，译文返回后再填入指定译词。
+- **翻译术语表。** 在「翻译设置」中每行写一组 `原词 = 译词`，例如 `AI agent = 智能体` 或 `Xink = Xink`。区分大小写，优先匹配较长的词。阅读、划词、图卡和草稿共享通用术语，同名词优先使用目标语言的译词。支持 JSON 导入导出。选中正文后点「加术语」可直接保存到阅读语言。译词在本机替换。
 - **阅读翻译。** 在「翻译设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读和发帖共用翻译源，目标语言分别设置。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
 - **作者线程总结。** 在详情页，星光旁的列表图标显示当前可总结的条数。点击后将同一作者连续、已加载的贴文合并为一次请求。遇到其他作者或被过滤的贴文时停止，短线程先确认。
 - **自动展开。** 在「设置 → 阅读增强」开启。优先使用页面已有的全文，也可触发原位展开。只能跳转查看的贴文保留原链接。
@@ -121,6 +132,15 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 自定义模型和硅基流动的 API Key 使用 AES-256-GCM 在本地加密，首次读取旧配置时自动迁移。在 AI 设置中可输入新密钥替换，或点「清除密钥」后保存。扩展将不可导出的加密密钥保存在扩展专属 IndexedDB。油猴版将解密材料和密文分别保存在脚本管理器的两个存储项中，完整脚本数据备份含有两者，请妥善保管。若解密材料丢失，重新填写 API Key 即可。
 
+## 时间线规则、AI 分析与批量下载
+
+- **时间线规则**　在「设置 → 内容净化」创建规则，或从贴文漏斗打开「时间线规则」预填作者。可选全部或单个分区。账号精确匹配，正文关键词忽略大小写和空白，同时填写时需同时满足。选择「关注并高亮」「添加标签」或「折叠贴文」，保存后可编辑、停用或移除。折叠遵循过滤分区、白名单和误判放行，展开后可见标签。最多 80 条规则，每条关键词最多 80 个字符，纯文本标签最多 16 个 UTF-16 单元，每帖显示前三个不同标签。支持 CSS 高亮的浏览器会标出匹配文本，帖边蓝线标识关注内容。
+- **标签与备份**　时间线标签独立于阅读库备注。标签和高亮仅用于页面显示，图卡、单帖分享、阅读库、历史及模型请求均使用原文。普通规则随偏好保存在本机，页面脚本可读取站点存储和显示的标签。导出配置含账号和关键词，需另行勾选才含私人标签规则。导入配置会覆盖普通规则。备份含标签规则时一并替换，未含标签规则时保留本机标签。需要回退时请使用升级前的备份。
+- **图片识别与解读**　先在「AI 助手」启用总结，分配支持图片的模型。在有配图的贴文点「漏斗 → AI 分析」，选择一张图和「识别文字」或「解读图片」。核对模型、域名和分享权限，点「发送并分析」。从 X 获取的图片上限 8 MiB，本机重新编码为长边不超过 1600 像素的 JPEG 后发给总结模型。识别结果可复制。若接口拒绝图片，请切换到支持视觉输入的模型。
+- **作者线程分析**　在详情主帖点「漏斗 → AI 分析」，选择作者线程。仅取当前页面连续、已加载且有正文的同作者贴文，遇到其他作者或折叠项停止。发送前会检查完整性，短线程另行确认。一次请求最多 50 条、合计 60000 个字符，超限会提示。结果按帖序号列出观点、依据、修正和未决问题。可取消请求，结果沿用本页缓存开关。
+- **模型用量**　在「AI 助手 → 模型用量」刷新或清除统计。按任务汇总自定义模型和混元的已发送、成功、失败、取消次数。Edge、本机翻译、缓存命中、模型列表和连接测试另行处理。只累加服务商返回的 tokens，缺失次数含失败和取消。明确被拦截的域名授权请求不计入统计。超时及浏览器无法区分发送阶段的网络错误计入失败，失败或取消仍可能产生费用，以服务商账单为准。统计只保存本机汇总，清除后智能过滤每日限额仍生效。
+- **媒体管理**　在贴文漏斗或「设置 → 图卡与媒体」打开，按文件、按帖或全选当前渲染且未折叠的媒体，滚动后可刷新列表。建议点「下载选中项 ZIP」。逐项下载可能需要授权多个文件，或多次选择保存位置。队列按顺序执行，支持取消、失败重试和移除。单文件和每批 ZIP 各限 80 MiB，合计超限时移除任务后分批选择，单文件超限请改用原站。队列最多 50 项，已交付记录也占用名额。请到浏览器下载记录核对保存结果。关闭面板或站内切换页面时下载继续，刷新或关闭标签页会清空队列。
+
 ## 时间线与媒体
 
 - **可恢复过滤。** 引流、广告和命中屏蔽规则的贴文原位折叠，显示原因。点「展开」查看原帖，点「收起」再次折叠。也可以直接取消账号屏蔽或移除屏蔽词。
@@ -143,9 +163,13 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - 「数据管理」可查看当天过滤、AI 复核请求和本机已读数量，分别清理当前页缓存与已读记录。清缓存后再次总结可能产生新的请求，每日用量继续累计。
 - 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录及阅读历史留在本机。
 
+阅读库收藏和稍后阅读共用 6 MiB 本地容量。历史独立保留最多 1000 条或 2 MiB，先到上限时淘汰最早的片段。缩短期限前会要求确认。扩展隐私窗口和能被脚本管理器标识的隐私窗口暂停记录。使用脚本管理器时，若无法识别隐私状态，可在阅读库关闭历史。普通偏好、阅读库、术语表分别导出。
+
 ## 本地开发
 
-开发时修改主脚本、`extension/translation.js`、`extension/summary.js` 或 `extension/composer.js` 后，运行 `./extension/prepare.sh`。它会将 AI 模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
+开发时修改根脚本的打包标记之前的代码，或修改 `extension/` 下各功能模块的源码。生成的 `extension/x-to-img.user.js` 会随打包更新。修改后运行 `./extension/prepare.sh`。它会将 AI 模块打包进油猴版，并单独加载扩展的隔离脚本。在扩展管理页重新加载，再刷新 X。
+
+运行 `node --test tests/*.test.cjs`。浏览器回归需要 `playwright-core` 和 Chromium，运行 `node --test tests/*browser.cjs`。测试使用模拟 X 页面和模型响应，覆盖脚本与已解压的扩展。
 
 # Xink · X Assistant
 
@@ -173,7 +197,11 @@ Translate drafts from the composer toolbar. Short translations replace the draft
 
 ## Reading
 
-Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts in all target languages.
+Open the funnel menu beside a post to save it, queue it for later or copy and export it. Find the library in the left navigation or Reading settings. Organize saved posts with groups, tags and notes. Save existing translations or summaries optionally. Reading resumes inside the library. Export text, Markdown, bilingual text, summaries or JSON, or customize the copy template. Library JSON backups merge by post ID and keep existing entries. All X accounts in one installation share local records.
+
+Detail history is off by default. When enabled, it stores up to 1,000 visits and excerpts of up to 3,000 characters for 7, 30 or 90 days. Search by author, keyword or visit date. Pause or clear it in the History tab. History holds up to 2 MiB. Saved items share 6 MiB. The extension and userscript managers that report private mode skip visits in private windows.
+
+Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts. Target-language entries override global terms. Import or export the glossary as JSON, or select text and choose 加术语 to save or replace a term for your reading language.
 
 In Translation, enable automatic post translation and choose bilingual or translation-only display. Reading and drafts share a provider but have separate target languages. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
 
@@ -192,6 +220,13 @@ Set a custom same-host listing path such as `/models` if needed. Diagnose checks
 5. Reopen AI Settings, re-enter any unsaved details, choose a model and test the connection. When **连接成功** appears, click **保存** (Save). A 401 or 403 response means the service rejected the request. Check the endpoint, key and account permissions.
 
 Existing API keys migrate to local AES-256-GCM encryption on first use. The extension keeps a non-exportable key in its own IndexedDB. Full userscript backups include both the ciphertext and the separate decryption key. Keep backups private and re-enter API keys if the decryption key is lost.
+
+## Timeline rules, analysis and batch downloads
+
+- **Filters → Timeline rules** combines a handle with a body keyword and an optional location. Both conditions must match when both are set. Keywords ignore spaces and case. Highlight, label or collapse posts. Manage up to 80 rules, with up to three labels per post. General preferences use site storage accessible to page scripts. Settings backups include authors and keywords. Private label rules require separate opt-in. Import replaces regular rules and keeps local labels unless the backup explicitly contains label rules.
+- **Funnel → AI analysis** lets you extract text or interpret one X image with a vision-capable summary model. Check the provider and sharing permissions before sending. Xink converts photos up to 8 MiB into JPEGs with a maximum edge of 1600 px. On the main post of a detail page you can analyze a continuous thread by the same author. Short threads require confirmation. The limit is 50 loaded posts and 60,000 characters per request. You can cancel or copy the result.
+- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
+- **Funnel → Media** or **Cards & media → Media and download queue** lists rendered, expanded posts. Refresh after scrolling. Select files or whole posts and download one ZIP or queue individual files. Your browser may block multiple downloads or ask where to save each file. Verify in browser downloads. Cancel, retry or remove jobs. Each file and ZIP batch is limited to 80 MiB. Split large batches or use X for oversized files. Up to 50 items per tab including handed-off jobs. Closing the panel keeps the queue active. Reloading the tab clears it.
 
 ## Timeline and media
 

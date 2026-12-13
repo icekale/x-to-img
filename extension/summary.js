@@ -98,6 +98,7 @@ function initSummaries(options) {
     const copy = root.querySelector("[data-copy]");
     const fill = root.querySelector("[data-fill]");
     const history = [];
+    const transcript = root.querySelector("[data-history]");
     let draft = "";
     let answer = "";
     let currentTab = "";
@@ -121,6 +122,7 @@ function initSummaries(options) {
       output.hidden = copy.hidden = !currentTab || !result;
       fill.hidden = output.hidden || !reply;
       output.textContent = reply ? draft : answer ? `问：${history.at(-1)[0]}\n\n${answer}` : "";
+      transcript.hidden = currentTab !== "question" || history.length < 2;
     }
     function tab(name) {
       cancel();
@@ -167,6 +169,11 @@ function initSummaries(options) {
           draft = result;
           generate.textContent = "重新生成";
         } else {
+          if (answer) {
+            const turn = document.createElement("p");
+            turn.textContent = `问：${history.at(-1)[0]}\n\n${answer}`;
+            transcript.append(turn);
+          }
           answer = result;
           history.push([value, result.slice(0, 2000)]);
           if (history.length > 3) history.shift();
@@ -183,6 +190,11 @@ function initSummaries(options) {
       }
     }
     ask.onclick = generate.onclick = run;
+    question.onkeydown = event => {
+      if (event.key !== "Enter" || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      run(event);
+    };
     copy.onclick = async event => {
       if (!event.isTrusted) return;
       try { await navigator.clipboard.writeText(currentTab === "reply" ? draft : answer); notify("已复制"); }
@@ -229,11 +241,15 @@ function initSummaries(options) {
         button[aria-pressed=true],button.primary{color:white;background:#0677c2;border-color:transparent}
         button:disabled{cursor:wait;opacity:.6}
         [data-output]{margin-top:12px;border-top:1px solid #8395a644;padding-top:10px}
+        details{max-height:40vh;overflow:auto;overscroll-behavior:contain;margin:10px 0}
+        summary{cursor:pointer;font-size:14px;font-weight:600}
+        details p{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0;border-bottom:1px solid #8395a644}
       </style>
       <header><strong>AI 阅读</strong><span></span></header>
       <nav aria-label="总结模式"></nav><div dir="auto" role="status" hidden></div>
       <section><button data-tab="question">追问</button><button data-tab="reply">拟回复</button></section>
-      <section data-pane="question" hidden><textarea rows="2" maxlength="500" aria-label="追问内容" placeholder="关于原帖，你想了解什么？"></textarea>
+      <details data-history hidden><summary>先前的问答</summary></details>
+      <section data-pane="question" hidden><textarea rows="2" maxlength="500" aria-label="追问内容" placeholder="关于原帖，你想了解什么？Ctrl / ⌘ + Enter 发送"></textarea>
         <button class="primary" data-ask>发送追问</button></section>
       <section data-pane="reply" hidden><select name="tone" aria-label="回复语气"></select>
         <select name="language" aria-label="回复语言"></select><button class="primary" data-generate>生成回复</button></section>
@@ -430,5 +446,9 @@ function initSummaries(options) {
     config = next;
     document.documentElement.toggleAttribute("data-x2img-summaries", config.enabled);
   }
-  return { configure, readPost, getSummary };
+  function existing(button, text) {
+    const state = active.get(button);
+    return state && !state.thread && state.text === text ? state.result || "" : "";
+  }
+  return { configure, readPost, getSummary, existing };
 }

@@ -16,7 +16,17 @@ Automatic reading translation is off by default. Select bilingual or translation
 
 On a post detail page, click the numbered list icon beside the sparkles to summarize consecutive loaded posts by the same author in one request.
 
+## Local library
+
+Open the funnel menu to save a post, read later or copy and export it. The left navigation and Reading settings open your library. Search by group, tag, note or text. Save existing translations and summaries, resume reading, customize Markdown templates and transfer your library using JSON.
+
+Detail history is off by default. Save excerpts for 7, 30 or 90 days and pause or clear recording anytime. X accounts in the same installation share the local library.
+
 ## AI summaries and translation
+
+Translate a post or select a passage and click Translate. Add selected terms to your reading language glossary. Translation settings let you manage shared and language-specific terms and import or export them as JSON. Automatic translation is off by default.
+
+Choose a one-sentence summary, key points or a detailed summary. Right-click the sparkles to go straight to questions or reply drafting. Ctrl / ⌘ + Enter sends your question with the post and up to three recent exchanges. Pick a tone and language, then copy the draft or fill the empty reply field and publish it yourself.
 
 Xink's automatic draft translation is off by default. In Translation, choose the target language, enable **Auto-translate drafts** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.
 
@@ -34,6 +44,13 @@ Translate drafts from the composer toolbar, change languages or undo the transla
 Add profiles in AI assistant and assign them separately to summaries, custom LLM translation and smart filtering. Enter the model ID manually if the service restricts model listing. Edit or reset system prompts per task. Summaries and translations can be reused in memory on the current page. Disable caching in AI assistant or clear it in Data.
 
 API keys are encrypted locally. Keep full userscript backups private because they include the decryption key. [Detailed permission guide](https://github.com/icekale/x-to-img#allow-a-custom-api-host)
+
+## Timeline rules, analysis and batch downloads
+
+- **Filters → Timeline rules** combines a handle with a body keyword and an optional location. Both conditions must match when both are set. Keywords ignore spaces and case. Highlight, label or collapse posts. Manage up to 80 rules, with up to three labels per post. General preferences use site storage accessible to page scripts. Settings backups include authors and keywords. Private label rules require separate opt-in. Import replaces regular rules and keeps local labels unless the backup explicitly contains label rules.
+- **Funnel → AI analysis** lets you extract text or interpret one X image with a vision-capable summary model. Check the provider and sharing permissions before sending. Xink converts photos up to 8 MiB into JPEGs with a maximum edge of 1600 px. On the main post of a detail page you can analyze a continuous thread by the same author. Short threads require confirmation. The limit is 50 loaded posts and 60,000 characters per request. You can cancel or copy the result.
+- **AI assistant → Model usage** shows local custom and Hunyuan requests by task, including failures and cancellations. Counts exclude Edge, local translation, cache hits and diagnostics. Missing token totals include failures and cancellations. Charges may apply even when cancelled. Check provider invoices. Clearing counters preserves the daily filter limit.
+- **Funnel → Media** or **Cards & media → Media and download queue** lists rendered, expanded posts. Refresh after scrolling. Select files or whole posts and download one ZIP or queue individual files. Your browser may block multiple downloads or ask where to save each file. Verify in browser downloads. Cancel, retry or remove jobs. Each file and ZIP batch is limited to 80 MiB. Split large batches or use X for oversized files. Up to 50 items per tab including handed-off jobs. Closing the panel keeps the queue active. Reloading the tab clears it.
 
 ## Timeline and media
 
