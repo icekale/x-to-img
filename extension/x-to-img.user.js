@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.18.0
+// @version      0.19.0
 // @description  本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Save posts locally, read later, summarize, draft replies, translate selections and drafts, create cards, download media and filter spam.
 // @description:zh-CN 本地收藏与稍后阅读、AI 总结与拟回复、划词和草稿翻译、贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -258,8 +258,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     #x2img-panel [data-rule-form]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));column-gap:12px;align-items:end;}
     #x2img-panel [data-rule-form] label{min-width:0;}
     #x2img-panel [data-rule-form] button[type=submit]{padding:0 18px;border-radius:24px;background:var(--ink);color:var(--paper);font-weight:700;}
-    #xink-library{border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
-    #xink-library::backdrop{background:rgba(15,20,25,.48)}
+    :is(#xink-analysis,#xink-media,#xink-library){border:0;background:transparent;padding:0;border-radius:20px;max-width:100vw;max-height:100dvh}
+    @media(max-width:520px){:is(#xink-analysis,#xink-media,#xink-library){border-radius:0}}
+    :is(#xink-analysis,#xink-media,#xink-library)::backdrop{background:rgba(15,20,25,.48)}
     #x2img-filter-menu [data-xink-library="open"]{border-bottom:1px solid #8395a645;color:#1d9bf0;}
     [data-x2img-nav-spot] a,[data-x2img-nav-spot] button{color:inherit;text-decoration:none;}
     [data-x2img-nav-spot][data-on="1"],[data-x2img-nav-spot][data-on="1"] span{font-weight:700;}
@@ -3092,6 +3093,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       entry.dataset.xinkLibrary = action;
       entry.dataset.tweetId = tweet.id;
     }
+    if (tweet.id && (tweet.photos.length || article.querySelector("[data-xink-thread]"))) {
+      const analyze = item(ui("AI 分析", "AI analysis"), () => {});
+      Object.assign(analyze.dataset, { xinkAnalyze: "", tweetId: tweet.id, theme: panelTheme(), lang: settings.uiLanguage });
+    }
     item(ui("时间线规则", "Timeline rules"), () => {
       openSettingsPanel("filter");
       const form = document.querySelector("#x2img-panel [data-rule-form]");
@@ -4996,7 +5001,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.18.0</small></div>
+      <div class="brand">Xink <small>v0.19.0</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>

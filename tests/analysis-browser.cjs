@@ -1,0 +1,97 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { cp, mkdtemp, readFile, writeFile, rm } = require("node:fs/promises");
+const path = require("node:path");
+const { tmpdir } = require("node:os");
+const { chromium } = require("playwright-core");
+
+const post = id => `<article data-testid="tweet">
+  <div data-testid="User-Name"><a href="/alice">Alice</a><a href="/alice/status/${id}"><time>today</time></a></div>
+  <div data-testid="tweetText" lang="en">Post ${id}</div>
+  <div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/media/example${id}?format=png"></div>
+  <div role="group" style="display:flex"><button data-testid="reply">Reply</button><button data-testid="share">Share</button></div>
+</article>`;
+const fixture = `<html data-x2img-preview="1"><body style="background:white"><main>${post(123)}${post(124)}</main></body></html>`;
+const inspect = script => script.replace('container.attachShadow({ mode: "closed" })', 'container.attachShadow({ mode: "open" })');
+
+for (const extension of [false, true]) {
+  test(`post analysis and media on ${extension ? "Chrome" : "userscript"}`, async t => {
+    const dir = await mkdtemp(path.join(tmpdir(), "xink-analysis-"));
+    if (extension) {
+      await cp(path.resolve(__dirname, "../extension"), dir, { recursive: true });
+      const script = path.join(dir, "analysis.js");
+      await writeFile(script, inspect(await readFile(script, "utf8")));
+    }
+    const context = await chromium.launchPersistentContext("", {
+      channel: "chromium", executablePath: process.env.XINK_CHROMIUM,
+      args: extension ? [`--load-extension=${dir}`, `--disable-extensions-except=${dir}`] : [],
+      viewport: { width: extension ? 375 : 980, height: 740 },
+    });
+    t.after(async () => {
+      await context.close();
+      await rm(dir, { force: true, recursive: true });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.setDefaultTimeout(4000);
+    await page.route("**/*", route => route.request().isNavigationRequest()
+      ? route.fulfill({ contentType: "text/html", body: fixture }) : route.abort());
+    await page.goto("https://x.com/alice/status/123");
+    const api = extension ? context.serviceWorkers()[0] || await context.waitForEvent("serviceworker") : page;
+    await api.evaluate(async () => {
+      const data = { "x2img-translation-v1": { model: "vision", endpoint: "https://example.org/v1", summaryEnabled: true } };
+      self.calls = [];
+      const canvas = new OffscreenCanvas(32, 32);
+      canvas.getContext("2d").fillRect(0, 0, 32, 32);
+      const image = await canvas.convertToBlob();
+      function answer(body) {
+        self.calls.push(JSON.parse(body));
+        return { choices: [{ message: { content: `Result ${self.calls.length}` } }], usage: { total_tokens: 17 } };
+      }
+      if (typeof window === "undefined") {
+        self.fetch = async (url, options) => {
+          if (options.body) return Response.json(answer(options.body));
+          const result = new Response(image);
+          Object.defineProperty(result, "url", { value: String(url) });
+          return result;
+        };
+        await chrome.storage.local.set(data);
+      } else {
+        window.GM_getValue = (key, fallback) => structuredClone(data[key] ?? fallback);
+        window.GM_setValue = (key, value) => { data[key] = structuredClone(value); };
+        window.GM_xmlhttpRequest = req => req.onload(req.data ? { status: 200, responseText: JSON.stringify(answer(req.data)) } : { status: 200, response: image });
+      }
+    });
+    if (!extension) await page.addScriptTag({ content: inspect(await readFile(path.resolve(__dirname, "../x-to-img.user.js"), "utf8")) });
+    await page.locator("[data-xink-thread]").waitFor();
+    await page.locator("[data-x2img-filter]").first().click();
+    await page.locator("[data-xink-analyze]").click();
+    const dialog = page.locator("#xink-analysis");
+    await dialog.getByText(/example.org/).waitFor();
+    const calls = () => api.evaluate(() => self.calls);
+    const send = dialog.getByText("发送并分析");
+    await send.evaluate(button => button.click());
+    assert.equal((await calls()).length, 0);
+    await send.click();
+    await dialog.getByText("Result 1").waitFor();
+    assert.match((await calls())[0].messages[1].content[0].image_url.url, /^data:image\/jpeg;base64,/);
+    assert.doesNotMatch(JSON.stringify(await calls()), /pbs.twimg|Post 123/);
+    await dialog.getByLabel("分析方式").selectOption("image-analysis");
+    await send.click();
+    await dialog.getByText("Result 2").waitFor();
+    await dialog.getByLabel("分析对象").selectOption("thread");
+    page.once("dialog", confirm => confirm.dismiss());
+    await send.click();
+    await send.waitFor();
+    assert.equal((await calls()).length, 2);
+    page.once("dialog", confirm => confirm.accept());
+    await send.click();
+    await dialog.getByText("Result 3").waitFor();
+    assert.deepEqual(JSON.parse((await calls())[2].messages[1].content).map(p => p.text), ["Post 123", "Post 124"]);
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+  });
+}

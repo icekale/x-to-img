@@ -536,3 +536,55 @@ test("Edge and Hunyuan-MT retain their provider-specific request formats", async
   assert.equal(requests[1].body.messages.length, 1);
   assert.equal(requests[1].body.messages[0].role, "user");
 });
+
+test("quick terms replace the previous local value without invalidating unrelated translation jobs", async () => {
+  const { service } = userscriptStorage();
+  const before = service.publicConfig(await service.load());
+  for (const replacement of ["智能体", "代理"]) await service.addTerm({ target: "zh-Hans", source: "agent", replacement });
+  const after = service.publicConfig(await service.load());
+  assert.equal(after.glossaries["zh-Hans"], "agent = 代理");
+  assert.equal(before.reading.revision, after.reading.revision);
+});
+
+test("analysis rejects unsafe images and incomplete or oversized threads before contacting the model", async () => {
+  const { service, requests, post } = setup();
+  const signal = new AbortController().signal;
+  for (const photo of ["https://example.org/media/post", "https://pbs.twimg.com/profile_images/12", "data:image/png;base64,AA==", "https://pbs.twimg.com/media/a%2fb"]) {
+    await assert.rejects(service.run(config, { ...post, type: "ocr", photo }, signal), /重新选择/);
+  }
+  assert.equal(service.photoURL("https://pbs.twimg.com/media/post?format=png&token=123"), "https://pbs.twimg.com/media/post?format=png&name=large");
+  const run = posts => service.run(config, { ...post, type: "thread-analysis", posts }, signal);
+  for (const invalid of [["a"], ["a", " "], ["a", "b".repeat(60000)], Array(51).fill("test")]) await assert.rejects(run(invalid), /50/);
+  await run(["A", "B"]);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(JSON.parse(requests[0].messages[1].content), [{ n: 1, text: "A" }, { n: 2, text: "B" }]);
+});
+
+test("model usage counts actual attempts, including missing tokens, SSE totals, cancellation and failures", async () => {
+  const store = new Map();
+  let response;
+  const { service, post } = setup({
+    GM_getValue: (key, fallback) => structuredClone(store.get(key) ?? fallback),
+    GM_setValue: (key, value) => store.set(key, structuredClone(value)),
+    GM_xmlhttpRequest: options => {
+      if (response) options.onload(response);
+      return { abort() {} };
+    },
+  });
+  const controller = new AbortController();
+  const run = () => service.run(config, post, controller.signal, () => {});
+  response = { status: 200, responseText: 'data: {"choices":[{"delta":{"content":"ok"}}]}\ndata: {"usage":{"total_tokens":40},"choices":[]}\ndata: [DONE]\n' };
+  await run();
+  response = { status: 403, responseText: "{}" };
+  await assert.rejects(run(), /403/);
+  response = null;
+  const pending = run();
+  controller.abort();
+  await assert.rejects(pending, /aborted/i);
+  await assert.rejects(run(), /aborted/i);
+  const totals = await service.modelUsage();
+  assert.deepEqual({ ...totals.summary }, { success: 1, failed: 1, cancelled: 1, tokens: 40, missing: 2 });
+  assert.doesNotMatch(JSON.stringify(totals), /广告|first|example.org/);
+  await service.modelUsage("clear");
+  assert.deepEqual(Object.keys(await service.modelUsage()), []);
+});

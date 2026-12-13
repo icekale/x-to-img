@@ -335,6 +335,14 @@
           <p>${label("追问和回复使用总结模型。追问会发送原帖、问题和最近三轮问答，生成回复只发送原帖和所选语气、语言。", "Questions and replies use the summary model. Questions include the post and up to three recent exchanges. Replies use the post, tone and language.")}</p>
         </section>
         <section data-group="ai">
+          <h3>${label("模型用量", "Model usage")}</h3>
+          <p>${label("本机累计自定义模型与混元请求。失败或取消也可能计费。缺失次数含失败和取消，费用以服务商账单为准。", "Local custom and Hunyuan requests. Failed and cancelled requests may be billed and count toward missing usage. Check provider invoices.")}</p>
+          <p>${label("任务 · 发送 / 成功 / 失败 / 取消", "Task · Sent / Success / Failed / Cancelled")}</p>
+          <div data-model-usage role="status" style="white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.85"></div>
+          <button type="button" data-refresh-totals>${label("刷新统计", "Refresh")}</button>
+          <button type="button" data-clear-totals>${label("清除统计", "Clear usage")}</button>
+        </section>
+        <section data-group="ai">
           <h3>${label("智能过滤", "Smart filtering")}</h3>
           <label class="row">${label("AI 复核疑似贴文", "Review suspected spam with AI")}<input type="checkbox" name="filterEnabled"></label>
           <p>${label("开启后，可见的疑似贴文会向自定义模型发送脱敏正文片段，每批最多 5 条，可能产生费用。", "Sends redacted excerpts of up to 5 visible posts per request to your model. Charges may apply.")}</p>
@@ -384,6 +392,27 @@
         <footer><output role="status"></output><button type="submit">${label("保存", "Save")}</button></footer>
       </form>`;
     const form = root.querySelector("form");
+    async function showTotals(change) {
+      const output = form.querySelector("[data-model-usage]");
+      try {
+        const totals = await service.modelUsage(change);
+        const names = label(service.usageTasks, { summary: "Summaries & replies", translation: "Translation", filter: "Filter", image: "Image", thread: "Thread" });
+        let tokens = 0, missing = 0;
+        const rows = Object.entries(names).map(([task, title]) => {
+          const { success = 0, failed = 0, cancelled = 0 } = totals[task] || {};
+          tokens += totals[task]?.tokens || 0;
+          missing += totals[task]?.missing || 0;
+          return `${title}　${success + failed + cancelled} / ${success} / ${failed} / ${cancelled}`;
+        });
+        rows.push(label(`已返回 ${tokens} tokens · ${missing} 次未返回用量`, `${tokens} tokens reported · ${missing} missing`));
+        output.textContent = rows.join("\n");
+      } catch { output.textContent = label("读取用量失败", "Usage unavailable"); }
+    }
+    form.querySelector("[data-refresh-totals]").onclick = () => showTotals();
+    form.querySelector("[data-clear-totals]").onclick = event => {
+      if (event.isTrusted && confirm(label("清除本机用量统计？智能过滤每日额度会继续累计。", "Clear local usage? Daily filtering limits still apply."))) showTotals("clear");
+    };
+    showTotals();
     const fields = form.elements;
     const output = form.querySelector("output");
     let dirty = false;
@@ -1422,6 +1451,7 @@
   const filterCache = new Map();
   const translationCache = createResultCache(150);
   const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, cache: summaryCache });
+  const analysis = initAnalysis({ cloudRequest, readPost: summaries.readPost, weightedLength, openSettings, notify });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
   async function addTerm(term) {
     if (extension) {
@@ -1506,6 +1536,7 @@
   document.addEventListener("click", event => {
     if (!event.isTrusted || !event.target.closest?.("dialog#x2img-panel[open] [data-clear-cache]")) return;
     summaryCache.clear();
+    analysis.clear();
     filterCache.clear();
     translationCache.clear();
   }, true);
@@ -1545,6 +1576,7 @@
       document.querySelector("#xink-card-editor")?.dispatchEvent(new Event("xink-card-config"));
     }
     summaries.configure(next.summary);
+    analysis.configure(next.summary, next.cacheEnabled);
     configureFilter(next.filter);
     reading.configure(next.reading);
     if (termsChanged) reading.refreshTerms();
