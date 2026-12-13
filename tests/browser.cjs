@@ -35,6 +35,17 @@ for (const extension of [false, true]) {
         const store = new Map();
         window.GM_getValue = (key, fallback) => structuredClone(store.get(key) ?? fallback);
         window.GM_setValue = (key, value) => store.set(key, structuredClone(value));
+        window.readingObservers = new Set();
+        window.MutationObserver = class extends MutationObserver {
+          observe(target, options) {
+            super.observe(target, options);
+            if (options.attributeFilter?.includes('data-xink-reading')) readingObservers.add(this);
+          }
+          disconnect() {
+            super.disconnect();
+            readingObservers.delete(this);
+          }
+        };
         // Expose the otherwise closed userscript settings form only in this fixture.
         const attach = Element.prototype.attachShadow;
         Element.prototype.attachShadow = function(options) {
@@ -486,11 +497,17 @@ for (const extension of [false, true]) {
     const source = page.locator('[data-testid=tweetText]');
     const translate = page.locator('[data-xink-translate]');
     const translated = page.locator('[data-xink-translation]');
+    const checkReadingObserver = async expected => {
+      if (!extension) assert.equal(await page.evaluate(() => readingObservers.size), expected);
+    };
+    await checkReadingObserver(0);
     await source.evaluate(node => { node.textContent = 'AI agent C++'; });
     await translate.click();
     await translated.getByText('智能体 加加语言').waitFor();
+    await checkReadingObserver(1);
     await source.evaluate(node => { node.textContent = 'AI agent AIs @AI #AI https://example.org/AI'; });
     await translated.waitFor({ state: 'detached' });
+    await checkReadingObserver(0);
     await translate.evaluate(button => button.click());
     assert.equal((await jobs()).length, 0);
     await translate.click();
@@ -506,12 +523,14 @@ for (const extension of [false, true]) {
     });
     const selection = page.locator('[data-xink-selection]');
     await selection.waitFor();
+    await checkReadingObserver(1);
     assert.equal((await jobs()).length, 1);
     await selection.getByText('翻译选中内容').click();
     await selection.getByText('Result 2').waitFor();
     assert.equal((await jobs())[1].messages[1].content, 'this passage');
     await page.keyboard.press('Escape');
     await selection.waitFor({ state: 'detached' });
+    await checkReadingObserver(0);
     const star = page.locator('[data-x2img-summary]');
     const result = page.locator('[data-x2img-result]');
     await star.click({ button: 'right' });

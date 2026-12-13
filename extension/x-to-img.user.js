@@ -2567,7 +2567,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (previous.hideDuplicates !== settings.hideDuplicates) recentPosts.clear();
     const changed = ["rules", "hideAdult", "hideAds", "hideDuplicates", "temporary", "exceptions", "adultLevel", "skipFollowing", "customWords", "whitelist", "blockedHandles", "filterZones", "mediaDownload", "mediaGrid", "unmaskAge"]
       .some((key) => JSON.stringify(previous[key]) !== JSON.stringify(settings[key]));
-    if (changed || Object.keys(readingOptions).some((key) => previous[key] !== settings[key])) injectAll();
+    if (changed || Object.keys(readingOptions).some((key) => previous[key] !== settings[key])) refreshTimeline();
     else if (previous.readingBand !== settings.readingBand) mountNavSpot();
     return settings;
   }
@@ -3094,7 +3094,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     if (reason === "manual") action("撤销", () => {
       foldedPosts.delete(key);
-      injectAll();
+      refreshMatchingPosts(article, tweet.id);
     });
     if (reason === "account") action("取消屏蔽", () => removeFilter("blockedHandles", value));
     if (reason === "custom") action("移除屏蔽词", () => removeFilter("customWords", value));
@@ -3107,7 +3107,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const toggle = action(expanded ? "收起" : "展开", () => {
       if (revealedPosts.get(key) === label) revealedPosts.delete(key);
       else revealedPosts.set(key, label);
-      injectAll();
+      refreshMatchingPosts(article, tweet.id);
     });
     toggle.setAttribute("aria-expanded", String(expanded));
     article.prepend(bar);
@@ -3191,7 +3191,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     item("仅折叠这条贴文", () => {
       foldedPosts.add(key);
       revealedPosts.delete(key);
-      injectAll();
+      refreshMatchingPosts(article, tweet.id);
     });
     if (!settings.filterZones[zone]) {
       item(`开启「${FILTER_ZONES[zone]}」过滤`, () => saveSettings({ filterZones: { ...settings.filterZones, [zone]: true } }));
@@ -3653,9 +3653,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return { blob, name: `${item.base}.${ext === "jpeg" ? "jpg" : ext}`, fallback };
   }
 
-  async function downloadTweetMedia(article) {
+  async function downloadTweetMedia(article, wrap) {
     const { tweet, items } = collectDownloadMedia(article);
-    if (!items.length) throw new Error("没有可下载的图片或视频");
+    if (!items.length) {
+      wrap.remove();
+      throw new Error(ui("请先展开媒体或打开贴文详情后重试", "Expand the media or open the post and try again."));
+    }
     const files = [];
     const zipMulti = settings.zipMulti && items.length > 1;
     let totalBytes = 0;
@@ -3946,7 +3949,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (button.dataset.busy === "1") return;
         button.dataset.busy = "1";
         button.innerHTML = ICONS.spin;
-        downloadTweetMedia(article)
+        downloadTweetMedia(article, wrap)
           .catch((err) => toast(err.message || "下载失败", "err"))
           .finally(() => {
             button.dataset.busy = "0";
@@ -4376,11 +4379,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     readingObserver.unobserve(article);
   }
 
+  function paintReadState(article, id) {
+    if (settings.markRead && readIds.has(id)) {
+      if (article.dataset.xinkRead !== id) article.dataset.xinkRead = id;
+    } else article.removeAttribute("data-xink-read");
+  }
+
+  function refreshReadState() {
+    if (document.hidden) return;
+    for (const article of readingRows.keys()) paintReadState(article, article.dataset.xinkPost);
+  }
+
   function trackReading(article, tweet) {
     const row = readingRows.get(article);
     const folded = article.hasAttribute("data-x2img-folded");
-    if (settings.markRead && readIds.has(tweet.id)) article.dataset.xinkRead = tweet.id;
-    else article.removeAttribute("data-xink-read");
+    paintReadState(article, tweet.id);
     const full = article.querySelector("[data-xink-full]");
     if (!settings.autoExpand || full?.dataset.xinkFull !== tweet.id || !tweet.truncated || folded) {
       full?.remove();
@@ -4441,6 +4454,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       restoring = setTimeout(restore, 160);
     };
     restoring = setTimeout(restore, 60);
+  }
+
+  function refreshMatchingPosts(article, id) {
+    if (!id) return refreshTimeline();
+    const matches = new Set(document.querySelectorAll(`article[data-xink-post="${CSS.escape(id)}"]`));
+    matches.add(article);
+    const zone = pageZone();
+    for (const row of matches) updateTimelinePost(row, zone);
+    finishTimeline();
   }
 
   function updateTimelinePost(article, zone) {
@@ -5600,7 +5622,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       readIds.clear();
       writeStore(READ_KEY, "[]");
       showHistory();
-      injectAll();
+      refreshReadState();
       status.textContent = ui("已清除已读记录", "History cleared");
     };
     panel.querySelector("[data-clear-feedback]").onclick = () => {
@@ -5621,20 +5643,21 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
+  let refreshTimeline;
   function boot() {
     loadSettings();
     window.addEventListener("storage", event => {
       if (event.key === READ_KEY) {
         readIds.clear();
         for (const id of readHistory()) readIds.add(id);
-        if (settings.markRead) injectAll();
+        if (settings.markRead) refreshReadState();
       } else if (event.key === SETTINGS_KEY) {
         const before = settings;
         loadSettings();
         if (before.hideDuplicates !== settings.hideDuplicates) recentPosts.clear();
         refreshSpotPreferences();
         scheduleExpiry();
-        injectAll();
+        refreshTimeline();
         const output = document.querySelector("#x2img-panel output");
         if (output) output.textContent = ui("其他标签页已更新，请重新打开设置", "Changes in another tab. Reopen settings.");
       }
@@ -5663,6 +5686,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     let full = true;
     let timer = 0;
     let frame = 0;
+
+    refreshTimeline = () => {
+      full = true;
+      if (document.hidden || !document.body) return;
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      flush();
+    };
 
     function flush() {
       const frameContinuation = Boolean(frame);
@@ -5722,6 +5754,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (!target || !target.isConnected || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
         // Only ignore display-only updates. Replaced controls, status links,
         // and verdicts still invalidate a recycled timeline row.
+        if ((record.attributeName === "src" || record.attributeName === "poster") &&
+            !target.closest(`${AGE_MEDIA_RE}, [data-testid="previewInterstitial"]`)) continue;
         if (record.type !== "attributes" && target.closest(counters) &&
             (record.type === "characterData" || [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType === Node.TEXT_NODE))) continue;
         if (record.type === "characterData" && !target.closest('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="twitterArticleRichTextView"]')) continue;
@@ -5751,6 +5785,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     };
     const observer = new MutationObserver(schedule);
     function resumeTimeline() {
+      if (!document.body) return;
       if (document.hidden) {
         observer.disconnect();
         clearTimeout(timer);
@@ -5761,7 +5796,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         return;
       }
       observer.observe(document.body, {
-        childList: true, subtree: true, characterData: true, attributeFilter: ["aria-selected", "href", "data-x2img-verdict", "alt"],
+        childList: true, subtree: true, characterData: true, attributeFilter: ["aria-selected", "href", "data-x2img-verdict", "alt", "src", "poster"],
       });
       flush();
     }

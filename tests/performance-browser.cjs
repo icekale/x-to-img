@@ -58,6 +58,10 @@ test('timeline work follows content changes, yields between batches and releases
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
     document.querySelector('time').parentElement.href = '/alice/status/9999';
+    localStorage.setItem('x2img-settings-v1', JSON.stringify({ markRead: true }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'x2img-settings-v1' }));
+    localStorage.setItem('xink-read-v1', '["9999"]');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'xink-read-v1' }));
   });
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => calls.timelinePost), 33);
@@ -66,6 +70,15 @@ test('timeline work follows content changes, yields between batches and releases
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await page.waitForSelector('[data-xink-post="9999"] [data-x2img-download][data-tweet-id="9999"]');
+  await page.waitForFunction(() => X2IMG.readingRows.size === 32);
+  assert.equal(await page.locator('[data-xink-read="9999"]').count(), 1);
+  assert.equal(await page.evaluate(() => {
+    const before = calls.timelinePost;
+    localStorage.setItem('xink-read-v1', '[]');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'xink-read-v1' }));
+    return calls.timelinePost - before;
+  }), 0);
+  assert.equal(await page.locator('[data-xink-read="9999"]').count(), 0);
   await page.evaluate(() => X2IMG.saveSettings({ markRead: true, rules: [
     { enabled: true, action: 'highlight', word: 'sample', author: '', label: '', zone: 'all' },
   ] }));
@@ -76,5 +89,40 @@ test('timeline work follows content changes, yields between batches and releases
   }
   await page.evaluate(() => document.querySelector('main').replaceChildren());
   await page.waitForFunction(() => !X2IMG.readingRows.size && !X2IMG.highlightRows.size);
+
+  await page.evaluate(() => {
+    populate(5000);
+    for (const index of [0, 30]) {
+      const row = document.querySelectorAll('article')[index];
+      row.querySelector('[data-testid=tweetText]').textContent = 'A sufficiently long matching sentence across two authors';
+      if (index) row.querySelector('a').href = '/bob';
+    }
+    window.scrollTo(0, document.body.scrollHeight);
+    X2IMG.saveSettings({ hideDuplicates: true, customWords: ['😎'] });
+  });
+  await page.waitForSelector('[data-xink-post="5030"][data-x2img-folded]');
+  assert.equal(await page.locator('[data-xink-post="5000"][data-x2img-folded]').count(), 0);
+  await page.evaluate(() => {
+    X2IMG.saveSettings({ hideDuplicates: false });
+    history.pushState({}, '', '/alice/status/6000');
+    populate(6000);
+  });
+  await page.waitForFunction(() => document.querySelector('[data-xink-thread]')?.dataset.xinkThread.split(',').length === 32);
+  const first = page.locator('[data-xink-post="6000"]');
+  await first.locator('[data-testid=tweetPhoto]').evaluate(box => {
+    box.innerHTML = '<video src="blob:https://x.com/missing"></video>';
+  });
+  await page.waitForTimeout(200);
+  await first.locator('[data-x2img-download] button').click();
+  await page.getByText('请先展开媒体或打开贴文详情后重试').waitFor();
+  assert.equal(await first.locator('[data-x2img-download]').count(), 0);
+  await first.locator('video').evaluate(video => { video.src = 'https://video.twimg.com/test.mp4'; });
+  await first.locator('[data-x2img-download]').waitFor();
+  await first.locator('[data-testid=tweetText]').evaluate(body => {
+    body.innerHTML = '<img alt="😀"><a href="/topic">#topic</a>';
+  });
+  await page.waitForTimeout(200);
+  await first.locator('[data-testid=tweetText] img').evaluate(image => { image.alt = '😎'; });
+  await page.waitForSelector('[data-xink-post="6000"][data-x2img-folded]');
   assert.deepEqual(errors, []);
 });
