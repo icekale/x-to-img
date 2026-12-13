@@ -642,3 +642,17 @@ test('new translation preferences default off and stale requests cannot cross pr
   await service.run(changed, { ...job, ...service.publicConfig(changed).reply }, signal);
   assert.equal(requests[0].headers.Authorization, 'Bearer fixture-preset');
 });
+
+test('Hunyuan only receives plain translation instructions without style, context or rewriting', async () => {
+  const { service, requests } = setup();
+  const saved = { ...config, replyProvider: 'hunyuan', replyContext: true, draftStyle: 'formal', hunyuanKey: 'preset' };
+  const job = { ...service.publicConfig(saved).reply, scene: 'reply', target: 'ja', text: '谢谢' };
+  const signal = new AbortController().signal;
+  assert.throws(() => service.run(saved, { ...job, context: 'parent' }, signal), /上下文/);
+  for (const operation of ['polish', 'shorten']) {
+    assert.throws(() => service.run(saved, { ...job, operation }, signal), /操作设置/);
+  }
+  await service.run(saved, job, signal);
+  assert.equal(requests.length, 1);
+  assert.doesNotMatch(requests[0].messages[0].content, /风格要求|parent|JSON/);
+});

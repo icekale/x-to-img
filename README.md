@@ -82,11 +82,11 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 ## 发帖翻译
 
-在「翻译设置 → 翻译服务」可分别选择发帖、回复、阅读与图卡的翻译源。回复和阅读默认跟随发帖。划词使用阅读翻译源。识别不到回复原帖时使用发帖设置。
+在「翻译设置 → 翻译服务」可分别选择发帖、回复、阅读与图卡的翻译源。回复和阅读默认跟随发帖。划词使用阅读翻译源。检测到多条候选原帖时使用回复翻译源，省略原帖上下文。完全未识别出回复框时使用发帖设置。回复框和双向翻译中手选的语言只对当前草稿生效。
 
 - 在「发帖翻译」可单独设置回复语言。开启「回复时跟随原帖语言」后优先采用原帖语言。开启双向翻译后，输入已是目标语言时可切换到第二语言。两种语言都使用拉丁字母时，识别依赖浏览器已安装的语言检测器。识别不准时可用工具栏箭头手选。
-- 点箭头选择「预览与优化译文」，可查看估算的加权字数。混元和自定义模型还支持翻译风格、润色和智能缩短。开启「预览时自动回译」后，短译文也先预览，回译语言与译文语言不同时由同一服务回译。改写和回译可能额外计费。
-- 跟随原帖语言、双向翻译、回译和「翻译回复时参考原帖」默认关闭。开启参考原帖后，手动或自动翻译回复时会向所选混元或自定义模型附送原帖正文前 1,200 个字符。
+- 点箭头选择「预览与优化译文」，可查看估算的加权字数。自定义模型还支持翻译风格、润色和智能缩短。开启「预览时自动回译」后，短译文也先预览，回译语言与译文语言不同时由同一服务回译。改写和回译可能额外计费。
+- 跟随原帖语言、双向翻译、回译和「翻译回复时参考原帖」默认关闭。开启参考原帖后，手动或自动翻译回复时会向自定义模型附送原帖正文前 1,200 个字符。原帖可能误导模型，请核对预览后再填入。混元仅用于翻译和回译。
 
 **自动翻译草稿默认关闭。** 在「翻译设置 → 翻译服务」选择翻译源，在「发帖翻译」选择目标语言，勾选「自动翻译草稿」并保存。发帖或回复时停笔约 1 秒，输入框下方会出现译文。继续输入会取消旧译文，中文输入法会等选词结束再翻译。点「一键填入」替换草稿，点「撤销翻译」恢复原文。
 
@@ -199,11 +199,11 @@ Add named profiles in AI assistant and assign them independently to summaries, c
 
 Translate drafts from the composer toolbar. Short translations replace the draft directly. Long translations, rich text and changes to line breaks trigger an inline preview with buttons to replace the draft or copy the translation. The arrow changes languages, and Undo restores your original until you edit again. The default Edge endpoint requires no API key and can change or rate-limit requests. Cloud translation sends the draft text directly to the selected service when you click Translate or switch target languages. Settings also offers on-device translation, Hunyuan via SiliconFlow and custom OpenAI-compatible Chat Completions endpoints.
 
-Choose separate providers for posts, replies and reading in Translation. Replies and reading follow the post provider by default. Selections and cards use the reading provider. Unrecognized reply forms use post settings.
+Choose separate providers for posts, replies and reading in Translation. Replies and reading follow the post provider by default. Selections and cards use the reading provider. Ambiguous replies use the reply provider without context. Unrecognized reply forms use post settings. Manual language choices for replies or two-way translation apply to the current draft only.
 
 - Set a reply language or match the parent post’s language. Matching takes priority over two-way translation, which switches to a second language when your draft is already in the target language. Two Latin-script languages require an installed browser language detector. Override the language with the toolbar arrow.
-- Choose the preview option under the arrow to see an estimated weighted character count. Hunyuan and custom models support style, polish and shortening. Back-translation previews even short translations and uses the same provider when the languages differ. Rewriting and back-translation may cost extra.
-- Language matching, two-way translation, back-translation and reply context are off by default. Enabling reply context includes up to 1,200 characters of the parent post in manual and automatic reply translations sent to Hunyuan or your custom model.
+- Choose the preview option under the arrow to see an estimated weighted character count. Custom models support style, polish and shortening. Back-translation previews even short translations and uses the same provider when the languages differ. Rewriting and back-translation may cost extra.
+- Language matching, two-way translation, back-translation and reply context are off by default. Enabling reply context includes up to 1,200 characters of the parent post in manual and automatic reply translations sent to your custom model. A post may mislead the model. Check the preview before applying it. Hunyuan supports translation and back-translation only.
 
 **Automatic draft translation is off by default.** In Translation, select the provider and target language, enable **Auto-translate drafts** and save. Pause for one second while composing a post or reply to preview the translation. Apply it with one click or keep typing to dismiss it. With a cloud provider, each pause can send the current draft to that service and incur charges.
 

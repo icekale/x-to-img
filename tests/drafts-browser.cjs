@@ -70,3 +70,101 @@ test('smart replies, rewriting, back-translation, undo and two-way post translat
   assert.deepEqual(last.body, ['Good morning']);
   assert.deepEqual(errors, []);
 });
+
+const extensionDir = path.resolve(__dirname, '../extension');
+
+test('extension: reply scene routes to the reply provider with opted-in context; post scene to the post provider', async t => {
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium', executablePath: process.env.XINK_CHROMIUM,
+    args: [`--load-extension=${extensionDir}`, `--disable-extensions-except=${extensionDir}`],
+    viewport: { width: 700, height: 800 },
+  });
+  t.after(() => context.close());
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  await worker.evaluate(async () => {
+    self.seen = [];
+    self.fetch = async (url, options) => {
+      const href = String(url);
+      const body = JSON.parse(options.body);
+      self.seen.push({ href, body });
+      if (href.includes('edge.microsoft.com')) return Response.json([{ translations: [{ text: 'EDGE' }] }]);
+      if (self.hold) await new Promise(resolve => { self.release = resolve; });
+      return Response.json({ choices: [{ message: { content: 'MODEL' }, finish_reason: 'stop' }] });
+    };
+    await chrome.storage.local.set({ 'x2img-translation-v1': {
+      provider: 'edge', replyProvider: 'custom', endpoint: 'https://example.org/v1', model: 'fixture',
+      smartReply: true, replyContext: true, autoTranslate: true,
+    }, 'x2img-language': 'en' });
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const body = `<main><div role="dialog">
+    <article data-testid="tweet"><div data-testid="User-Name"><a href="/alice">Alice</a><a href="/alice/status/123"><time>now</time></a></div>
+    <div data-testid="tweetText" lang="ja">お元気ですか？</div></article>
+    <div data-testid="tweetTextarea_0" contenteditable="true" style="min-height:28px"></div>
+    <div data-testid="toolBar"><button data-testid="tweetButton">Reply</button></div></div></main>`;
+  await page.route('**/*', route => route.request().isNavigationRequest()
+    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body }) : route.abort());
+  await page.goto('https://x.com/compose/post');
+  await page.locator('[data-x2img-composer]').waitFor();
+  await page.locator('[contenteditable]').fill('我很好');
+  const button = page.locator('[data-x2img-composer] button');
+  const editor = page.locator('[contenteditable]');
+  const panel = page.locator('[data-x2img-translation-preview]');
+  const requests = () => worker.evaluate(() => self.seen);
+  await button.click();
+  await panel.getByText('MODEL', { exact: true }).waitFor();
+  assert.equal(await editor.innerText(), '我很好');
+  assert.deepEqual(JSON.parse((await requests())[0].body.messages[1].content), { parent: 'お元気ですか？', draft: '我很好' });
+  for (const action of ['润色', '智能缩短']) {
+    for (let i = 0; i < 2; i++) {
+      const count = (await requests()).length;
+      await panel.getByText(action).click();
+      await panel.getByText(/译文没有变化|未能缩短/).waitFor();
+      assert.equal((await requests()).length, count + 1);
+    }
+  }
+  const setParent = (lang, value) => page.locator('[data-testid=tweetText]').evaluate((node, [code, text]) => {
+    node.lang = code;
+    node.textContent = text;
+  }, [lang, value]);
+  await setParent('zh', '这个软件很好用');
+  await editor.fill('这个我也喜欢');
+  await page.waitForTimeout(1500);
+  assert.equal((await requests()).length, 5);
+  for (const [lang, text, label] of [['zh', '這個軟體真的很好用', '繁体中文'], ['und', 'ありがとう', '日语'], ['in', 'Halo', '印尼语']]) {
+    await setParent(lang, text);
+    await editor.fill(`Thanks ${lang}`);
+    await page.getByRole('button', { name: `译成${label}` }).waitFor();
+  }
+  await page.evaluate(() => {
+    const post = document.querySelector('article');
+    post.before(post.cloneNode(true));
+  });
+  await editor.fill('多条候选');
+  await button.click();
+  await page.getByRole('button', { name: '撤销翻译' }).waitFor();
+  const ambiguous = (await requests()).at(-1);
+  assert.match(ambiguous.href, /example\.org/);
+  assert.equal(ambiguous.body.messages[1].content, '多条候选');
+  await worker.evaluate(() => { self.hold = true; });
+  await editor.fill('等待翻译');
+  await button.click();
+  await page.getByRole('button', { name: '取消翻译' }).waitFor();
+  await worker.evaluate(async () => {
+    for (let i = 0; i < 100 && !self.release; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    if (!self.release) throw new Error('Missing pending request');
+  });
+  await editor.fill('更新的内容');
+  await editor.blur();
+  await worker.evaluate(() => self.release());
+  await page.waitForTimeout(150);
+  assert.equal(await editor.innerText(), '更新的内容');
+  assert.equal(await panel.count(), 0);
+  await page.evaluate(() => document.querySelectorAll('article').forEach(post => post.remove()));
+  await editor.fill('早安');
+  await button.click();
+  await page.getByRole('button', { name: '撤销翻译' }).waitFor();
+  assert.equal(await editor.innerText(), 'EDGE');
+  assert.deepEqual((await requests()).at(-1).body, ['早安']);
+});

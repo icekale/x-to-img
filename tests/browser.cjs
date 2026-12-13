@@ -387,7 +387,7 @@ for (const extension of [false, true]) {
     }
     await options.locator('[name=replyProvider]').selectOption('hunyuan');
     await options.locator('[data-hunyuan]').first().waitFor();
-    assert.equal(await options.locator('[name=replyContext]').isEnabled(), true);
+    assert.equal(await options.locator('[name=replyContext]').isEnabled(), false);
     await options.locator('[name=replyProvider]').selectOption('');
     await options.locator('[name=provider]').selectOption('custom');
     await options.locator('[name=glossary]').fill('AI = 人工智能\nAI agent = 智能体\nC++ = 加加\nhidden = 私有术语');

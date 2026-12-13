@@ -28,11 +28,11 @@ Translate a post or select a passage and click Translate. Add selected terms to 
 
 Choose a one-sentence summary, key points or a detailed summary. Right-click the sparkles to go straight to questions or reply drafting. Ctrl / ⌘ + Enter sends your question with the post and up to three recent exchanges. Pick a tone and language, then copy the draft or fill the empty reply field and publish it yourself.
 
-Choose separate providers for posts, replies and reading in Translation. Replies and reading follow the post provider by default. Selections and cards use the reading provider. Unrecognized reply forms use post settings.
+Choose separate providers for posts, replies and reading in Translation. Replies and reading follow the post provider by default. Selections and cards use the reading provider. Ambiguous replies use the reply provider without context. Unrecognized reply forms use post settings. Manual language choices for replies or two-way translation apply to the current draft only.
 
 - Set a reply language or match the parent post’s language. Matching takes priority over two-way translation, which switches to a second language when your draft is already in the target language. Two Latin-script languages require an installed browser language detector. Override the language with the toolbar arrow.
-- Choose the preview option under the arrow to see an estimated weighted character count. Hunyuan and custom models support style, polish and shortening. Back-translation previews even short translations and uses the same provider when the languages differ. Rewriting and back-translation may cost extra.
-- Language matching, two-way translation, back-translation and reply context are off by default. Enabling reply context includes up to 1,200 characters of the parent post in manual and automatic reply translations sent to Hunyuan or your custom model.
+- Choose the preview option under the arrow to see an estimated weighted character count. Custom models support style, polish and shortening. Back-translation previews even short translations and uses the same provider when the languages differ. Rewriting and back-translation may cost extra.
+- Language matching, two-way translation, back-translation and reply context are off by default. Enabling reply context includes up to 1,200 characters of the parent post in manual and automatic reply translations sent to your custom model. A post may mislead the model. Check the preview before applying it. Hunyuan supports translation and back-translation only.
 
 Xink's automatic draft translation is off by default. In Translation, choose the target language, enable **Auto-translate drafts** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.
 

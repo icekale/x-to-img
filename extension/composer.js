@@ -397,9 +397,9 @@
         <label>${label("双向翻译 · 第二语言", "Two-way translation · second language")}<select name="reverseTarget"></select></label>
         <p>${label("优先跟随原帖。输入与目标语言相同时，可自动译成第二语言。识别不准时用工具栏箭头手选。", "Replies follow the post first. Drafts already in the target language can switch to the second language. Use the toolbar to override.")}</p>
         <label>${label("翻译风格", "Translation style")}<select name="draftStyle"></select></label>
-        <p>${label("风格、润色与缩短适用于混元和自定义模型。润色或缩短每次可能产生额外费用。", "Style, polish and shorten use Hunyuan or your custom model. Each rewrite may incur charges.")}</p>
+        <p>${label("风格、润色与缩短仅适用于自定义模型。润色或缩短每次可能产生额外费用。", "Style, polish and shorten require a custom model. Each rewrite may incur charges.")}</p>
         <label class="row">${label("翻译回复时参考原帖", "Include reply context")}<input type="checkbox" name="replyContext"></label>
-        <p>${label("开启后，手动和自动翻译回复时会将原帖正文前 1,200 个字符一并发送给所选混元或自定义模型。", "Includes up to 1,200 characters from the parent post with manual and automatic replies sent to Hunyuan or a custom model.")}</p>
+        <p>${label("开启后，手动和自动翻译回复时会将原帖正文前 1,200 个字符一并发送给自定义模型。原帖可能误导模型，请核对预览后再填入。", "Includes up to 1,200 characters from the parent post with manual and automatic replies sent to your custom model. The post can mislead the model. Review the preview before applying.")}</p>
         <label class="row">${label("预览时自动回译", "Back-translate in preview")}<input type="checkbox" name="backTranslate"></label>
         <label>${label("回译语言", "Back-translation language")}<select name="backTarget"></select></label>
         <p>${label("开启后先预览，再确认填入。会把译文交给同一服务再翻译一次，可能额外计费。", "Preview before filling. The same service translates the result again and may charge for this request.")}</p>
@@ -704,7 +704,7 @@
       form.querySelector("[data-note]").textContent = notes[provider];
       const reader = fields.readingProvider.value || provider;
       const reply = fields.replyProvider.value || provider;
-      const model = value => value === "custom" || value === "hunyuan";
+      const model = value => value === "custom";
       fields.draftStyle.disabled = !model(provider) && !model(reply);
       fields.replyContext.disabled = !model(reply);
       fields.backTarget.disabled = !fields.backTranslate.checked;
@@ -1140,7 +1140,12 @@
         post.closest('[role="dialog"]') === dialog && !post.parentElement.closest('article') &&
         !post.closest('[data-testid="quoteTweet"]') && !post.contains(editor) &&
         (post.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING));
-      return posts.length === 1 ? posts[0] : null;
+      if (posts.length === 1) return posts[0];
+      // Keep ambiguous replies on their configured provider without sharing a guessed parent.
+      const hasParentText = [...dialog.querySelectorAll('[data-testid="tweetText"]')].some(node =>
+        !node.closest('[data-testid="quoteTweet"], [role="link"]') &&
+        (node.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return posts.length || hasParentText ? dialog : null;
     }
     const id = location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1];
     const column = editor.closest('[data-testid="primaryColumn"]');
@@ -1148,11 +1153,12 @@
     const post = column.querySelector(`article[data-xink-post="${id}"]`);
     const cell = post?.closest('[data-testid="cellInnerDiv"]') || post;
     const next = cell?.nextElementSibling;
-    return next?.contains(editor) && !next.querySelector("article") && next.querySelector('[data-testid="tweetButtonInline"]') ? post : null;
+    if (next?.contains(editor) && !next.querySelector("article") && next.querySelector('[data-testid="tweetButtonInline"]')) return post;
+    return column.querySelector('[data-testid="tweetButtonInline"]') ? column : null;
   }
 
   function parentBody(parent) {
-    if (!parent || parent.hasAttribute("data-x2img-folded")) return null;
+    if (!parent?.matches("article") || parent.hasAttribute("data-x2img-folded")) return null;
     return [...parent.querySelectorAll('[data-testid="tweetText"]')].find(node =>
       node.closest("article") === parent && !node.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], div[role="link"]'));
   }
@@ -1173,16 +1179,24 @@
     if (!parent || !config.smartReply) return "";
     const body = parentBody(parent);
     const tag = body?.lang.toLowerCase() || "";
-    const code = tag.split("-")[0] || draftLanguage(body?.textContent || "");
-    if (code === "zh") return /-(hant|hk|tw|mo)\b/.test(tag) ? "zh-Hant" : "zh-Hans";
+    let code = tag.split("-")[0];
+    if (code === "in") code = "id";
+    if (!code || ["und", "qme", "zxx"].includes(code)) code = draftLanguage(body?.textContent || "");
+    if (code === "zh") return reading.sameLanguage({ lang: tag.startsWith("zh") ? tag : "zh" }, body.textContent, "zh-Hans") ? "zh-Hans" : "zh-Hant";
     return Object.hasOwn(languages, code) ? code : "";
   }
 
   const latinLanguages = new Set(["en", "de", "es", "fr", "it", "pt", "id", "vi"]);
+  function sameScriptLanguage(text, target) {
+    const source = draftLanguage(text);
+    if (source === "zh") return reading.sameLanguage({ lang: "zh" }, text, target);
+    return source === target;
+  }
+
   function draftTarget(parent, text) {
     const base = parent && config.replyTarget || config.target;
     const matched = replyLanguage(parent);
-    if (matched) return matched;
+    if (matched && !sameScriptLanguage(text, matched)) return matched;
     if (!config.reverseTarget) return base;
     const other = base === config.reverseTarget ? config.target : config.reverseTarget;
     const source = draftLanguage(text);
@@ -1190,16 +1204,23 @@
     return matches(base) && !matches(other) ? other : base;
   }
 
-  async function resolveDirection(parent, text, target, signal) {
+  async function resolveDirection(parent, text, target, signal, automatic) {
     const other = target === config.reverseTarget ? config.target : config.reverseTarget;
-    if (!latinLanguages.has(target) || !latinLanguages.has(other) || replyLanguage(parent)) return target;
+    const smart = replyLanguage(parent);
+    if (automatic && smart && sameScriptLanguage(text, smart)) return "";
+    if (draftLanguage(text) !== "latin" || !latinLanguages.has(target) || (!smart && !latinLanguages.has(other))) return target;
     const detector = (typeof unsafeWindow === "undefined" ? window : unsafeWindow).LanguageDetector;
     try {
       if (!detector || await detector.availability() !== "available") return target;
       const instance = await detector.create({ signal });
       try {
         const [guess] = await instance.detect(text, { signal });
-        if (guess?.confidence >= 0.6 && guess.detectedLanguage === target) return other;
+        if (guess?.confidence >= 0.6 && guess.detectedLanguage === target) {
+          if (smart && automatic) return "";
+          const fallback = parent && config.replyTarget || config.target;
+          if (smart && fallback !== target) return fallback;
+          return other || "";
+        }
       } finally { instance.destroy(); }
     } catch { /* The browser may not have an installed language detector. */ }
     return target;
@@ -1451,21 +1472,29 @@
       const before = readDraft(editor);
       const original = undo?.original ?? before;
       const parent = replyParent(editor);
-      const parentId = parent?.dataset.xinkPost;
+      const parentId = parent?.querySelector('a[href*="/status/"] time')?.closest("a").pathname || parent?.dataset.xinkPost;
+      const parentText = parentBody(parent)?.textContent;
       const scene = parent ? "reply" : "post";
       const { provider, origin, endpoint, model, revision } = parent ? config.reply : config;
-      const canRewrite = provider === "custom" || provider === "hunyuan";
-      const infer = !target && !manualTarget && !revert && config.reverseTarget;
+      const canRewrite = provider === "custom";
+      const infer = !target && !manualTarget && !revert && (config.reverseTarget || replyLanguage(parent));
       target ||= manualTarget || draftTarget(parent, original);
-      const context = parent && config.replyContext && canRewrite ? parentBody(parent)?.textContent.trim().slice(0, 1200) : "";
+      const context = parent && config.replyContext && canRewrite ? parentText?.trim().slice(0, 1200) : "";
       if (!revert && prepared === undefined && !protect(original, target).hasWords) return;
       const job = { scene, provider, origin, endpoint, model, revision, target, automatic, manualTarget: target === manualTarget };
       const controller = new AbortController();
       pending = controller;
       autoRequest = automatic;
       const { signal } = controller;
-      const valid = () => !signal.aborted && editor.isConnected && host.isConnected && !composing &&
-        readDraft(editor) === before && replyParent(editor) === parent && parent?.dataset.xinkPost === parentId;
+      const valid = () => {
+        if (signal.aborted || !editor.isConnected || !host.isConnected || composing || readDraft(editor) !== before) return false;
+        const currentId = parent?.querySelector('a[href*="/status/"] time')?.closest("a").pathname || parent?.dataset.xinkPost;
+        if (replyParent(editor) === parent && currentId === parentId && parentBody(parent)?.textContent === parentText) return true;
+        controller.abort();
+        dismissPreview();
+        if (!automatic) notify("回复对象已变化，请重新翻译");
+        return false;
+      };
       function showPreview(text) {
         dismissPreview();
         const title = revert ? "原文" : `${languages[target]}译文`;
@@ -1522,8 +1551,12 @@
         let result = prepared ?? original;
         if (!revert && prepared === undefined) {
           if (infer) {
-            target = await resolveDirection(parent, original, target, signal);
+            target = await resolveDirection(parent, original, target, signal, automatic);
             if (!valid()) return;
+            if (!target || (replyLanguage(parent) && sameScriptLanguage(original, target))) {
+              if (!automatic) notify("草稿已是目标语言，可用箭头选择其他语言");
+              return;
+            }
             job.target = target;
           }
           result = await translateText(original, protect(original, target), { ...job, context },
@@ -1531,7 +1564,7 @@
           if (!valid()) return;
           if (automatic && result.trim() === original.trim()) return;
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
-          if (previewOnly || config.backTranslate || automatic || needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
+          if (context || previewOnly || config.backTranslate || automatic || needsPreview(editor, result) || original.split("\n").length !== result.split("\n").length) {
             showPreview(result);
             return;
           }
@@ -1660,7 +1693,7 @@
         ? await localTranslate(protectedText.masked, target, shared, report, from)
         : await cloudRequest({ ...job, text: protectedText.masked }, shared);
       return protectedText.restore(output);
-    }, false, status);
+    }, job.operation === "shorten" || job.operation === "polish", status);
   }
 
   const summaryCache = createResultCache(50);
@@ -1826,7 +1859,9 @@
         [label("长文阈值", "Long post threshold"), summary.threshold],
         [label("智能过滤", "Smart filtering"), filter.enabled ? label(`每日最多 ${filter.limit} 次`, `${filter.limit} requests/day`) : off],
       ] : [
-        [label("翻译源", "Provider"), label(providers, englishProviders)[config.provider]],
+        [label("发帖翻译源", "Post provider"), label(providers, englishProviders)[config.provider]],
+        [label("回复翻译源", "Reply provider"), label(providers, englishProviders)[config.reply.provider]],
+        [label("阅读与图卡翻译源", "Reading and cards"), label(providers, englishProviders)[reading.provider]],
         [label("自动翻译贴文", "Auto-translate posts"), reading.enabled ? names[reading.target] : off],
         [label("发帖翻译", "Drafts"), config.enabled ? names[config.target] : off],
         [label("自动翻译草稿", "Auto-translate drafts"), config.autoTranslate ? label("开启", "On") : off],
