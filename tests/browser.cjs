@@ -620,6 +620,7 @@ for (const extension of [false, true]) {
     await selection.waitFor({ state: 'detached' });
     await checkReadingObserver(0);
     const star = page.locator('[data-x2img-summary]');
+    const aiReply = page.locator('button[data-xink-reply]');
     const result = page.locator('[data-x2img-result]');
     await star.click({ button: 'right' });
     await result.locator('textarea').waitFor();
@@ -648,8 +649,9 @@ for (const extension of [false, true]) {
     assert.match((await jobs())[6].messages[0].content, /礼貌质疑/);
     await result.locator('[data-tab=question]').click();
     await result.getByText(/问：How/).waitFor();
-    await result.locator('[data-tab=reply]').click();
+    await aiReply.click();
     await result.getByText('Result 7').waitFor();
+    assert.equal(await result.count(), 1);
     assert.equal((await jobs()).length, 7);
     await page.evaluate(() => {
       window.submits = 0;
@@ -708,6 +710,57 @@ for (const extension of [false, true]) {
     await translate.click();
     await translated.getByText('本地译词').waitFor();
     assert.equal((await jobs()).length, 7);
+
+    // A short post goes straight to a single draft request, even when the
+    // summary itself would have required confirmation.
+    await source.evaluate(node => {
+      node.lang = 'zh';
+      node.textContent = '這個功能很好用';
+      window.otherPost = false;
+    });
+    await translated.waitFor({ state: 'detached' });
+    assert.equal(await aiReply.getAttribute('aria-label'), 'AI 回复');
+    if (extension) {
+      // Leave only a narrow gap beside X's own controls, including a nested share button.
+      const fits = await aiReply.evaluate(button => {
+        const bar = button.closest('[role=group]');
+        bar.style.width = '236px';
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;flex:0 0 180px';
+        bar.prepend(actions);
+        actions.append(bar.querySelector('[data-testid=reply]'), bar.querySelector('[data-testid=share]'));
+        X2IMG.injectAll();
+        return bar.scrollWidth === bar.clientWidth && button.getBoundingClientRect().right <= bar.getBoundingClientRect().right;
+      });
+      assert.ok(fits, 'the AI reply button must stay within the mobile action bar');
+    }
+    await aiReply.evaluate(button => button.click());
+    assert.equal(await result.count(), 0);
+    await aiReply.press('Enter');
+    await result.locator('[data-output]').filter({ hasText: 'Result 8' }).waitFor();
+    assert.equal(await result.locator('nav').isVisible(), false);
+    assert.equal(await result.locator('[name=language]').inputValue(), 'zh-Hant');
+    assert.equal(await aiReply.getAttribute('aria-expanded'), 'true');
+    assert.equal(await aiReply.getAttribute('aria-busy'), 'false');
+    assert.equal(await replyEditor.count(), 0);
+    const requests = await jobs();
+    assert.equal(requests.length, 8);
+    assert.match(requests[7].messages[0].content, /友好自然的繁体中文回复草稿/);
+    assert.deepEqual(JSON.parse(requests[7].messages[1].content), { post: '這個功能很好用' });
+    await result.locator('[name=language]').selectOption('en');
+    await result.locator('[name=tone]').selectOption('witty');
+    await result.locator('[data-generate]').click();
+    await result.getByText('Result 9').waitFor();
+    assert.match((await jobs())[8].messages[0].content, /轻松幽默的英语回复草稿/);
+    await result.locator('[data-fill]').click();
+    await replyEditor.filter({ hasText: 'Result 9' }).waitFor();
+    assert.equal(await page.evaluate(() => window.submits), 0);
+    await page.evaluate(() => document.querySelector('#reply-dialog').remove());
+    await result.locator('[data-generate]').press('Escape');
+    await result.waitFor({ state: 'detached' });
+    assert.ok(await aiReply.evaluate(button => document.activeElement === button));
+    assert.equal(await aiReply.getAttribute('aria-expanded'), 'false');
+
     options = await openAI();
     assert.equal(await options.locator('#model').inputValue(), 'model-a');
     assert.equal(await options.locator('[name=customKey]').inputValue(), '');

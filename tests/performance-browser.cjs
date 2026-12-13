@@ -83,10 +83,15 @@ test('timeline work follows content changes, yields between batches and releases
   assert.equal(media.updated, media.text + ' updated');
   await page.evaluate(() => {
     const first = document.querySelector('article');
+    first.querySelector('[data-xink-reply]').remove();
+  });
+  await page.waitForSelector('article:first-child [data-xink-reply][data-tweet-id="1000"]');
+  await page.evaluate(() => {
+    const first = document.querySelector('article');
     first.querySelector('[data-xink-translate]').remove();
     first.querySelector('[data-x2img-filter]').remove();
   });
-  await page.waitForFunction(() => ['data-xink-translate', 'data-x2img-filter', 'data-x2img-summary'].every(
+  await page.waitForFunction(() => ['data-xink-translate', 'data-x2img-filter', 'data-x2img-summary', 'data-xink-reply'].every(
     key => document.querySelector('article').querySelectorAll(`[${key}]`).length === 1));
   const beforeHide = await page.evaluate(() => calls.timelinePost);
   await page.evaluate(() => {
@@ -105,6 +110,7 @@ test('timeline work follows content changes, yields between batches and releases
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await page.waitForSelector('[data-xink-post="9999"] [data-x2img-download][data-tweet-id="9999"]');
+  assert.equal(await page.locator('[data-xink-post="9999"] [data-xink-reply]').getAttribute('data-tweet-id'), '9999');
   await page.waitForFunction(() => X2IMG.readingRows.size === 32);
   assert.equal(await page.locator('[data-xink-read="9999"]').count(), 1);
   assert.equal(await page.evaluate(() => {

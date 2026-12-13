@@ -1,7 +1,7 @@
 // Runs in the isolated extension world or the userscript sandbox.
 function initSummaries(options) {
   "use strict";
-  const { cloudRequest, openSettings, weightedLength, notify, cache, fillReply, ui, englishLanguages } = options;
+  const { cloudRequest, openSettings, weightedLength, notify, cache, fillReply, postLanguage, ui, englishLanguages } = options;
   const { summaryModes, replyTones, languages } = X2Translation;
   const active = new Map();
   let config;
@@ -62,10 +62,15 @@ function initSummaries(options) {
   function paint(button, busy, expanded) {
     button.setAttribute("aria-busy", String(busy));
     button.setAttribute("aria-expanded", String(expanded));
-    const count = button.dataset.xinkThread?.split(",").length;
-    const title = count ? ui(`总结作者线程（${count} 条）`, `Summarize thread (${count} posts)`) :
-      ui("AI 总结 · 右键追问或拟回复", "Summarize · Right-click to ask or draft a reply");
-    button.title = busy ? ui("取消总结", "Cancel summary") : expanded ? ui("收起总结", "Hide summary") : title;
+    if (button.hasAttribute("data-xink-reply")) {
+      button.title = busy ? ui("取消 AI 回复", "Cancel AI reply") :
+        expanded ? ui("收起 AI 回复", "Hide AI reply") : ui("AI 回复", "Draft AI reply");
+    } else {
+      const count = button.dataset.xinkThread?.split(",").length;
+      const title = count ? ui(`总结作者线程（${count} 条）`, `Summarize thread (${count} posts)`) :
+        ui("AI 总结 · 右键追问或拟回复", "Summarize · Right-click to ask or draft a reply");
+      button.title = busy ? ui("取消总结", "Cancel summary") : expanded ? ui("收起总结", "Hide summary") : title;
+    }
     button.setAttribute("aria-label", button.title);
   }
 
@@ -77,6 +82,7 @@ function initSummaries(options) {
     state.panel?.remove();
     active.delete(button);
     paint(button, false, false);
+    if (state.replyButton) paint(state.replyButton, false, false);
     if (!active.size) observer.disconnect();
   }
 
@@ -130,16 +136,15 @@ function initSummaries(options) {
     const transcript = root.querySelector("[data-history]");
     let draft = "";
     let answer = "";
-    let currentTab = "";
     const tones = ui(replyTones, { friendly: "Friendly", professional: "Professional", curious: "Curious", witty: "Witty", critical: "Critical" });
     for (const [value, name] of Object.entries(tones)) tone.add(new Option(name, value));
     for (const [value, name] of Object.entries(ui(languages, englishLanguages))) language.add(new Option(name, value));
-    const lang = state.source.lang.split("-")[0];
-    language.value = Object.hasOwn(languages, lang) ? lang : config.target;
+    language.value = postLanguage(state.source) || config.target;
     function busy(value) {
       stop.hidden = !value;
       for (const el of [question, tone, language, ask, generate]) el.disabled = value;
       output.setAttribute("aria-busy", String(value));
+      if (state.replyButton) paint(state.replyButton, state.tab === "reply" && value, state.tab === "reply");
     }
     function cancel() {
       state.assistant?.abort();
@@ -147,20 +152,21 @@ function initSummaries(options) {
       busy(false);
     }
     function showResult() {
-      const reply = currentTab === "reply";
+      const reply = state.tab === "reply";
       const result = reply ? draft : answer;
-      output.hidden = copy.hidden = !currentTab || !result;
+      output.hidden = copy.hidden = !state.tab || !result;
       fill.hidden = output.hidden || !reply;
       output.textContent = reply ? draft : answer ? `${ui("问：", "Q: ")}${history.at(-1)[0]}\n\n${answer}` : "";
-      transcript.hidden = currentTab !== "question" || history.length < 2;
+      transcript.hidden = state.tab !== "question" || history.length < 2;
     }
-    function tab(name) {
+    function tab(name, startReply = false) {
+      state.tab = name;
       cancel();
-      currentTab = name;
       for (const tab of root.querySelectorAll("[data-tab]")) tab.setAttribute("aria-pressed", String(tab.dataset.tab === name));
       for (const pane of root.querySelectorAll("[data-pane]")) pane.hidden = pane.dataset.pane !== name;
       showResult();
       if (name === "question") question.focus({ preventScroll: true });
+      if (startReply && !draft) run("reply");
     }
     for (const control of root.querySelectorAll("[data-tab]")) {
       control.onclick = event => {
@@ -168,12 +174,12 @@ function initSummaries(options) {
       };
     }
     stop.onclick = () => { cancel(); showResult(); };
-    async function run(event) {
-      if (!event.isTrusted || state.assistant || state.controller.signal.aborted) return;
-      const reply = event.currentTarget === generate;
+    async function run(type) {
+      if (state.tab !== type || state.assistant || state.controller.signal.aborted) return;
+      const reply = type === "reply";
       const value = question.value.trim();
       if (!reply && !value) return question.focus();
-      const job = { ...config, text: state.text, type: reply ? "reply" : "question" };
+      const job = { ...config, text: state.text, type };
       if (reply) {
         job.tone = tone.value;
         job.target = language.value;
@@ -201,6 +207,7 @@ function initSummaries(options) {
         if (reply) {
           draft = result;
           generate.textContent = ui("重新生成", "Regenerate");
+          generate.classList.remove("primary");
         } else {
           if (answer) {
             const turn = document.createElement("p");
@@ -223,19 +230,20 @@ function initSummaries(options) {
         }
       }
     }
-    ask.onclick = generate.onclick = run;
+    ask.onclick = event => { if (event.isTrusted) run("question"); };
+    generate.onclick = event => { if (event.isTrusted) run("reply"); };
     question.onkeydown = event => {
-      if (event.key !== "Enter" || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
+      if (!event.isTrusted || event.key !== "Enter" || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      run(event);
+      run("question");
     };
     copy.onclick = async event => {
       if (!event.isTrusted) return;
-      try { await navigator.clipboard.writeText(currentTab === "reply" ? draft : answer); notify(ui("已复制", "Copied")); }
+      try { await navigator.clipboard.writeText(state.tab === "reply" ? draft : answer); notify(ui("已复制", "Copied")); }
       catch { notify(ui("复制失败，请手动选择文字复制", "Select the text to copy it manually")); }
     };
     fill.onclick = async event => {
-      if (!event.isTrusted || !draft || currentTab !== "reply" || fill.hidden || state.controller.signal.aborted) return;
+      if (!event.isTrusted || !draft || state.tab !== "reply" || fill.hidden || state.controller.signal.aborted) return;
       fill.disabled = true;
       try { await fillReply(button, draft, state.controller.signal); }
       catch (error) { if (!state.controller.signal.aborted) notify(error.message); }
@@ -273,6 +281,11 @@ function initSummaries(options) {
         :is(nav,section) button,select,textarea{box-sizing:border-box;color:inherit;background:transparent;border:1px solid #8395a688;
           font:600 14px/1.4 TwitterChirp,system-ui,sans-serif;border-radius:24px;padding:6px 12px;max-width:100%;min-height:38px}
         select{cursor:pointer;padding:6px 8px;border-radius:10px}option{color:CanvasText;background:Canvas}
+        [data-pane=reply] select{min-width:0;field-sizing:content}
+        @media(max-width:480px){
+          [data-pane=reply] select{flex:auto;padding-inline:4px}
+          [data-pane=reply] button{flex:auto;padding-inline:6px}
+        }
         textarea{resize:vertical;width:100%;font-size:16px;font-weight:400;border-radius:12px;padding:10px}
         button[aria-pressed=true]{background:#1d9bf014;color:var(--xink-link);border-color:var(--xink-link)}
         button.primary,button.primary:enabled:hover{color:var(--xink-paper);background:var(--xink-ink);border-color:transparent}
@@ -286,26 +299,30 @@ function initSummaries(options) {
       </style>
       <header><strong>${ui("AI 阅读", "AI assistant")}</strong><span></span></header>
       <nav aria-label="${ui("总结模式", "Summary mode")}"></nav><div dir="auto" role="status" hidden></div>
-      <section><button data-tab="question">${ui("追问", "Ask")}</button><button data-tab="reply">${ui("拟回复", "Draft reply")}</button></section>
+      <section data-tabs><button data-tab="question">${ui("追问", "Ask")}</button><button data-tab="reply">${ui("拟回复", "Draft reply")}</button></section>
       <details data-history hidden><summary>${ui("先前的问答", "Earlier questions")}</summary></details>
       <section data-pane="question" hidden><textarea rows="2" maxlength="500" aria-label="${ui("追问内容", "Question")}" placeholder="${ui("关于原帖，你想了解什么？Ctrl / ⌘ + Enter 发送", "Ask about this post. Ctrl / ⌘ + Enter to send.")}"></textarea>
         <button class="primary" data-ask>${ui("发送追问", "Send question")}</button></section>
-      <section data-pane="reply" hidden><select name="tone" aria-label="${ui("回复语气", "Tone")}"></select>
+      <section data-pane="reply" tabindex="-1" aria-label="${ui("AI 回复", "AI reply")}" hidden><select name="tone" aria-label="${ui("回复语气", "Tone")}"></select>
         <select name="language" aria-label="${ui("回复语言", "Reply language")}"></select><button class="primary" data-generate>${ui("生成回复", "Generate reply")}</button></section>
       <div data-output dir="auto" role="status" hidden></div>
       <section><button data-stop hidden>${ui("停止生成", "Stop")}</button><button data-copy hidden>${ui("复制", "Copy")}</button>
         <button data-fill class="primary" hidden>${ui("填入回复框", "Insert in reply")}</button></section>`;
+    function dismiss() {
+      close(button);
+      state.trigger.focus({ preventScroll: true });
+    }
     panel.addEventListener("click", (event) => event.stopPropagation());
     panel.addEventListener("keydown", event => {
       event.stopPropagation();
       if (event.key === "Escape" && !event.isComposing) {
         event.preventDefault();
-        close(button);
-        button.focus({ preventScroll: true });
+        dismiss();
       }
     });
-    if (state.thread) root.querySelector("strong").textContent = ui(`线程总结 · ${state.thread.length} 条`, `Thread · ${state.thread.length} posts`);
-    else if (!state.direct) root.querySelector("strong").textContent = ui("AI 总结", "AI summary");
+    const heading = root.querySelector("strong");
+    if (state.thread) heading.textContent = ui(`线程总结 · ${state.thread.length} 条`, `Thread · ${state.thread.length} posts`);
+    else if (state.entry === "summary") heading.textContent = ui("AI 总结", "AI summary");
     const body = root.querySelector("div");
     let summaryText = "";
     // Lucide copy, refresh-cw, chevron-up and x.
@@ -324,8 +341,8 @@ function initSummaries(options) {
       catch { notify(ui("复制失败，请手动选择摘要复制", "Select the summary to copy it manually")); }
     });
     const retry = action(ui("重新生成", "Regenerate"), "M3 12a9 9 0 0 1 9-9 9 9 0 0 1 6.74 3.03L21 9m0-6v6h-6m6 3a9 9 0 0 1-9 9 9 9 0 0 1-6.74-3.03L3 15m6 0H3v6", () => runSummary(button, state, state.mode, true));
-    const collapse = action(ui("收起总结", "Hide summary"), "m18 15-6-6-6 6", () => close(button));
-    const cancel = action(ui("取消总结", "Cancel summary"), "M6 6l12 12M18 6 6 18", () => close(button));
+    const collapse = action(ui("收起总结", "Hide summary"), "m18 15-6-6-6 6", dismiss);
+    const cancel = action(ui("取消总结", "Cancel summary"), "M6 6l12 12M18 6 6 18", dismiss);
     copy.hidden = retry.hidden = cancel.hidden = true;
     const nav = root.querySelector("nav");
     const modes = ui(summaryModes, { sentence: "One sentence", points: "Key points", detailed: "Detailed" });
@@ -356,10 +373,34 @@ function initSummaries(options) {
     }
     if (source.dataset.x2imgSource === "article") source.before(panel);
     else source.after(panel);
-    Object.assign(state, { panel, source, original: source.textContent, body });
+    Object.assign(state, { panel, source, original: source.textContent, body, display });
     if (state.thread) root.querySelector("[data-tab=reply]").hidden = true;
-    state.tab = setupAssistant(root, button, state);
-    return display;
+    const tab = setupAssistant(root, button, state);
+    const tabs = root.querySelector("[data-tabs]");
+    const replyPane = root.querySelector("[data-pane=reply]");
+    // The shortcut starts with just the draft controls. Opening the star later
+    // reveals the other actions in this same panel, keeping the draft in memory.
+    function replyOnly(value) {
+      nav.hidden = tabs.hidden = value;
+      heading.textContent = value ? ui("AI 回复", "AI reply") : ui("AI 阅读", "AI assistant");
+      collapse.title = value ? ui("收起 AI 回复", "Hide AI reply") : ui("收起总结", "Hide summary");
+      collapse.setAttribute("aria-label", collapse.title);
+    }
+    return function activate(entry, initial = false) {
+      if (entry === "reply") {
+        if (state.tab === "reply") return nav.hidden ? close(button) : tab("");
+        if (initial) replyOnly(true);
+        tab("reply", true);
+        replyPane.focus({ preventScroll: true });
+        (nav.hidden ? panel : replyPane).scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (!initial && entry === "summary" && !nav.hidden) return close(button);
+      if (nav.hidden) replyOnly(false);
+      if (!state.busy) paint(button, false, true);
+      if (entry === "question") tab("question");
+      else runSummary(button, state, config.mode);
+    };
   }
 
   function postText(posts) {
@@ -407,7 +448,7 @@ function initSummaries(options) {
       }, preview.update, mode);
       if (signal.aborted) return;
       if (!result) {
-        if (!state.mode && !state.direct) close(button);
+        if (!state.mode && state.entry === "summary") close(button);
         return;
       }
       if (state.mode !== mode) state.key = null;
@@ -422,20 +463,39 @@ function initSummaries(options) {
     }
   }
 
-  async function summarize(button, direct = false) {
-    if (!config?.enabled) return;
+  async function openAssistant(trigger, entry) {
+    const tools = trigger.closest("[data-x2img-tools]");
+    if (!config?.enabled || !tools) return;
+    const article = tools.closest('article[data-testid="tweet"]');
+    if (!article || article.hasAttribute("data-x2img-folded") || article.dataset.xinkPost !== trigger.dataset.tweetId) return;
+    // The star owns the full-text bridge and keys the shared single-post panel.
+    const button = entry === "reply" ? tools.querySelector("button[data-x2img-summary]") : trigger;
+    if (!button || button.dataset.tweetId !== trigger.dataset.tweetId) return;
     if (!config.endpoint) return openSettings();
+    const replyButton = button.dataset.xinkThread ? null : tools.querySelector("button[data-xink-reply]");
     const previous = active.get(button);
-    if (previous) return direct ? previous.tab?.("question") : close(button);
-    const article = button.closest('article[data-testid="tweet"]');
-    if (!article) return;
-    const state = { direct, controller: new AbortController() };
+    if (previous) {
+      previous.replyButton = replyButton;
+      if (previous.activate) {
+        previous.trigger = trigger;
+        return previous.activate(entry);
+      }
+      // Reading a collapsed post can take a moment. Reuse the pending read
+      // when switching actions, or cancel it on a second click.
+      if (previous.entry === entry) return close(button);
+      paint(previous.trigger, false, false);
+      previous.trigger = trigger;
+      previous.entry = entry;
+      paint(trigger, true, false);
+      return;
+    }
+    const state = { entry, replyButton, trigger, controller: new AbortController() };
     const { signal } = state.controller;
     if (!active.size) {
       observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-x2img-folded"] });
     }
     active.set(button, state);
-    paint(button, true, false);
+    paint(trigger, true, false);
     try {
       const ids = button.dataset.xinkThread?.split(",");
       state.thread = ids;
@@ -449,8 +509,8 @@ function initSummaries(options) {
       const posts = await Promise.all(controls.map((control) => readPost(control, signal)));
       signal.throwIfAborted();
       const source = article.querySelector("[data-x2img-source]");
-      if (posts.some((post) => post.truncated)) throw new Error("正文仍有折叠，请打开贴文详情再总结");
-      if (posts.some((post) => !post.text?.trim()) || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
+      if (posts.some((post) => post.truncated)) throw new Error(ui("正文仍有折叠，请打开贴文详情再试", "Open the full post and try again."));
+      if (posts.some((post) => !post.text?.trim()) || !source || !article.contains(button)) throw new Error(ui("未读到贴文正文，请重试", "Could not read the post. Try again."));
       if (ids) {
         state.threadSources = controls.map((control) => {
           const node = control.closest('article')?.querySelector('[data-x2img-source]');
@@ -460,24 +520,21 @@ function initSummaries(options) {
       }
       state.posts = posts;
       state.text = postText(posts);
-      state.display = showPanel(button, state, source);
-      if (direct) {
-        paint(button, false, true);
-        state.tab("question");
-      } else await runSummary(button, state, config.mode);
+      state.activate = showPanel(button, state, source);
+      state.activate(state.entry, true);
     } catch (err) {
       if (signal.aborted) return;
       close(button);
-      notify(err.message || "读取失败，请重试");
+      notify(err.message || ui("读取失败，请重试", "Could not read the post. Try again."));
     }
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("button[data-x2img-summary], button[data-xink-thread]");
+    const button = event.target.closest?.("button[data-x2img-summary], button[data-xink-thread], button[data-xink-reply]");
     if (!button || !event.isTrusted) return;
     event.preventDefault();
     event.stopPropagation();
-    summarize(button);
+    openAssistant(button, button.hasAttribute("data-xink-reply") ? "reply" : "summary");
   }, true);
 
   document.addEventListener("contextmenu", event => {
@@ -485,7 +542,7 @@ function initSummaries(options) {
     if (!button || !event.isTrusted || !config?.enabled) return;
     event.preventDefault();
     event.stopPropagation();
-    summarize(button, true);
+    openAssistant(button, "question");
   }, true);
 
   function configure(next) {

@@ -33,7 +33,9 @@ Use X bookmarks to save posts. The funnel’s Copy and export action supports pl
 
 Translate a post or select a passage and click Translate. Add selected terms to your reading language glossary. Translation settings let you manage shared and language-specific terms and import or export them as JSON. Automatic translation is off by default.
 
-Choose a one-sentence summary, key points or a detailed summary. Right-click the sparkles to go straight to questions or reply drafting. Ctrl / ⌘ + Enter sends your question with the post and up to three recent exchanges. Pick a tone and language, then copy the draft or fill the empty reply field and publish it yourself.
+Click **Draft AI reply** (the speech bubble with a sparkle) to send the post, tone and language directly to the summary model. Charges may apply. The draft defaults to the post’s language. Adjust the tone or language and regenerate, then copy the draft or insert it into the empty reply box. Review and publish it yourself.
+
+Choose a one-sentence summary, key points or a detailed summary. Right-click the sparkles to ask a question or choose the tone and language before drafting a reply. Ctrl / ⌘ + Enter sends your question with the post and up to three recent exchanges.
 
 Choose separate providers for posts, replies and reading in Translation. Replies and reading follow the post provider by default. Selections and cards use the reading provider. Ambiguous replies use the reply provider without context. Unrecognized reply forms use post settings. Manual language choices for replies or two-way translation apply to the current draft only.
 

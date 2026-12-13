@@ -3,10 +3,10 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.35.1
-// @description  贴文导出、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
-// @description:en Export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
-// @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
+// @version      0.36.0
+// @description  贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
+// @description:en Draft AI replies, export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
+// @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @author       Kale
 // @homepageURL  https://github.com/icekale/x-to-img
 // @supportURL   https://github.com/icekale/x-to-img/issues
@@ -117,30 +117,37 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     @media(max-width:520px){${dialogs}{border-radius:0;}#xink-card-editor{width:100vw;}}
     @media(prefers-reduced-motion:reduce){
       #x2img-toast,#x2img-spot,#x2img-spot .bandbox,#x2img-spot .grip{transition:none!important;}
-      [data-x2img-tools] button svg{animation:none!important;}
+      [data-x2img-tools] button svg,[data-xink-reply] .spark{animation:none!important;}
     }
     [data-x2img-tools]{display:inline-flex;align-items:center;align-self:center;vertical-align:middle;flex:0 0 auto;line-height:0;}
     [data-x2img-action],[data-x2img-download]{display:flex;align-items:center;justify-content:center;width:34.75px;height:34.75px;margin:0;line-height:0;flex:0 0 auto;}
     [data-x2img-tools] button,button[data-x2img-filter]{box-sizing:border-box;flex:none;width:34.75px;height:34.75px;margin:0;border:0;padding:0;background:transparent;border-radius:999px;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;}
     [data-x2img-tools] button svg{width:18.75px;height:18.75px;display:block;}
+    @media(max-width:600px){
+      [role=group]:has(> [data-x2img-tools]){flex-wrap:wrap;}
+      [role=group] > [data-x2img-tools]{max-width:100%;flex-wrap:wrap;justify-content:flex-end;}
+    }
     @media(max-width:480px){
       [data-x2img-tools] :is([data-x2img-action],[data-x2img-download],button),button[data-x2img-filter]{width:27px;height:34px;}
       [data-x2img-tools] button svg{width:17px;height:17px;}
       [data-x2img-tools]{max-width:42vw;flex-wrap:wrap;justify-content:flex-end;row-gap:2px}
+      [role=group] > [data-x2img-tools]{flex-grow:1;column-gap:5px;}
     }
     [data-x2img-tools] button:hover{background:rgba(29,155,240,.1);color:rgb(29,155,240);}
     [data-x2img-tools] button:focus-visible,button[data-x2img-filter]:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
     [data-x2img-tools] button[data-busy="1"]{cursor:wait;opacity:.75;}
     [data-x2img-tools] .x2img-spin{transform-origin:center;animation:x2img-rot .7s linear infinite;}
-    html:not([data-x2img-summaries]) :is([data-x2img-summary],[data-xink-thread]){display:none;}
+    html:not([data-x2img-summaries]) :is([data-x2img-summary],[data-xink-reply],[data-xink-thread]){display:none;}
     html:not([data-xink-manual]) [data-x2img-tools] [data-xink-translate]{display:none;}
     [data-x2img-tools] [data-xink-translate]{order:2;}
     [data-xink-translate][aria-busy="true"]{color:#1d9bf0!important;}
     [data-xink-translate][aria-busy="true"] svg{animation:x2img-rot .85s linear infinite;}
-    [data-x2img-tools] [data-xink-thread]{order:4;width:auto;padding:0 6px;gap:3px;font:600 13px/1 TwitterChirp,sans-serif;white-space:nowrap;}
-    [data-x2img-tools] [data-x2img-summary]{order:3;flex:none;cursor:pointer;}
-    [data-x2img-summary]:is([aria-expanded="true"],[aria-busy="true"]){color:#1d9bf0!important;}
+    [data-x2img-tools] [data-x2img-summary]{order:3;}
+    [data-x2img-tools] [data-xink-reply]{order:4;}
+    [data-x2img-tools] [data-xink-thread]{order:5;width:auto;padding:0 6px;gap:3px;font:600 13px/1 TwitterChirp,sans-serif;white-space:nowrap;}
+    :is([data-x2img-summary],[data-xink-reply]):is([aria-expanded="true"],[aria-busy="true"]){color:#1d9bf0!important;}
     [data-x2img-summary][aria-busy="true"] svg{animation:x2img-rot .85s linear infinite;}
+    [data-xink-reply][aria-busy="true"] .spark{animation:x2img-rot 1.5s linear infinite;transform-box:fill-box;transform-origin:center;}
     @keyframes x2img-rot{to{transform:rotate(360deg);}}
     #x2img-toast,[data-x2img-notice]{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;box-sizing:border-box;width:max-content;max-width:min(460px,calc(100vw - 24px));overflow-wrap:anywhere;padding:10px 16px;border-radius:16px;background:var(--xink-ink,#0f1419);color:var(--xink-paper,#fff);font:600 14px/1.45 TwitterChirp,-apple-system,"PingFang SC",sans-serif;box-shadow:0 3px 16px #0002;}
     #x2img-toast{transform:translate(-50%,12px);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;}
@@ -2268,14 +2275,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const existing = [...article.querySelectorAll("[data-x2img-tools]")].filter(node => ownedByArticle(node, article));
     let tools = existing.shift();
     for (const duplicate of existing) duplicate.remove();
-    const inside = anchor.matches('[role="group"]') && !findShareButton(article);
-    if (tools && (inside ? tools.parentElement === anchor : tools.previousElementSibling === anchor)) return tools;
+    // X can nest Share and Bookmark in one cell. Keep our tools together at
+    // the action-row level so they can wrap without splitting that cell.
+    const group = anchor.closest('[role="group"]');
+    const inside = group && article.contains(group);
+    if (tools && (inside ? tools.parentElement === group : tools.previousElementSibling === anchor)) return tools;
     if (!tools) {
       tools = document.createElement("div");
       tools.dataset.x2imgTools = "1";
     }
     scheduleColor(tools, anchor.querySelector("svg"));
-    if (inside) anchor.appendChild(tools);
+    if (inside) group.appendChild(tools);
     else anchor.after(tools);
     return tools;
   }
@@ -2375,28 +2385,49 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function mountSummary(article, tweet, tools) {
-    const previous = tools.querySelector("[data-x2img-summary]");
+    const summary = tools.querySelector("[data-x2img-summary]");
     const translation = tools.querySelector("[data-xink-translate]");
+    const reply = tools.querySelector("[data-xink-reply]");
     if (!tweet.text.trim() && !tweet.truncated && !articleBody(article)) {
-      previous?.remove();
+      summary?.remove();
       translation?.remove();
+      reply?.remove();
       return;
     }
-    if (previous?.dataset.tweetId === tweet.id && translation?.dataset.tweetId === tweet.id) return;
-    previous?.remove();
-    translation?.remove();
-    const translate = document.createElement("button");
-    translate.type = "button";
-    translate.dataset.xinkTranslate = "1";
-    translate.dataset.tweetId = tweet.id;
-    translate.title = ui("翻译贴文", "Translate post");
-    translate.setAttribute("aria-label", translate.title);
-    translate.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg>`;
-    tools.append(translate);
+    if (translation?.dataset.tweetId !== tweet.id) {
+      translation?.remove();
+      const translate = document.createElement("button");
+      translate.type = "button";
+      translate.dataset.xinkTranslate = "1";
+      translate.dataset.tweetId = tweet.id;
+      translate.title = ui("翻译贴文", "Translate post");
+      translate.setAttribute("aria-label", translate.title);
+      translate.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg>`;
+      tools.append(translate);
+    }
+    if (summary?.dataset.tweetId !== tweet.id) {
+      summary?.remove();
+      tools.append(summaryButton(article, tweet.id));
+    }
+    if (reply?.dataset.tweetId !== tweet.id) {
+      reply?.remove();
+      const draft = document.createElement("button");
+      draft.type = "button";
+      draft.dataset.xinkReply = "1";
+      draft.dataset.tweetId = tweet.id;
+      draft.title = ui("AI 回复", "Draft AI reply");
+      draft.setAttribute("aria-label", draft.title);
+      draft.setAttribute("aria-expanded", "false");
+      draft.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H7a5 5 0 0 0-5 5v4a5 5 0 0 0 3 4.58V22l5-4h6a5 5 0 0 0 5-5v-1"/><path class="spark" d="M17.5 1.5c.6 3.3 1.2 3.9 4.5 4.5-3.3.6-3.9 1.2-4.5 4.5C16.9 7.2 16.3 6.6 13 6c3.3-.6 3.9-1.2 4.5-4.5Z"/></svg>`;
+      tools.append(draft);
+    }
+  }
+
+  function summaryButton(article, id) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.x2imgSummary = "1";
-    button.dataset.tweetId = tweet.id;
+    button.dataset.tweetId = id;
     button.title = ui("AI 总结 · 右键追问或拟回复", "Summarize · Right-click to ask or draft a reply");
     button.setAttribute("aria-label", button.title);
     // Lucide sparkles.
@@ -2421,7 +2452,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       button.dispatchEvent(new CustomEvent(`x2img-post-text-${requestId}`, { detail: JSON.stringify(result || {}) }));
     });
-    tools.append(button);
+    return button;
   }
 
   function threadRows(rows, anchor, requireText) {
@@ -2458,7 +2489,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     button.setAttribute("aria-label", button.title);
     // Lucide list-collapse.
     button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4 3 3-3 3m0 4 3 3-3 3M11 5h9m-9 4h5m-5 6h9m-9 4h5"/></svg>${posts.length}`;
-    anchor.querySelector("[data-x2img-summary]").after(button);
+    anchor.querySelector("[data-x2img-tools]").append(button);
   }
 
   function injectAll(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
@@ -5735,6 +5766,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     label("button[data-xink-translate]", ui("翻译贴文", "Translate post"));
     label("button[data-xink-translate][aria-busy=true]", ui("取消翻译", "Cancel translation"));
     label("button[data-x2img-summary]", ui("AI 总结 · 右键追问或拟回复", "Summarize · Right-click to ask or draft a reply"));
+    label("button[data-xink-reply]", ui("AI 回复", "Draft AI reply"));
+    label("button[data-xink-reply][aria-expanded=true]", ui("收起 AI 回复", "Hide AI reply"));
+    label("button[data-xink-reply][aria-busy=true]", ui("取消 AI 回复", "Cancel AI reply"));
     const thread = document.querySelector("button[data-xink-thread]");
     if (thread) {
       const count = thread.dataset.xinkThread.split(",").length;
@@ -5820,7 +5854,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.35.1</small></div>
+      <div class="brand">Xink <small>v0.36.0</small></div>
       <div class="head"><button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button>
         <h2 id="xink-title"></h2><output role="status"></output></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -6242,7 +6276,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         if (record.type !== "attributes" && target.closest(counters) &&
             (record.type === "characterData" || [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType === Node.TEXT_NODE))) continue;
         if (target.matches("[data-x2img-tools]") && [...record.removedNodes].some(node =>
-          node.matches?.("[data-x2img-action], [data-x2img-summary], [data-xink-translate], [data-x2img-filter]"))) {
+          node.matches?.("[data-x2img-action], [data-x2img-summary], [data-xink-reply], [data-xink-translate], [data-x2img-filter]"))) {
           const owner = rootTweetFrom(target);
           if (owner) pending.add(owner);
         }
@@ -7575,7 +7609,7 @@ function createResultCache(limit) {
 // Runs in the isolated extension world or the userscript sandbox.
 function initSummaries(options) {
   "use strict";
-  const { cloudRequest, openSettings, weightedLength, notify, cache, fillReply, ui, englishLanguages } = options;
+  const { cloudRequest, openSettings, weightedLength, notify, cache, fillReply, postLanguage, ui, englishLanguages } = options;
   const { summaryModes, replyTones, languages } = X2Translation;
   const active = new Map();
   let config;
@@ -7636,10 +7670,15 @@ function initSummaries(options) {
   function paint(button, busy, expanded) {
     button.setAttribute("aria-busy", String(busy));
     button.setAttribute("aria-expanded", String(expanded));
-    const count = button.dataset.xinkThread?.split(",").length;
-    const title = count ? ui(`总结作者线程（${count} 条）`, `Summarize thread (${count} posts)`) :
-      ui("AI 总结 · 右键追问或拟回复", "Summarize · Right-click to ask or draft a reply");
-    button.title = busy ? ui("取消总结", "Cancel summary") : expanded ? ui("收起总结", "Hide summary") : title;
+    if (button.hasAttribute("data-xink-reply")) {
+      button.title = busy ? ui("取消 AI 回复", "Cancel AI reply") :
+        expanded ? ui("收起 AI 回复", "Hide AI reply") : ui("AI 回复", "Draft AI reply");
+    } else {
+      const count = button.dataset.xinkThread?.split(",").length;
+      const title = count ? ui(`总结作者线程（${count} 条）`, `Summarize thread (${count} posts)`) :
+        ui("AI 总结 · 右键追问或拟回复", "Summarize · Right-click to ask or draft a reply");
+      button.title = busy ? ui("取消总结", "Cancel summary") : expanded ? ui("收起总结", "Hide summary") : title;
+    }
     button.setAttribute("aria-label", button.title);
   }
 
@@ -7651,6 +7690,7 @@ function initSummaries(options) {
     state.panel?.remove();
     active.delete(button);
     paint(button, false, false);
+    if (state.replyButton) paint(state.replyButton, false, false);
     if (!active.size) observer.disconnect();
   }
 
@@ -7704,16 +7744,15 @@ function initSummaries(options) {
     const transcript = root.querySelector("[data-history]");
     let draft = "";
     let answer = "";
-    let currentTab = "";
     const tones = ui(replyTones, { friendly: "Friendly", professional: "Professional", curious: "Curious", witty: "Witty", critical: "Critical" });
     for (const [value, name] of Object.entries(tones)) tone.add(new Option(name, value));
     for (const [value, name] of Object.entries(ui(languages, englishLanguages))) language.add(new Option(name, value));
-    const lang = state.source.lang.split("-")[0];
-    language.value = Object.hasOwn(languages, lang) ? lang : config.target;
+    language.value = postLanguage(state.source) || config.target;
     function busy(value) {
       stop.hidden = !value;
       for (const el of [question, tone, language, ask, generate]) el.disabled = value;
       output.setAttribute("aria-busy", String(value));
+      if (state.replyButton) paint(state.replyButton, state.tab === "reply" && value, state.tab === "reply");
     }
     function cancel() {
       state.assistant?.abort();
@@ -7721,20 +7760,21 @@ function initSummaries(options) {
       busy(false);
     }
     function showResult() {
-      const reply = currentTab === "reply";
+      const reply = state.tab === "reply";
       const result = reply ? draft : answer;
-      output.hidden = copy.hidden = !currentTab || !result;
+      output.hidden = copy.hidden = !state.tab || !result;
       fill.hidden = output.hidden || !reply;
       output.textContent = reply ? draft : answer ? `${ui("问：", "Q: ")}${history.at(-1)[0]}\n\n${answer}` : "";
-      transcript.hidden = currentTab !== "question" || history.length < 2;
+      transcript.hidden = state.tab !== "question" || history.length < 2;
     }
-    function tab(name) {
+    function tab(name, startReply = false) {
+      state.tab = name;
       cancel();
-      currentTab = name;
       for (const tab of root.querySelectorAll("[data-tab]")) tab.setAttribute("aria-pressed", String(tab.dataset.tab === name));
       for (const pane of root.querySelectorAll("[data-pane]")) pane.hidden = pane.dataset.pane !== name;
       showResult();
       if (name === "question") question.focus({ preventScroll: true });
+      if (startReply && !draft) run("reply");
     }
     for (const control of root.querySelectorAll("[data-tab]")) {
       control.onclick = event => {
@@ -7742,12 +7782,12 @@ function initSummaries(options) {
       };
     }
     stop.onclick = () => { cancel(); showResult(); };
-    async function run(event) {
-      if (!event.isTrusted || state.assistant || state.controller.signal.aborted) return;
-      const reply = event.currentTarget === generate;
+    async function run(type) {
+      if (state.tab !== type || state.assistant || state.controller.signal.aborted) return;
+      const reply = type === "reply";
       const value = question.value.trim();
       if (!reply && !value) return question.focus();
-      const job = { ...config, text: state.text, type: reply ? "reply" : "question" };
+      const job = { ...config, text: state.text, type };
       if (reply) {
         job.tone = tone.value;
         job.target = language.value;
@@ -7775,6 +7815,7 @@ function initSummaries(options) {
         if (reply) {
           draft = result;
           generate.textContent = ui("重新生成", "Regenerate");
+          generate.classList.remove("primary");
         } else {
           if (answer) {
             const turn = document.createElement("p");
@@ -7797,19 +7838,20 @@ function initSummaries(options) {
         }
       }
     }
-    ask.onclick = generate.onclick = run;
+    ask.onclick = event => { if (event.isTrusted) run("question"); };
+    generate.onclick = event => { if (event.isTrusted) run("reply"); };
     question.onkeydown = event => {
-      if (event.key !== "Enter" || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
+      if (!event.isTrusted || event.key !== "Enter" || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      run(event);
+      run("question");
     };
     copy.onclick = async event => {
       if (!event.isTrusted) return;
-      try { await navigator.clipboard.writeText(currentTab === "reply" ? draft : answer); notify(ui("已复制", "Copied")); }
+      try { await navigator.clipboard.writeText(state.tab === "reply" ? draft : answer); notify(ui("已复制", "Copied")); }
       catch { notify(ui("复制失败，请手动选择文字复制", "Select the text to copy it manually")); }
     };
     fill.onclick = async event => {
-      if (!event.isTrusted || !draft || currentTab !== "reply" || fill.hidden || state.controller.signal.aborted) return;
+      if (!event.isTrusted || !draft || state.tab !== "reply" || fill.hidden || state.controller.signal.aborted) return;
       fill.disabled = true;
       try { await fillReply(button, draft, state.controller.signal); }
       catch (error) { if (!state.controller.signal.aborted) notify(error.message); }
@@ -7847,6 +7889,11 @@ function initSummaries(options) {
         :is(nav,section) button,select,textarea{box-sizing:border-box;color:inherit;background:transparent;border:1px solid #8395a688;
           font:600 14px/1.4 TwitterChirp,system-ui,sans-serif;border-radius:24px;padding:6px 12px;max-width:100%;min-height:38px}
         select{cursor:pointer;padding:6px 8px;border-radius:10px}option{color:CanvasText;background:Canvas}
+        [data-pane=reply] select{min-width:0;field-sizing:content}
+        @media(max-width:480px){
+          [data-pane=reply] select{flex:auto;padding-inline:4px}
+          [data-pane=reply] button{flex:auto;padding-inline:6px}
+        }
         textarea{resize:vertical;width:100%;font-size:16px;font-weight:400;border-radius:12px;padding:10px}
         button[aria-pressed=true]{background:#1d9bf014;color:var(--xink-link);border-color:var(--xink-link)}
         button.primary,button.primary:enabled:hover{color:var(--xink-paper);background:var(--xink-ink);border-color:transparent}
@@ -7860,26 +7907,30 @@ function initSummaries(options) {
       </style>
       <header><strong>${ui("AI 阅读", "AI assistant")}</strong><span></span></header>
       <nav aria-label="${ui("总结模式", "Summary mode")}"></nav><div dir="auto" role="status" hidden></div>
-      <section><button data-tab="question">${ui("追问", "Ask")}</button><button data-tab="reply">${ui("拟回复", "Draft reply")}</button></section>
+      <section data-tabs><button data-tab="question">${ui("追问", "Ask")}</button><button data-tab="reply">${ui("拟回复", "Draft reply")}</button></section>
       <details data-history hidden><summary>${ui("先前的问答", "Earlier questions")}</summary></details>
       <section data-pane="question" hidden><textarea rows="2" maxlength="500" aria-label="${ui("追问内容", "Question")}" placeholder="${ui("关于原帖，你想了解什么？Ctrl / ⌘ + Enter 发送", "Ask about this post. Ctrl / ⌘ + Enter to send.")}"></textarea>
         <button class="primary" data-ask>${ui("发送追问", "Send question")}</button></section>
-      <section data-pane="reply" hidden><select name="tone" aria-label="${ui("回复语气", "Tone")}"></select>
+      <section data-pane="reply" tabindex="-1" aria-label="${ui("AI 回复", "AI reply")}" hidden><select name="tone" aria-label="${ui("回复语气", "Tone")}"></select>
         <select name="language" aria-label="${ui("回复语言", "Reply language")}"></select><button class="primary" data-generate>${ui("生成回复", "Generate reply")}</button></section>
       <div data-output dir="auto" role="status" hidden></div>
       <section><button data-stop hidden>${ui("停止生成", "Stop")}</button><button data-copy hidden>${ui("复制", "Copy")}</button>
         <button data-fill class="primary" hidden>${ui("填入回复框", "Insert in reply")}</button></section>`;
+    function dismiss() {
+      close(button);
+      state.trigger.focus({ preventScroll: true });
+    }
     panel.addEventListener("click", (event) => event.stopPropagation());
     panel.addEventListener("keydown", event => {
       event.stopPropagation();
       if (event.key === "Escape" && !event.isComposing) {
         event.preventDefault();
-        close(button);
-        button.focus({ preventScroll: true });
+        dismiss();
       }
     });
-    if (state.thread) root.querySelector("strong").textContent = ui(`线程总结 · ${state.thread.length} 条`, `Thread · ${state.thread.length} posts`);
-    else if (!state.direct) root.querySelector("strong").textContent = ui("AI 总结", "AI summary");
+    const heading = root.querySelector("strong");
+    if (state.thread) heading.textContent = ui(`线程总结 · ${state.thread.length} 条`, `Thread · ${state.thread.length} posts`);
+    else if (state.entry === "summary") heading.textContent = ui("AI 总结", "AI summary");
     const body = root.querySelector("div");
     let summaryText = "";
     // Lucide copy, refresh-cw, chevron-up and x.
@@ -7898,8 +7949,8 @@ function initSummaries(options) {
       catch { notify(ui("复制失败，请手动选择摘要复制", "Select the summary to copy it manually")); }
     });
     const retry = action(ui("重新生成", "Regenerate"), "M3 12a9 9 0 0 1 9-9 9 9 0 0 1 6.74 3.03L21 9m0-6v6h-6m6 3a9 9 0 0 1-9 9 9 9 0 0 1-6.74-3.03L3 15m6 0H3v6", () => runSummary(button, state, state.mode, true));
-    const collapse = action(ui("收起总结", "Hide summary"), "m18 15-6-6-6 6", () => close(button));
-    const cancel = action(ui("取消总结", "Cancel summary"), "M6 6l12 12M18 6 6 18", () => close(button));
+    const collapse = action(ui("收起总结", "Hide summary"), "m18 15-6-6-6 6", dismiss);
+    const cancel = action(ui("取消总结", "Cancel summary"), "M6 6l12 12M18 6 6 18", dismiss);
     copy.hidden = retry.hidden = cancel.hidden = true;
     const nav = root.querySelector("nav");
     const modes = ui(summaryModes, { sentence: "One sentence", points: "Key points", detailed: "Detailed" });
@@ -7930,10 +7981,34 @@ function initSummaries(options) {
     }
     if (source.dataset.x2imgSource === "article") source.before(panel);
     else source.after(panel);
-    Object.assign(state, { panel, source, original: source.textContent, body });
+    Object.assign(state, { panel, source, original: source.textContent, body, display });
     if (state.thread) root.querySelector("[data-tab=reply]").hidden = true;
-    state.tab = setupAssistant(root, button, state);
-    return display;
+    const tab = setupAssistant(root, button, state);
+    const tabs = root.querySelector("[data-tabs]");
+    const replyPane = root.querySelector("[data-pane=reply]");
+    // The shortcut starts with just the draft controls. Opening the star later
+    // reveals the other actions in this same panel, keeping the draft in memory.
+    function replyOnly(value) {
+      nav.hidden = tabs.hidden = value;
+      heading.textContent = value ? ui("AI 回复", "AI reply") : ui("AI 阅读", "AI assistant");
+      collapse.title = value ? ui("收起 AI 回复", "Hide AI reply") : ui("收起总结", "Hide summary");
+      collapse.setAttribute("aria-label", collapse.title);
+    }
+    return function activate(entry, initial = false) {
+      if (entry === "reply") {
+        if (state.tab === "reply") return nav.hidden ? close(button) : tab("");
+        if (initial) replyOnly(true);
+        tab("reply", true);
+        replyPane.focus({ preventScroll: true });
+        (nav.hidden ? panel : replyPane).scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (!initial && entry === "summary" && !nav.hidden) return close(button);
+      if (nav.hidden) replyOnly(false);
+      if (!state.busy) paint(button, false, true);
+      if (entry === "question") tab("question");
+      else runSummary(button, state, config.mode);
+    };
   }
 
   function postText(posts) {
@@ -7981,7 +8056,7 @@ function initSummaries(options) {
       }, preview.update, mode);
       if (signal.aborted) return;
       if (!result) {
-        if (!state.mode && !state.direct) close(button);
+        if (!state.mode && state.entry === "summary") close(button);
         return;
       }
       if (state.mode !== mode) state.key = null;
@@ -7996,20 +8071,39 @@ function initSummaries(options) {
     }
   }
 
-  async function summarize(button, direct = false) {
-    if (!config?.enabled) return;
+  async function openAssistant(trigger, entry) {
+    const tools = trigger.closest("[data-x2img-tools]");
+    if (!config?.enabled || !tools) return;
+    const article = tools.closest('article[data-testid="tweet"]');
+    if (!article || article.hasAttribute("data-x2img-folded") || article.dataset.xinkPost !== trigger.dataset.tweetId) return;
+    // The star owns the full-text bridge and keys the shared single-post panel.
+    const button = entry === "reply" ? tools.querySelector("button[data-x2img-summary]") : trigger;
+    if (!button || button.dataset.tweetId !== trigger.dataset.tweetId) return;
     if (!config.endpoint) return openSettings();
+    const replyButton = button.dataset.xinkThread ? null : tools.querySelector("button[data-xink-reply]");
     const previous = active.get(button);
-    if (previous) return direct ? previous.tab?.("question") : close(button);
-    const article = button.closest('article[data-testid="tweet"]');
-    if (!article) return;
-    const state = { direct, controller: new AbortController() };
+    if (previous) {
+      previous.replyButton = replyButton;
+      if (previous.activate) {
+        previous.trigger = trigger;
+        return previous.activate(entry);
+      }
+      // Reading a collapsed post can take a moment. Reuse the pending read
+      // when switching actions, or cancel it on a second click.
+      if (previous.entry === entry) return close(button);
+      paint(previous.trigger, false, false);
+      previous.trigger = trigger;
+      previous.entry = entry;
+      paint(trigger, true, false);
+      return;
+    }
+    const state = { entry, replyButton, trigger, controller: new AbortController() };
     const { signal } = state.controller;
     if (!active.size) {
       observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-x2img-folded"] });
     }
     active.set(button, state);
-    paint(button, true, false);
+    paint(trigger, true, false);
     try {
       const ids = button.dataset.xinkThread?.split(",");
       state.thread = ids;
@@ -8023,8 +8117,8 @@ function initSummaries(options) {
       const posts = await Promise.all(controls.map((control) => readPost(control, signal)));
       signal.throwIfAborted();
       const source = article.querySelector("[data-x2img-source]");
-      if (posts.some((post) => post.truncated)) throw new Error("正文仍有折叠，请打开贴文详情再总结");
-      if (posts.some((post) => !post.text?.trim()) || !source || !article.contains(button)) throw new Error("未读到贴文正文，请重试");
+      if (posts.some((post) => post.truncated)) throw new Error(ui("正文仍有折叠，请打开贴文详情再试", "Open the full post and try again."));
+      if (posts.some((post) => !post.text?.trim()) || !source || !article.contains(button)) throw new Error(ui("未读到贴文正文，请重试", "Could not read the post. Try again."));
       if (ids) {
         state.threadSources = controls.map((control) => {
           const node = control.closest('article')?.querySelector('[data-x2img-source]');
@@ -8034,24 +8128,21 @@ function initSummaries(options) {
       }
       state.posts = posts;
       state.text = postText(posts);
-      state.display = showPanel(button, state, source);
-      if (direct) {
-        paint(button, false, true);
-        state.tab("question");
-      } else await runSummary(button, state, config.mode);
+      state.activate = showPanel(button, state, source);
+      state.activate(state.entry, true);
     } catch (err) {
       if (signal.aborted) return;
       close(button);
-      notify(err.message || "读取失败，请重试");
+      notify(err.message || ui("读取失败，请重试", "Could not read the post. Try again."));
     }
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("button[data-x2img-summary], button[data-xink-thread]");
+    const button = event.target.closest?.("button[data-x2img-summary], button[data-xink-thread], button[data-xink-reply]");
     if (!button || !event.isTrusted) return;
     event.preventDefault();
     event.stopPropagation();
-    summarize(button);
+    openAssistant(button, button.hasAttribute("data-xink-reply") ? "reply" : "summary");
   }, true);
 
   document.addEventListener("contextmenu", event => {
@@ -8059,7 +8150,7 @@ function initSummaries(options) {
     if (!button || !event.isTrusted || !config?.enabled) return;
     event.preventDefault();
     event.stopPropagation();
-    summarize(button, true);
+    openAssistant(button, "question");
   }, true);
 
   function configure(next) {
@@ -9658,14 +9749,14 @@ function initPostExport(options) {
         </section>
         <section data-group="ai">
           <h3>${label("贴文总结", "Post summaries")}</h3>
-          <label class="row">${label("显示 AI 总结按钮", "Show summary button")}<input type="checkbox" name="summaryEnabled"></label>
+          <label class="row">${label("显示 AI 总结和回复按钮", "Show AI summary and reply buttons")}<input type="checkbox" name="summaryEnabled"></label>
           <label class="row">${label("默认总结模式", "Default summary format")}<select name="summaryMode"></select></label>
           <div class="pair">
             <label>${label("总结语言", "Summary language")}<select name="summaryTarget"></select></label>
             <label>${label("长文阈值", "Long post threshold")}<input type="number" min="1" step="1" required name="threshold"></label>
           </div>
           <p>${label("超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。", "Short posts require confirmation. Chinese characters count as 2, English letters as 1.")}</p>
-          <p>${label("追问和回复使用总结模型。追问会发送原帖、问题和最近三轮问答，生成回复只发送原帖和所选语气、语言。", "Questions and replies use the summary model. Questions include the post and up to three recent exchanges. Replies use the post, tone and language.")}</p>
+          <p>${label("点击「AI 回复」会将原帖正文、语气和语言发给总结模型生成草稿，可能计费。由你确认后填入回复框并发布。追问会发送原帖、问题和最近三轮问答。", "Draft AI reply sends the post, tone and language to the summary model. Charges may apply. Review the draft before inserting and posting it. Questions include the post and up to three recent exchanges.")}</p>
         </section>
         <section data-group="ai">
           <h3>${label("模型用量", "Model usage")}</h3>
@@ -10410,11 +10501,11 @@ function initPostExport(options) {
   async function fillReply(button, text, signal) {
     const article = button.closest('article[data-testid="tweet"]');
     const id = button.dataset.tweetId;
-    if (!article) throw new Error("贴文已更新，请重试");
+    if (!article) throw new Error(ui("贴文已更新，请重试", "The post changed. Try again."));
     const reply = [...article.querySelectorAll('[data-testid="reply"]:not([disabled]):not([aria-disabled="true"])')]
       .find(control => control.closest("article") === article && !control.closest('[data-testid="quoteTweet"]'));
     const current = () => !signal.aborted && button.isConnected && article.dataset.xinkPost === id;
-    if (!current() || !reply || !/^\d+$/.test(id)) throw new Error("未找到本帖回复入口，请复制草稿");
+    if (!current() || !reply || !/^\d+$/.test(id)) throw new Error(ui("未找到本帖回复入口，请复制草稿", "Could not find Reply on this post. Copy the draft instead."));
     // Inline replies must be adjacent to the detail post in the primary column.
     const inline = () => {
       if (location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1] !== id) return;
@@ -10437,7 +10528,7 @@ function initPostExport(options) {
     const field = inline();
     if (field) {
       if (await insert(field, () => inline() === field)) return;
-      throw new Error("请确认本帖回复框为空，或复制草稿后粘贴");
+      throw new Error(ui("请确认本帖回复框为空，或复制草稿后粘贴", "Check that the reply box is empty, or copy and paste the draft."));
     }
     const previous = new Set(document.querySelectorAll('[role="dialog"]'));
     reply.click();
@@ -10463,7 +10554,7 @@ function initPostExport(options) {
       if (await insert(editor, () => dialog.contains(editor) && postId() === id)) return;
       break;
     }
-    throw new Error("无法确认本帖的空白回复框，请复制草稿后粘贴");
+    throw new Error(ui("无法确认本帖的空白回复框，请复制草稿后粘贴", "Could not verify an empty reply box for this post. Copy and paste the draft."));
   }
 
   function submitSlot(post, scope) {
@@ -10564,15 +10655,18 @@ function initPostExport(options) {
     return "";
   }
 
-  function replyLanguage(parent) {
-    if (!parent || !config.smartReply) return "";
-    const body = parentBody(parent);
-    const tag = body?.lang.toLowerCase() || "";
+  function postLanguage(body) {
+    if (!body) return "";
+    const tag = body.lang.toLowerCase();
     let code = tag.split("-")[0];
     if (code === "in") code = "id";
-    if (!code || ["und", "qme", "zxx"].includes(code)) code = draftLanguage(body?.textContent || "");
+    if (!code || ["und", "qme", "zxx"].includes(code)) code = draftLanguage(body.textContent);
     if (code === "zh") return reading.sameLanguage({ lang: tag.startsWith("zh") ? tag : "zh" }, body.textContent, "zh-Hans") ? "zh-Hans" : "zh-Hant";
     return Object.hasOwn(languages, code) ? code : "";
+  }
+
+  function replyLanguage(parent) {
+    return config.smartReply ? postLanguage(parentBody(parent)) : "";
   }
 
   const latinLanguages = new Set(["en", "de", "es", "fr", "it", "pt", "id", "vi"]);
@@ -11176,7 +11270,7 @@ function initPostExport(options) {
   const summaryCache = createResultCache(50);
   const filterCache = new Map();
   const translationCache = createResultCache(150);
-  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, cache: summaryCache, ui, englishLanguages });
+  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, postLanguage, cache: summaryCache, ui, englishLanguages });
   const analysis = initAnalysis({ cloudRequest, readPost: summaries.readPost, weightedLength, openSettings, notify, dialogUI });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
   async function addTerm(term) {

@@ -416,14 +416,14 @@
         </section>
         <section data-group="ai">
           <h3>${label("贴文总结", "Post summaries")}</h3>
-          <label class="row">${label("显示 AI 总结按钮", "Show summary button")}<input type="checkbox" name="summaryEnabled"></label>
+          <label class="row">${label("显示 AI 总结和回复按钮", "Show AI summary and reply buttons")}<input type="checkbox" name="summaryEnabled"></label>
           <label class="row">${label("默认总结模式", "Default summary format")}<select name="summaryMode"></select></label>
           <div class="pair">
             <label>${label("总结语言", "Summary language")}<select name="summaryTarget"></select></label>
             <label>${label("长文阈值", "Long post threshold")}<input type="number" min="1" step="1" required name="threshold"></label>
           </div>
           <p>${label("超过阈值直接总结，短文先确认。一个汉字计 2，英文字母计 1。", "Short posts require confirmation. Chinese characters count as 2, English letters as 1.")}</p>
-          <p>${label("追问和回复使用总结模型。追问会发送原帖、问题和最近三轮问答，生成回复只发送原帖和所选语气、语言。", "Questions and replies use the summary model. Questions include the post and up to three recent exchanges. Replies use the post, tone and language.")}</p>
+          <p>${label("点击「AI 回复」会将原帖正文、语气和语言发给总结模型生成草稿，可能计费。由你确认后填入回复框并发布。追问会发送原帖、问题和最近三轮问答。", "Draft AI reply sends the post, tone and language to the summary model. Charges may apply. Review the draft before inserting and posting it. Questions include the post and up to three recent exchanges.")}</p>
         </section>
         <section data-group="ai">
           <h3>${label("模型用量", "Model usage")}</h3>
@@ -1168,11 +1168,11 @@
   async function fillReply(button, text, signal) {
     const article = button.closest('article[data-testid="tweet"]');
     const id = button.dataset.tweetId;
-    if (!article) throw new Error("贴文已更新，请重试");
+    if (!article) throw new Error(ui("贴文已更新，请重试", "The post changed. Try again."));
     const reply = [...article.querySelectorAll('[data-testid="reply"]:not([disabled]):not([aria-disabled="true"])')]
       .find(control => control.closest("article") === article && !control.closest('[data-testid="quoteTweet"]'));
     const current = () => !signal.aborted && button.isConnected && article.dataset.xinkPost === id;
-    if (!current() || !reply || !/^\d+$/.test(id)) throw new Error("未找到本帖回复入口，请复制草稿");
+    if (!current() || !reply || !/^\d+$/.test(id)) throw new Error(ui("未找到本帖回复入口，请复制草稿", "Could not find Reply on this post. Copy the draft instead."));
     // Inline replies must be adjacent to the detail post in the primary column.
     const inline = () => {
       if (location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1] !== id) return;
@@ -1195,7 +1195,7 @@
     const field = inline();
     if (field) {
       if (await insert(field, () => inline() === field)) return;
-      throw new Error("请确认本帖回复框为空，或复制草稿后粘贴");
+      throw new Error(ui("请确认本帖回复框为空，或复制草稿后粘贴", "Check that the reply box is empty, or copy and paste the draft."));
     }
     const previous = new Set(document.querySelectorAll('[role="dialog"]'));
     reply.click();
@@ -1221,7 +1221,7 @@
       if (await insert(editor, () => dialog.contains(editor) && postId() === id)) return;
       break;
     }
-    throw new Error("无法确认本帖的空白回复框，请复制草稿后粘贴");
+    throw new Error(ui("无法确认本帖的空白回复框，请复制草稿后粘贴", "Could not verify an empty reply box for this post. Copy and paste the draft."));
   }
 
   function submitSlot(post, scope) {
@@ -1322,15 +1322,18 @@
     return "";
   }
 
-  function replyLanguage(parent) {
-    if (!parent || !config.smartReply) return "";
-    const body = parentBody(parent);
-    const tag = body?.lang.toLowerCase() || "";
+  function postLanguage(body) {
+    if (!body) return "";
+    const tag = body.lang.toLowerCase();
     let code = tag.split("-")[0];
     if (code === "in") code = "id";
-    if (!code || ["und", "qme", "zxx"].includes(code)) code = draftLanguage(body?.textContent || "");
+    if (!code || ["und", "qme", "zxx"].includes(code)) code = draftLanguage(body.textContent);
     if (code === "zh") return reading.sameLanguage({ lang: tag.startsWith("zh") ? tag : "zh" }, body.textContent, "zh-Hans") ? "zh-Hans" : "zh-Hant";
     return Object.hasOwn(languages, code) ? code : "";
+  }
+
+  function replyLanguage(parent) {
+    return config.smartReply ? postLanguage(parentBody(parent)) : "";
   }
 
   const latinLanguages = new Set(["en", "de", "es", "fr", "it", "pt", "id", "vi"]);
@@ -1934,7 +1937,7 @@
   const summaryCache = createResultCache(50);
   const filterCache = new Map();
   const translationCache = createResultCache(150);
-  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, cache: summaryCache, ui, englishLanguages });
+  const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, postLanguage, cache: summaryCache, ui, englishLanguages });
   const analysis = initAnalysis({ cloudRequest, readPost: summaries.readPost, weightedLength, openSettings, notify, dialogUI });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
   async function addTerm(term) {

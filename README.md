@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.35.1**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
+**v0.36.0**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。点「AI 回复」可起草回复，发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -14,7 +14,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **脚本版**　先安装 [Tampermonkey](https://www.tampermonkey.net/) 或 [Violentmonkey](https://violentmonkey.github.io/)，再打开 [GitHub 最新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) 或 [Greasy Fork 安装页](https://greasyfork.org/zh-CN/scripts/595869)，按提示安装。
 - **Chrome、Edge 或 Arc 扩展**　下载并解压仓库，在扩展管理页启用「开发者模式」，点「加载已解压的扩展程序」，选择 `extension/` 文件夹。[详细步骤](extension/README.md)
 
-图卡、媒体下载和默认的 Microsoft Edge 翻译都可以直接用。**AI 总结需要配置自己的模型**，也可以让翻译共用这套配置。
+图卡、媒体下载和默认的 Microsoft Edge 翻译都可以直接用。**AI 总结和回复需要配置自己的模型**，也可以让翻译共用这套配置。
 
 ## 贴文转图卡
 
@@ -54,10 +54,11 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 在「AI 助手 → 贴文总结」选择**一句话、要点或详细摘要**。默认使用要点，线程和图卡也沿用此设置。在摘要上方可临时切换模式，每种模式单独缓存。
 
-在摘要下方点「追问」或「拟回复」，也可以**右键点星光按钮**直接打开面板，跳过总结请求。这两项按需调用总结模型，可能产生费用。
+点星光旁带闪光的气泡按钮 **「AI 回复」**，即可预览本帖的回复草稿。点击会直接把原帖正文、语气和语言发给总结模型，短帖也会直接生成，可能产生费用。默认使用友好自然的语气，语言跟随原帖，无法识别时使用总结语言。
 
-- **追问**会发送原文、当前问题和最近三轮问答。关闭面板后清空对话。线程追问会包含参与总结的整组正文。
-- **拟回复**适用于单帖。选好语气和语言，点「生成回复」预览草稿。模型收到的是原帖和回复要求。可复制草稿，也可点「填入回复框」打开本帖的空白回复框，检查后自行发布。已有草稿时可手动粘贴。
+可调整语气和语言后点「重新生成」。点「填入回复框」将草稿放进本帖的空白回复框，检查或修改后自行发布。已有草稿时可点「复制」后手动粘贴。
+
+想先选语气和语言，可在摘要下方点「拟回复」，或右键点星光按钮打开面板，再点「拟回复」。同一面板的「追问」会将原文、当前问题和最近三轮问答发给总结模型。线程追问包含参与总结的整组正文。关闭面板后清空对话。
 
 ## 复制与导出
 
@@ -198,7 +199,9 @@ Collapsed timeline text is expanded when possible. Otherwise it asks you to open
 
 Click the sparkles icon to summarize a post with your own OpenAI-compatible model. Posts up to 280 weighted characters ask for confirmation before sending. Adjust the threshold and output language in AI assistant.
 
-Choose one sentence, key points or a detailed summary in AI assistant or switch formats in the result panel. Right-click the sparkles icon to ask a question or draft a reply directly. Questions send the post, your question and up to three recent exchanges to the summary model. Closing the panel clears the conversation. To draft a reply to a single post, choose a tone and language, generate a draft, then copy it or fill the empty reply box. Review and publish it yourself.
+Choose one sentence, key points or a detailed summary in AI assistant or switch formats in the result panel. Right-click the sparkles icon to ask a question or choose a tone and language before drafting a reply. Questions send the post, your question and up to three recent exchanges to the summary model. Closing the panel clears the conversation.
+
+Click **Draft AI reply** (the speech bubble with a sparkle) to send the post, tone and language directly to the summary model, even for short posts. Charges may apply. The draft uses a friendly tone and the post’s language, falling back to the summary language. You can change the tone or language and regenerate. Copy the draft or insert it into the post’s empty reply box, then review and publish it yourself.
 
 Add named profiles in AI assistant and assign them independently to summaries, custom LLM translation and smart filtering. Fetch models accepts a base URL, a chat completions URL or a `/v1/models` URL. Xink treats `https://example.com/models` as a base URL. For a service that lists models at the root path `/models`, enter `https://example.com/chat/completions`. Enter the model ID manually if your provider restricts listing. Edit or reset individual system prompts and save. The page can reuse up to 50 summaries and 150 translations in memory. Disable caching in AI assistant or clear it in Data.
 
