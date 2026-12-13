@@ -1569,6 +1569,12 @@
     const configChangedForCard = config && (termsChanged || JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
     if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
+    if (config?.enabled !== next.enabled) {
+      editorChanges.disconnect();
+      if (next.enabled) editorChanges.observe(document.body, {
+        childList: true, subtree: true, attributeFilter: ["contenteditable", "data-testid", "role"],
+      });
+    }
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     if (configChangedForCard) {
@@ -1662,7 +1668,7 @@
   });
   const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer], [data-x2img-translation-preview]`;
   let scheduled = false;
-  new MutationObserver((records) => {
+  const editorChanges = new MutationObserver((records) => {
     if (scheduled || !config?.enabled) return;
     const changed = records.some((record) => {
       if (record.type === "attributes") return instances.has(record.target) || record.target.matches(relevant);
@@ -1673,6 +1679,6 @@
     if (!changed) return;
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; scan(); });
-  }).observe(document.body, { childList: true, subtree: true, attributeFilter: ["contenteditable", "data-testid", "role"] });
+  });
   refreshConfig();
 })();

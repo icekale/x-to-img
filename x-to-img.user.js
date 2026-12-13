@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.30.1
+// @version      0.31.0
 // @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
@@ -1281,7 +1281,24 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return downloaded ? "无法复制，已改为下载" : "已复制，去微信粘贴即可";
   }
 
-  function parseTweet(article) {
+  // Cache only normalized text. X can reuse a body for a different post, and
+  // emoji alt text and show-more controls can change without changing textContent.
+  const timelineTexts = new WeakMap();
+  function timelineText(node) {
+    if (!node) return "";
+    if (!node.querySelector('img, button, [role="button"], a, [data-testid="tweet-text-show-more-link"]')) {
+      timelineTexts.delete(node);
+      return node.textContent;
+    }
+    const markup = node.innerHTML;
+    const cached = timelineTexts.get(node);
+    if (cached?.markup === markup) return cached.text;
+    const text = extractRichText(node).text;
+    timelineTexts.set(node, { markup, text });
+    return text;
+  }
+
+  function postIdentity(article) {
     const nameRoot = ownedElement(article, '[data-testid="User-Name"]');
     const { name: displayName, handle } = parseAuthor(nameRoot);
     const nameLink = profileNameLinks(nameRoot)[0] || nameRoot?.querySelector('a[role="link"]');
@@ -1289,21 +1306,31 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const createdAt = time?.getAttribute("datetime") || "";
     const statusAnchor = time?.closest("a") || ownedElement(article, 'a[href*="/status/"]') || nameLink;
     const url = statusAnchor?.href || (handle ? `https://x.com/${handle}` : location.href);
-    const textEl = [...article.querySelectorAll('[data-testid="tweetText"]')].find((el) => ownedByArticle(el, article));
-    const rich = extractRichText(textEl);
+    return { id: tweetIdFromHref(url), url: url.split("?")[0], name: displayName, handle, createdAt, nameRoot };
+  }
+
+  function timelinePost(article) {
+    const { nameRoot, ...post } = postIdentity(article);
+    // Without a status ID, manual folds use a key containing the photo and poster.
+    if (!post.id) return parseTweet(article);
+    post.text = timelineText(ownedElement(article, '[data-testid="tweetText"]'));
+    post.truncated = isTruncated(article);
+    if (settings.hideDuplicates) post.quote = parseQuote(article);
+    return post;
+  }
+
+  function parseTweet(article) {
+    const { nameRoot, ...post } = postIdentity(article);
+    const rich = extractRichText(ownedElement(article, '[data-testid="tweetText"]'));
     const avatarEl = ownedElement(article, '[data-testid="Tweet-User-Avatar"] img, img[src*="profile_images"]');
     const photos = collectPhotos(article);
     const poll = parsePoll(article);
     const viewsEl = ownedElement(article, 'a[href$="/analytics"]');
     return {
-      id: tweetIdFromHref(url),
-      url: url.split("?")[0],
-      name: displayName,
-      handle,
+      ...post,
       verified: Boolean(
         nameRoot?.querySelector('[data-testid="icon-verified"], svg[aria-label*="Verified"], svg[aria-label*="认证"]')
       ),
-      createdAt,
       text: rich.text,
       textHtml: rich.html,
       avatar: biggerAvatar(avatarEl?.currentSrc || avatarEl?.src || ""),
@@ -2314,6 +2341,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function injectAll(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
     applyTimelineExtras(articles);
+    refreshNavigation();
+  }
+
+  function refreshNavigation() {
     document.querySelectorAll("[data-x2img-nav-settings]").forEach((el) => el.remove());
     mountNavSpot();
     mountLibraryNav();
@@ -3889,8 +3920,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function mountDownload(article, tweet, tools) {
-    const hasMedia = settings.mediaDownload && (tweet.photos.length || tweet.videoPoster || ownedElement(article, `${AGE_MEDIA_RE}, [href*="video.twimg.com"], .x2img-age-cover`));
-    if (!hasMedia || !collectDownloadMedia(article, tweet).items.length) {
+    // Signed URLs and React media variants are resolved when downloading.
+    const hasMedia = settings.mediaDownload && ownedElement(article,
+      `${AGE_MEDIA_RE}, [data-testid="previewInterstitial"], [href*="video.twimg.com"], .x2img-age-cover`);
+    if (!hasMedia) {
       tools.querySelector("[data-x2img-download]")?.remove();
       return;
     }
@@ -4213,7 +4246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       return src && !/abs\.twimg\.com|placeholder/i.test(src);
     });
     if (alreadyShown) return;
-    const { items } = collectDownloadMedia(article, tweet);
+    const { items } = collectDownloadMedia(article);
     if (!items.length) {
       const view = findAgeViewControl(cover);
       if (!view) return;
@@ -4309,7 +4342,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!settings.markRead || row.timer || readIds.has(row.id)) return;
     row.timer = setTimeout(() => {
       row.timer = 0;
-      if (!settings.markRead || !inReadingArea(article) || parseTweet(article).id !== row.id) return;
+      if (!settings.markRead || !inReadingArea(article) || postIdentity(article).id !== row.id) return;
       const ids = new Set(readHistory());
       ids.add(row.id);
       writeStore(READ_KEY, JSON.stringify([...ids].slice(-1000)));
@@ -4377,7 +4410,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!settings.resumeReading || pageZone() === "detail" || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const article = rootTweetFrom(event.target);
     if (!article || isSpotChrome(event.target) || event.target.closest('button,[role="button"]')) return;
-    const id = parseTweet(article).id;
+    const id = postIdentity(article).id;
     if (id) bookmark = { route: duplicateRoute, id, top: article.getBoundingClientRect().top, y: scrollY, left: false };
   }
 
@@ -4410,47 +4443,61 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     restoring = setTimeout(restore, 60);
   }
 
-  function applyTimelineExtras(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
-    for (const option of ["trends", "suggestions", "grok", "premium"]) {
-      document.documentElement.toggleAttribute(`data-xink-${option}`, settings[option] === true);
+  function updateTimelinePost(article, zone) {
+    if (!article.isConnected || !isRootTweet(article)) return;
+    const tweet = timelinePost(article);
+    if (activeFilterMenu?.article === article && activeFilterMenu.key !== postKey(tweet)) activeFilterMenu.close();
+    applyRules(article, tweet, postZone(zone, tweet));
+    if (article.dataset.xinkPost !== tweet.id) article.dataset.xinkPost = tweet.id;
+    const author = tweet.handle.toLowerCase();
+    if (article.dataset.xinkAuthor !== author) article.dataset.xinkAuthor = author;
+    trackReading(article, tweet);
+    if (article.hasAttribute("data-x2img-folded")) return;
+    applyMediaGrid(article);
+    applyAgeUnmask(article, tweet);
+    const anchor = findMountAnchor(article);
+    if (!anchor) {
+      article.querySelector("[data-x2img-tools]")?.remove();
+      mountQuickFilter(article, null);
+      return;
     }
+    const tools = ensureToolsWrap(article, anchor);
+    mountButton(article, tweet, tools);
+    mountDownload(article, tweet, tools);
+    mountSummary(article, tweet, tools);
+    mountQuickFilter(article, tools);
+  }
+
+  function prepareTimeline(pageChanged) {
     for (const article of highlightRows.keys()) if (!article.isConnected) clearHighlights(article);
     for (const article of readingRows.keys()) if (!article.isConnected) stopReading(article);
-    document.documentElement.dataset.x2imgGrid = settings.mediaGrid ? "1" : "0";
-    dismissSensitiveProfileGate();
     const zone = pageZone();
     const route = `${location.pathname}${location.search}:${zone}`;
     if (duplicateRoute !== route) {
       recentPosts.clear();
       duplicateRoute = route;
     }
-    sweepAds(zone);
-    articles.forEach((article) => {
-      if (!article.isConnected || !isRootTweet(article)) return;
-      const tweet = parseTweet(article);
-      if (activeFilterMenu?.article === article && activeFilterMenu.key !== postKey(tweet)) activeFilterMenu.close();
-      applyRules(article, tweet, postZone(zone, tweet));
-      if (article.dataset.xinkPost !== tweet.id) article.dataset.xinkPost = tweet.id;
-      article.dataset.xinkAuthor = tweet.handle.toLowerCase();
-      trackReading(article, tweet);
-      if (article.hasAttribute("data-x2img-folded")) return;
-      applyMediaGrid(article);
-      applyAgeUnmask(article, tweet);
-      const anchor = findMountAnchor(article);
-      if (!anchor) {
-        article.querySelector("[data-x2img-tools]")?.remove();
-        mountQuickFilter(article, null);
-        return;
+    if (pageChanged) {
+      for (const option of ["trends", "suggestions", "grok", "premium"]) {
+        document.documentElement.toggleAttribute(`data-xink-${option}`, settings[option] === true);
       }
-      const tools = ensureToolsWrap(article, anchor);
-      mountButton(article, tweet, tools);
-      mountDownload(article, tweet, tools);
-      mountSummary(article, tweet, tools);
-      mountQuickFilter(article, tools);
-    });
-    restorePosition(route);
+      document.documentElement.dataset.x2imgGrid = settings.mediaGrid ? "1" : "0";
+      dismissSensitiveProfileGate();
+      sweepAds(zone);
+    }
+    return zone;
+  }
+
+  function finishTimeline() {
+    restorePosition(duplicateRoute);
     syncThreadButton();
     if (activeFilterMenu && (!activeFilterMenu.button.isConnected || activeFilterMenu.article.hasAttribute("data-x2img-folded"))) activeFilterMenu.close();
+  }
+
+  function applyTimelineExtras(articles = document.querySelectorAll('article[data-testid="tweet"]')) {
+    const zone = prepareTimeline(true);
+    articles.forEach(article => updateTimelinePost(article, zone));
+    finishTimeline();
   }
 
   const spot = {
@@ -5608,54 +5655,120 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     injectPageStyle(PAGE_CSS, "x2img-page-style");
     const pending = new Set();
     const tweetSelector = 'article[data-testid="tweet"]';
-    const chrome = '#xink-queue-progress, [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
+    const chrome = '#xink-queue-progress, [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-nav-spot], [data-xink-nav-library], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]';
     const route = () => `${location.pathname}${location.search}:${pageZone()}`;
+    const counters = 'time, [data-testid="like"], [data-testid="unlike"], [data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"], [data-testid="bookmark"], [data-testid="removeBookmark"], a[href$="/analytics"]';
     let lastRoute = route();
+    let pageChanged = true;
+    let full = true;
     let timer = 0;
+    let frame = 0;
+
+    function flush() {
+      const frameContinuation = Boolean(frame);
+      timer = frame = 0;
+      if (document.hidden) return;
+      const nextRoute = route();
+      if (nextRoute !== lastRoute) {
+        lastRoute = nextRoute;
+        activeFilterMenu?.close();
+        full = true;
+      }
+      if (full) {
+        pending.clear();
+        document.querySelectorAll(tweetSelector).forEach(article => pending.add(article));
+        pageChanged = true;
+        full = false;
+      }
+      const zone = prepareTimeline(pageChanged);
+      if (pageChanged || spot.root) refreshNavigation();
+      pageChanged = false;
+      // Preserve document order for duplicate detection. Otherwise service the
+      // viewport first, reading geometry in one pass before changing any rows.
+      if (pending.size > 12 && !settings.hideDuplicates && !frameContinuation) {
+        for (const article of [...pending]) {
+          const rect = article.getBoundingClientRect();
+          if (rect.bottom < 0 || rect.top > innerHeight) {
+            pending.delete(article);
+            pending.add(article);
+          }
+        }
+      }
+      const deadline = performance.now() + 6;
+      let processed = 0;
+      for (const article of pending) {
+        pending.delete(article);
+        updateTimelinePost(article, zone);
+        processed++;
+        if (processed >= 24 || performance.now() >= deadline) break;
+      }
+      if (pending.size) frame = requestAnimationFrame(flush);
+      else finishTimeline();
+    }
+
     const schedule = (records = []) => {
-      let refresh = !records.length;
+      let cleanup = false;
+      if (document.hidden) {
+        full = true;
+        return;
+      }
+      if (!records.length) pageChanged = true;
       for (const record of records) {
-        if (record.type === "attributes" && record.attributeName === "aria-selected") {
-          if (record.target.matches('[role="tab"]')) refresh = true;
+        if (record.attributeName === "aria-selected") {
+          if (record.target.matches('[role="tab"]')) pageChanged = true;
           continue;
         }
         const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
-        if (!target || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
+        if (!target || !target.isConnected || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
+        // Only ignore display-only updates. Replaced controls, status links,
+        // and verdicts still invalidate a recycled timeline row.
+        if (record.type !== "attributes" && target.closest(counters) &&
+            (record.type === "characterData" || [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType === Node.TEXT_NODE))) continue;
         if (record.type === "characterData" && !target.closest('[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="twitterArticleRichTextView"]')) continue;
         const article = rootTweetFrom(target);
+        if (record.type !== "childList") {
+          if (article) pending.add(article);
+          else if (target.closest('aside, nav')) pageChanged = true;
+          continue;
+        }
         if (article && [...record.removedNodes].some(node => node.matches?.("[data-x2img-tools]"))) pending.add(article);
-        if (record.type !== "childList" && article) pending.add(article);
         for (const node of [...record.addedNodes, ...record.removedNodes]) {
           if (node.matches?.(chrome)) continue;
-          if (article) pending.add(article);
-          if (node.nodeType !== Node.ELEMENT_NODE) continue;
-          if (!article && node.isConnected) {
-            if (node.matches(tweetSelector)) pending.add(node);
-            else node.querySelectorAll(tweetSelector).forEach((item) => pending.add(item));
+          if (article) {
+            pending.add(article);
+            continue;
           }
-          refresh = true;
+          if (node.nodeType !== Node.ELEMENT_NODE) continue;
+          const tweets = node.matches(tweetSelector) ? [node] : node.querySelectorAll(tweetSelector);
+          if (node.isConnected) tweets.forEach(item => pending.add(item));
+          const pageControls = '[data-testid="placementTracking"], aside, nav, [role="tablist"]';
+          if (!tweets.length || target.closest(pageControls) || node.matches(pageControls) || node.querySelector(pageControls)) pageChanged = true;
+          // Removing a row must still run detached-node cleanup.
+          if (!node.isConnected) cleanup = true;
         }
       }
-      if (timer || (!pending.size && !refresh)) return;
-      timer = setTimeout(() => {
-        timer = 0;
-        const nextRoute = route();
-        if (nextRoute !== lastRoute) {
-          lastRoute = nextRoute;
-          activeFilterMenu?.close();
-          injectAll();
-        } else injectAll(pending);
-        pending.clear();
-      }, 120);
+      if (!timer && !frame && (pending.size || pageChanged || full || cleanup)) timer = setTimeout(flush, 120);
     };
-    if (document.body) {
-      new MutationObserver(schedule).observe(document.body, {
-        childList: true, subtree: true, characterData: true, attributeFilter: ["aria-selected", "href", "data-x2img-verdict"],
+    const observer = new MutationObserver(schedule);
+    function resumeTimeline() {
+      if (document.hidden) {
+        observer.disconnect();
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        timer = frame = 0;
+        pending.clear();
+        full = true;
+        return;
+      }
+      observer.observe(document.body, {
+        childList: true, subtree: true, characterData: true, attributeFilter: ["aria-selected", "href", "data-x2img-verdict", "alt"],
       });
+      flush();
     }
+    document.addEventListener("visibilitychange", resumeTimeline);
     window.addEventListener("popstate", () => schedule());
     window.navigation?.addEventListener("currententrychange", () => schedule());
-    injectAll();
+    resumeTimeline();
     document.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
       if (editingText() || e.metaKey || e.ctrlKey) return;
@@ -7490,6 +7603,7 @@ function initReadingTranslation(options) {
     node.removeAttribute("data-xink-original-hidden");
     queue.delete(node);
     rows.delete(node);
+    if (!rows.size) syncObserver();
     observer.unobserve(node);
   }
 
@@ -7613,6 +7727,7 @@ function initReadingTranslation(options) {
         clear(node);
         row = { id, original: node.textContent, lang: node.lang, fullText };
         rows.set(node, row);
+        syncObserver();
       }
       if (!valid(node, row)) return clear(node);
       if (row.controller) return;
@@ -7694,10 +7809,19 @@ function initReadingTranslation(options) {
   });
 
   let selection;
+  function syncObserver() {
+    if (config?.enabled || rows.size || selection) {
+      changes.observe(document.body, { subtree: true, childList: true, characterData: true,
+        attributeFilter: ["data-xink-reading", "data-xink-post", "data-x2img-folded", "lang"] });
+    } else changes.disconnect();
+  }
+
   function dismissSelection() {
+    if (!selection) return;
     selection?.controller.abort();
     selection?.host.remove();
     selection = null;
+    syncObserver();
   }
 
   function showSelection() {
@@ -7739,6 +7863,7 @@ function initReadingTranslation(options) {
       source.textContent === original && !article.hasAttribute("data-x2img-folded");
     const state = { host, controller, valid, started: false };
     selection = state;
+    syncObserver();
     const initialTop = source.getBoundingClientRect().top;
     const place = () => {
       const viewport = window.visualViewport;
@@ -7830,9 +7955,7 @@ function initReadingTranslation(options) {
     config = next;
     document.documentElement.toggleAttribute("data-xink-manual", config.manual);
     if (config.selection) document.addEventListener("selectionchange", showSelection);
-    if (!config.enabled && !config.manual && !config.selection) return;
-    changes.observe(document.body, { subtree: true, childList: true, characterData: true,
-      attributeFilter: ["data-xink-reading", "data-xink-post", "data-x2img-folded", "lang"] });
+    syncObserver();
     if (config.enabled) document.querySelectorAll(selector).forEach(track);
   }
   function existing(node, text) {
@@ -10132,6 +10255,12 @@ function initLibrary(options) {
     const configChangedForCard = config && (termsChanged || JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
     if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
+    if (config?.enabled !== next.enabled) {
+      editorChanges.disconnect();
+      if (next.enabled) editorChanges.observe(document.body, {
+        childList: true, subtree: true, attributeFilter: ["contenteditable", "data-testid", "role"],
+      });
+    }
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     if (configChangedForCard) {
@@ -10225,7 +10354,7 @@ function initLibrary(options) {
   });
   const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer], [data-x2img-translation-preview]`;
   let scheduled = false;
-  new MutationObserver((records) => {
+  const editorChanges = new MutationObserver((records) => {
     if (scheduled || !config?.enabled) return;
     const changed = records.some((record) => {
       if (record.type === "attributes") return instances.has(record.target) || record.target.matches(relevant);
@@ -10236,7 +10365,7 @@ function initLibrary(options) {
     if (!changed) return;
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; scan(); });
-  }).observe(document.body, { childList: true, subtree: true, attributeFilter: ["contenteditable", "data-testid", "role"] });
+  });
   refreshConfig();
 })();
 })();

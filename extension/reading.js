@@ -42,6 +42,7 @@ function initReadingTranslation(options) {
     node.removeAttribute("data-xink-original-hidden");
     queue.delete(node);
     rows.delete(node);
+    if (!rows.size) syncObserver();
     observer.unobserve(node);
   }
 
@@ -165,6 +166,7 @@ function initReadingTranslation(options) {
         clear(node);
         row = { id, original: node.textContent, lang: node.lang, fullText };
         rows.set(node, row);
+        syncObserver();
       }
       if (!valid(node, row)) return clear(node);
       if (row.controller) return;
@@ -246,10 +248,19 @@ function initReadingTranslation(options) {
   });
 
   let selection;
+  function syncObserver() {
+    if (config?.enabled || rows.size || selection) {
+      changes.observe(document.body, { subtree: true, childList: true, characterData: true,
+        attributeFilter: ["data-xink-reading", "data-xink-post", "data-x2img-folded", "lang"] });
+    } else changes.disconnect();
+  }
+
   function dismissSelection() {
+    if (!selection) return;
     selection?.controller.abort();
     selection?.host.remove();
     selection = null;
+    syncObserver();
   }
 
   function showSelection() {
@@ -291,6 +302,7 @@ function initReadingTranslation(options) {
       source.textContent === original && !article.hasAttribute("data-x2img-folded");
     const state = { host, controller, valid, started: false };
     selection = state;
+    syncObserver();
     const initialTop = source.getBoundingClientRect().top;
     const place = () => {
       const viewport = window.visualViewport;
@@ -382,9 +394,7 @@ function initReadingTranslation(options) {
     config = next;
     document.documentElement.toggleAttribute("data-xink-manual", config.manual);
     if (config.selection) document.addEventListener("selectionchange", showSelection);
-    if (!config.enabled && !config.manual && !config.selection) return;
-    changes.observe(document.body, { subtree: true, childList: true, characterData: true,
-      attributeFilter: ["data-xink-reading", "data-xink-post", "data-x2img-folded", "lang"] });
+    syncObserver();
     if (config.enabled) document.querySelectorAll(selector).forEach(track);
   }
   function existing(node, text) {
