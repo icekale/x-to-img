@@ -431,6 +431,11 @@ for (const extension of [false, true]) {
       await editor.pressSequentially('hello');
       await preview.getByText('Translated by model-a').waitFor();
       assert.equal(await page.evaluate(() => window.translationCalls), 2);
+      await preview.getByRole('button', { name: '一键填入' }).click();
+      await page.getByRole('button', { name: '撤销翻译' }).waitFor();
+      assert.equal(await editor.innerText(), 'Translated by model-a');
+      await page.getByRole('button', { name: '撤销翻译' }).click();
+      await page.waitForFunction(() => document.querySelector('[data-testid=tweetTextarea_0]').innerText === 'hello');
       await page.locator('[data-testid=tweetText]').evaluate(node => {
         node.lang = 'zh-CN';
         node.textContent = '这条贴文已经是中文';
@@ -638,3 +643,61 @@ for (const extension of [false, true]) {
     assert.deepEqual(errors, []);
   });
 }
+
+test('Hunyuan replaces the entire reply after native selection sync and supports undo', async t => {
+  const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.XINK_CHROMIUM });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: `<main><div role="dialog">
+    <div data-testid="tweetTextarea_0" contenteditable="true"></div>
+    <div data-testid="toolBar"><button data-testid="tweetButton">Reply</button></div>
+  </div></main>` }));
+  await page.goto('https://x.com/compose/post');
+  const source = '我的订阅即将到期。\n可以续订吗？';
+  const translation = 'My subscription is expiring.\nCan I renew it?';
+  await page.evaluate(({ source, translation }) => {
+    const store = new Map([['x2img-translation-v1', { provider: 'hunyuan', hunyuanKey: 'fixture' }]]);
+    window.GM_getValue = (key, fallback) => store.get(key) ?? fallback;
+    window.GM_setValue = (key, value) => store.set(key, value);
+    window.GM_xmlhttpRequest = request => {
+      window.model = JSON.parse(request.data).model;
+      const choices = [{ message: { content: translation } }];
+      request.onload({ status: 200, responseText: JSON.stringify({ choices }) });
+    };
+    const editor = document.querySelector('[contenteditable]');
+    const render = text => {
+      editor.replaceChildren(...text.split('\n').map(line => {
+        const block = document.createElement('div');
+        block.dataset.block = 'true';
+        block.textContent = line;
+        return block;
+      }));
+    };
+    render(source);
+    // Model a controlled editor that pastes at its last native selection.
+    let allSelected = false;
+    document.addEventListener('selectionchange', event => {
+      if (!event.isTrusted) return;
+      const selection = getSelection();
+      allSelected = !selection.isCollapsed && selection.getRangeAt(0).toString() === editor.textContent;
+    });
+    editor.addEventListener('paste', event => {
+      event.preventDefault();
+      const text = event.clipboardData.getData('text/plain');
+      render(allSelected ? text : editor.innerText + text);
+      allSelected = false;
+    });
+  }, { source, translation });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
+  const editor = page.locator('[contenteditable]');
+  await editor.press('Control+End');
+  const button = page.locator('[data-x2img-composer] button');
+  await button.click();
+  await page.getByRole('button', { name: '撤销翻译' }).waitFor();
+  assert.equal(await page.evaluate(() => window.model), 'tencent/Hunyuan-MT-7B');
+  assert.equal(await editor.innerText(), translation);
+  await button.click();
+  await page.getByRole('button', { name: '译成英语' }).waitFor();
+  assert.equal(await editor.innerText(), source);
+});

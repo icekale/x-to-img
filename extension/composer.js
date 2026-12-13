@@ -936,16 +936,37 @@
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
   async function replaceDraft(editor, text, valid) {
-    // Draft.js applies paste to its own selection. Let it observe the whole
-    // selection before sending text through its normal paste handler.
+    // Draft.js pastes at its internal cursor. Wait for the browser's native
+    // selectionchange and the editor's render before dispatching paste.
     editor.focus({ preventScroll: true });
     if (document.activeElement !== editor || !valid()) return false;
     const selection = window.getSelection();
     await nextFrame();
     if (!valid() || document.activeElement !== editor) return false;
-    selection.selectAllChildren(editor);
-    document.dispatchEvent(new Event("selectionchange"));
-    if (!valid() || !editor.contains(selection.anchorNode)) return false;
+    const original = readDraft(editor);
+    if (original) {
+      const selected = await new Promise(resolve => {
+        const finish = ok => {
+          clearTimeout(timer);
+          document.removeEventListener("selectionchange", changed);
+          resolve(ok);
+        };
+        const changed = event => {
+          if (event.isTrusted) finish(true);
+        };
+        const timer = setTimeout(() => finish(false), 300);
+        document.addEventListener("selectionchange", changed);
+        selection.selectAllChildren(editor);
+      });
+      if (!selected) return false;
+      await nextFrame();
+      await nextFrame();
+    } else selection.selectAllChildren(editor);
+    if (!valid() || document.activeElement !== editor || !selection.rangeCount ||
+        !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return false;
+    const range = selection.getRangeAt(0);
+    if (original && (range.collapsed || range.toString() !== editor.textContent ||
+        [...editor.querySelectorAll("img")].some(image => !selection.containsNode(image, false)))) return false;
     const data = new DataTransfer();
     data.setData("text/plain", text);
     const paste = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
