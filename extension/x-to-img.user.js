@@ -3354,7 +3354,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     menu.id = "x2img-filter-menu";
     menu.toggleAttribute("data-light", !pageIsDark());
     menu.setAttribute("role", "group");
-    menu.setAttribute("aria-label", "阅读与快捷过滤");
+    menu.setAttribute("aria-label", ui("复制与导出、快捷过滤", "Copy, export and filter"));
     const controller = new AbortController();
     const options = { capture: true, signal: controller.signal };
     function close() {
@@ -5651,11 +5651,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <section data-page="data">
           <h3>${ui("使用统计", "Usage")}</h3><div data-stats></div><div data-usage></div><div data-history></div>
           <h3>${ui("配置备份", "Settings backup")}</h3>
-          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, and keys stay on this device.")}</p>
+          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥和已读记录仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, keys and read markers stay on this device.")}</p>
           <label class="row">${ui("备份含作者和关键词。另附私人标签规则", "Backups include authors and keywords. Include private label rules")}<input type="checkbox" data-export-tags></label>
           <div class="tools"><button class="link" data-export>${panelIcon("download")}${ui("导出配置", "Export settings")}</button>
           <button class="link" data-import>${panelIcon("upload")}${ui("导入配置", "Import settings")}</button><input type="file" hidden accept=".json,application/json"></div>
-          <h3>${ui("本地数据", "Local data")}</h3><div class="tools">${clear("data-clear-cache", ui("清除当前页缓存", "Clear page caches"))}${clear("data-clear-read", ui("清除已读记录", "Clear reading history"))}</div>
+          <h3>${ui("本地数据", "Local data")}</h3><div class="tools">${clear("data-clear-cache", ui("清除当前页缓存", "Clear page caches"))}${clear("data-clear-read", ui("清除已读记录", "Clear read markers"))}</div>
         </section>
       </div>`;
   }
@@ -5842,7 +5842,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       writeStore(READ_KEY, "[]");
       showHistory();
       refreshReadState();
-      status.textContent = ui("已清除已读记录", "History cleared");
+      status.textContent = ui("已清除已读记录", "Read markers cleared");
     };
     panel.querySelector("[data-clear-feedback]").onclick = () => {
       saveSettings({ exceptions: [] });

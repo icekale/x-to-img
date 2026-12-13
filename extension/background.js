@@ -12,7 +12,12 @@ chrome.storage.local.onChanged.addListener(async changes => {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type === "xink-export-template") {
     const key = "xink-export-template-v1";
-    const request = typeof message.value === "string" && message.value.length <= 4000
+    const writing = Object.hasOwn(message, "value");
+    if (writing && (typeof message.value !== "string" || message.value.length > 4000)) {
+      respond(false);
+      return;
+    }
+    const request = writing
       ? chrome.storage.local.set({ [key]: message.value }).then(() => true)
       : chrome.storage.local.get(key).then(data => data[key] || "");
     request.then(respond, () => respond(null));

@@ -63,6 +63,12 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 
 从贴文漏斗选择「复制与导出」，支持纯文本、Markdown、双语 Markdown、摘要与原文、JSON 和自定义模板。双语和摘要格式使用当前页面已有的译文或摘要。模板可用 `{author}`、`{handle}`、`{date}`、`{text}`、`{translation}`、`{summary}`、`{url}`，复制或下载后在本机记住模板。收藏请使用 X 自带的书签。
 
+**从旧版升级到 v0.35.0**　阅读库已移除。旧收藏、备注与历史片段仍保存在原安装中，旧历史的 7／30／90 天自动清理已停止。升级前可在旧版阅读库导出收藏、清空历史，并单独复制自定义模板。新版使用独立的导出模板。已升级的用户可在同一安装中临时切回 v0.34.0 导出，保留原安装与存储。
+
+如需永久清除旧数据，请先导出所需内容，再在脚本管理器的脚本存储页仅删除 `xink-library-v1` 和 `xink-visits-v1`。
+
+要永久清除扩展旧数据，请先导出所需内容，再从 `chrome://extensions` 打开 Xink 的 Service Worker 控制台，运行 `await chrome.storage.local.remove(["xink-library-v1", "xink-visits-v1"])`。
+
 ## 阅读增强
 
 - **单帖翻译和划词翻译。** 点星光旁的翻译图标翻译整帖，再点可收起。只想看某一句时，在正文中选中文字，点「翻译选中内容」。选中时只显示按钮，点击后才翻译选段。两个按钮都能在「翻译设置 → 阅读翻译」中单独关闭。手动翻译使用阅读语言，自动翻译关闭时也能用。
@@ -167,8 +173,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - 「通用设置」可切换中英文、跟随 X 或选用浅色、深色、纯黑。打开设置和聚光的快捷键可设为 Alt 加字母，也可关闭。聚光默认为 Alt+S。
 - 「内容净化」管理本地规则和过滤分区。「图卡与媒体」调整图卡、下载和文件名。「阅读增强」管理时间线与聚光。
 - 「数据管理」可查看当天过滤、AI 复核请求和本机已读数量，分别清理当前页缓存与已读记录。清缓存后再次总结可能产生新的请求，每日用量继续累计。
-- 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录留在本机。
-
+- 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录和已读记录留在本机。
 
 ## 本地开发
 
@@ -215,6 +220,8 @@ Choose separate providers for posts, replies and reading in Translation. Replies
 
 Use X bookmarks to save posts. The funnel’s Copy and export action supports plain text, Markdown, bilingual Markdown, summaries with the original text, JSON and custom templates. Translations and summaries must already be available on the page. Copying or downloading remembers the template locally.
 
+**Upgrading to v0.35.0** removes the library interface. Old saves, notes and visit excerpts remain in the original installation. The previous 7/30/90-day automatic expiry has stopped. Export saved posts, clear visits and copy your template before upgrading. The new exporter uses a separate template. To recover saves after upgrading, temporarily revert to v0.34.0 in the same installation with its storage intact. To permanently erase old data after exporting, remove only `xink-library-v1` and `xink-visits-v1` in the script manager’s storage editor. For the extension, run `await chrome.storage.local.remove(["xink-library-v1", "xink-visits-v1"])` in Xink’s service worker console.
+
 Click the translate icon next to the sparkles to translate a single post, or select a passage and click the floating translate button. Both use the reading language and work with auto-translation off. In Translation, add one case-sensitive glossary entry per line, such as `AI agent = 智能体`. Longer terms match first. Xink substitutes terms locally for posts, selections, cards and drafts. Target-language entries override global terms. Import or export the glossary as JSON, or select text and choose 加术语 to save or replace a term for your reading language.
 
 In Translation, enable automatic post translation and choose bilingual or translation-only display. Reading has its own provider and target language settings. Automatic translation is off by default. Cloud services receive visible foreign-language post text and may charge for requests.
@@ -258,7 +265,7 @@ Existing API keys migrate to local AES-256-GCM encryption on first use. The exte
 
 Open Settings from the userscript menu or extension icon, or long-press Spotlight. Swipe through tabs on narrow screens. General lets you choose English or Chinese, match X or pick Light, Dim or Black, and customize the two Alt shortcuts. Preferences save automatically. AI assistant and Translation share a Save button and open in a dedicated page in the extension.
 
-Data shows daily filtering counts, AI review requests and local read history totals. Clear page caches and read history separately. JSON backups cover general preferences, permanent filters, cards, media and reading settings. Import asks before replacing these. AI and translation profiles, credentials, temporary mutes, exceptions and reading history stay on your device.
+Data shows daily filtering counts, AI review requests and local read markers totals. Clear page caches and read markers separately. JSON backups cover general preferences, permanent filters, cards, media and reading settings. Import asks before replacing these. AI and translation profiles, credentials, temporary mutes, exceptions and read markers stay on your device.
 
 [Install from Greasy Fork](https://greasyfork.org/en/scripts/595869). You'll need [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/). Or open [`x-to-img.user.js`](https://github.com/icekale/x-to-img/raw/main/x-to-img.user.js) directly.
 

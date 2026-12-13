@@ -6,18 +6,18 @@ function initSummaries(options) {
   const active = new Map();
   let config;
 
-  function readPost(button, signal) {
+  function readPost(button, signal, english = false) {
     return new Promise((resolve, reject) => {
       const requestId = crypto.randomUUID();
       const responseEvent = `x2img-post-text-${requestId}`;
-      const timer = setTimeout(() => reject(new Error("读取超时，请打开贴文详情再试")), 3000);
+      const timer = setTimeout(() => reject(new Error(english ? "Timed out. Open the post and try again." : "读取超时，请打开贴文详情再试")), 3000);
       const cancel = () => { clearTimeout(timer); reject(signal.reason); };
       signal.addEventListener("abort", cancel, { once: true });
       button.addEventListener(responseEvent, (event) => {
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
         try { resolve(JSON.parse(event.detail)); }
-        catch { reject(new Error("读取贴文失败")); }
+        catch { reject(new Error(english ? "Could not read the post." : "读取贴文失败")); }
       }, { once: true, signal });
       button.dispatchEvent(new CustomEvent("x2img-read-post", { detail: requestId }));
     });

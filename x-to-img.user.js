@@ -3354,7 +3354,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     menu.id = "x2img-filter-menu";
     menu.toggleAttribute("data-light", !pageIsDark());
     menu.setAttribute("role", "group");
-    menu.setAttribute("aria-label", "阅读与快捷过滤");
+    menu.setAttribute("aria-label", ui("复制与导出、快捷过滤", "Copy, export and filter"));
     const controller = new AbortController();
     const options = { capture: true, signal: controller.signal };
     function close() {
@@ -5651,11 +5651,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         <section data-page="data">
           <h3>${ui("使用统计", "Usage")}</h3><div data-stats></div><div data-usage></div><div data-history></div>
           <h3>${ui("配置备份", "Settings backup")}</h3>
-          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, and keys stay on this device.")}</p>
+          <p class="hint">${ui("包含通用设置、长期过滤规则、图卡与阅读偏好。AI 与翻译配置、密钥和已读记录仅保留在本机。", "Includes general settings, permanent filters, cards and reading preferences. AI and translation settings, keys and read markers stay on this device.")}</p>
           <label class="row">${ui("备份含作者和关键词。另附私人标签规则", "Backups include authors and keywords. Include private label rules")}<input type="checkbox" data-export-tags></label>
           <div class="tools"><button class="link" data-export>${panelIcon("download")}${ui("导出配置", "Export settings")}</button>
           <button class="link" data-import>${panelIcon("upload")}${ui("导入配置", "Import settings")}</button><input type="file" hidden accept=".json,application/json"></div>
-          <h3>${ui("本地数据", "Local data")}</h3><div class="tools">${clear("data-clear-cache", ui("清除当前页缓存", "Clear page caches"))}${clear("data-clear-read", ui("清除已读记录", "Clear reading history"))}</div>
+          <h3>${ui("本地数据", "Local data")}</h3><div class="tools">${clear("data-clear-cache", ui("清除当前页缓存", "Clear page caches"))}${clear("data-clear-read", ui("清除已读记录", "Clear read markers"))}</div>
         </section>
       </div>`;
   }
@@ -5842,7 +5842,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       writeStore(READ_KEY, "[]");
       showHistory();
       refreshReadState();
-      status.textContent = ui("已清除已读记录", "History cleared");
+      status.textContent = ui("已清除已读记录", "Read markers cleared");
     };
     panel.querySelector("[data-clear-feedback]").onclick = () => {
       saveSettings({ exceptions: [] });
@@ -7231,18 +7231,18 @@ function initSummaries(options) {
   const active = new Map();
   let config;
 
-  function readPost(button, signal) {
+  function readPost(button, signal, english = false) {
     return new Promise((resolve, reject) => {
       const requestId = crypto.randomUUID();
       const responseEvent = `x2img-post-text-${requestId}`;
-      const timer = setTimeout(() => reject(new Error("读取超时，请打开贴文详情再试")), 3000);
+      const timer = setTimeout(() => reject(new Error(english ? "Timed out. Open the post and try again." : "读取超时，请打开贴文详情再试")), 3000);
       const cancel = () => { clearTimeout(timer); reject(signal.reason); };
       signal.addEventListener("abort", cancel, { once: true });
       button.addEventListener(responseEvent, (event) => {
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
         try { resolve(JSON.parse(event.detail)); }
-        catch { reject(new Error("读取贴文失败")); }
+        catch { reject(new Error(english ? "Could not read the post." : "读取贴文失败")); }
       }, { once: true, signal });
       button.dispatchEvent(new CustomEvent("x2img-read-post", { detail: requestId }));
     });
@@ -8629,7 +8629,12 @@ function initPostExport(options) {
   let active = false;
 
   async function templateStore(value) {
-    if (extension) return chrome.runtime.sendMessage({ type: "xink-export-template", value });
+    if (value !== undefined && (typeof value !== "string" || value.length > 4000)) return false;
+    if (extension) {
+      const message = { type: "xink-export-template" };
+      if (value !== undefined) message.value = value;
+      return chrome.runtime.sendMessage(message);
+    }
     if (value === undefined) return typeof GM_getValue === "function" ? GM_getValue("xink-export-template-v1", "") : "";
     if (typeof GM_setValue !== "function") return false;
     GM_setValue("xink-export-template-v1", value);
@@ -8637,22 +8642,24 @@ function initPostExport(options) {
   }
 
   async function capture(button) {
+    const english = button.dataset.lang === "en";
+    const changed = english ? "The post changed. Try again." : "贴文已更新，请重试";
     const id = button.dataset.tweetId;
     const article = [...document.querySelectorAll('article[data-xink-post]')].find(row =>
       row.dataset.xinkPost === id && row.querySelector('[data-x2img-filter][aria-expanded="true"]'));
-    if (!article || !/^\d+$/.test(id)) throw new Error("贴文已更新，请重试");
+    if (!article || !/^\d+$/.test(id)) throw new Error(changed);
     const control = article.querySelector("[data-x2img-summary]");
     let post;
     if (control) {
-      post = await summaries.readPost(control, AbortSignal.timeout(5000));
-      if (post.truncated) throw new Error("请打开贴文详情后导出完整正文");
-      if (post.id !== id || !post.text?.trim()) throw new Error("读取正文失败，请重试");
+      post = await summaries.readPost(control, AbortSignal.timeout(5000), english);
+      if (post.truncated) throw new Error(english ? "Open the post to export the full text." : "请打开贴文详情后导出完整正文");
+      if (post.id !== id || !post.text?.trim()) throw new Error(english ? "Could not read the post. Try again." : "读取正文失败，请重试");
     } else {
       const time = article.querySelector("time");
       const handle = article.dataset.xinkAuthor;
       post = { id, handle, author: handle, date: time?.dateTime || "", text: "" };
     }
-    if (!article.isConnected || article.dataset.xinkPost !== id || article.hasAttribute("data-x2img-folded")) throw new Error("贴文已更新，请重试");
+    if (!article.isConnected || article.dataset.xinkPost !== id || article.hasAttribute("data-x2img-folded")) throw new Error(changed);
     const text = post.text.trim();
     const source = article.querySelector('[data-x2img-source="article"]') ||
       article.querySelector("[data-xink-reading]") || article.querySelector("[data-x2img-source]");

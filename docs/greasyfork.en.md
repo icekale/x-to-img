@@ -25,6 +25,8 @@ On a post detail page, click the numbered list icon beside the sparkles to summa
 
 Use X bookmarks to save posts. The funnel’s Copy and export action supports plain text, Markdown, bilingual Markdown, summaries with the original text, JSON and custom templates. Translations and summaries must already be available on the page. Copying or downloading remembers the template locally.
 
+**Upgrading to v0.35.0** removes the library interface. Old saves, notes and visit excerpts remain in the original installation. The previous 7/30/90-day automatic expiry has stopped. Export saved posts, clear visits and copy your template before upgrading. The new exporter uses a separate template. To recover saves after upgrading, temporarily revert to v0.34.0 in the same installation with its storage intact. To permanently erase old data after exporting, remove only `xink-library-v1` and `xink-visits-v1` in the script manager’s storage editor.
+
 ## AI summaries and translation
 
 Translate a post or select a passage and click Translate. Add selected terms to your reading language glossary. Translation settings let you manage shared and language-specific terms and import or export them as JSON. Automatic translation is off by default.
@@ -76,7 +78,7 @@ API keys are encrypted locally. Keep full userscript backups private because the
 
 Open Settings from the userscript menu or long-press Spotlight. General offers Chinese and English, custom shortcuts and four appearance options including Match X. Ordinary preferences save automatically. AI assistant and Translation share a Save button.
 
-Data shows daily counts and lets you clear caches or read history. JSON backups cover general settings, permanent filters, cards, media and reading preferences. AI and translation profiles, credentials and reading history stay on your device.
+Data shows daily counts and lets you clear caches or read markers. JSON backups cover general settings, permanent filters, cards, media and reading preferences. AI and translation profiles, credentials and read markers stay on your device.
 
 Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/), then hit **Install this script** on this page and refresh x.com.
 

@@ -6,7 +6,12 @@ function initPostExport(options) {
   let active = false;
 
   async function templateStore(value) {
-    if (extension) return chrome.runtime.sendMessage({ type: "xink-export-template", value });
+    if (value !== undefined && (typeof value !== "string" || value.length > 4000)) return false;
+    if (extension) {
+      const message = { type: "xink-export-template" };
+      if (value !== undefined) message.value = value;
+      return chrome.runtime.sendMessage(message);
+    }
     if (value === undefined) return typeof GM_getValue === "function" ? GM_getValue("xink-export-template-v1", "") : "";
     if (typeof GM_setValue !== "function") return false;
     GM_setValue("xink-export-template-v1", value);
@@ -14,22 +19,24 @@ function initPostExport(options) {
   }
 
   async function capture(button) {
+    const english = button.dataset.lang === "en";
+    const changed = english ? "The post changed. Try again." : "贴文已更新，请重试";
     const id = button.dataset.tweetId;
     const article = [...document.querySelectorAll('article[data-xink-post]')].find(row =>
       row.dataset.xinkPost === id && row.querySelector('[data-x2img-filter][aria-expanded="true"]'));
-    if (!article || !/^\d+$/.test(id)) throw new Error("贴文已更新，请重试");
+    if (!article || !/^\d+$/.test(id)) throw new Error(changed);
     const control = article.querySelector("[data-x2img-summary]");
     let post;
     if (control) {
-      post = await summaries.readPost(control, AbortSignal.timeout(5000));
-      if (post.truncated) throw new Error("请打开贴文详情后导出完整正文");
-      if (post.id !== id || !post.text?.trim()) throw new Error("读取正文失败，请重试");
+      post = await summaries.readPost(control, AbortSignal.timeout(5000), english);
+      if (post.truncated) throw new Error(english ? "Open the post to export the full text." : "请打开贴文详情后导出完整正文");
+      if (post.id !== id || !post.text?.trim()) throw new Error(english ? "Could not read the post. Try again." : "读取正文失败，请重试");
     } else {
       const time = article.querySelector("time");
       const handle = article.dataset.xinkAuthor;
       post = { id, handle, author: handle, date: time?.dateTime || "", text: "" };
     }
-    if (!article.isConnected || article.dataset.xinkPost !== id || article.hasAttribute("data-x2img-folded")) throw new Error("贴文已更新，请重试");
+    if (!article.isConnected || article.dataset.xinkPost !== id || article.hasAttribute("data-x2img-folded")) throw new Error(changed);
     const text = post.text.trim();
     const source = article.querySelector('[data-x2img-source="article"]') ||
       article.querySelector("[data-xink-reading]") || article.querySelector("[data-x2img-source]");

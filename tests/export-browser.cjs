@@ -9,7 +9,7 @@ const fixture = `<html data-x2img-preview="1"><body style="background:white">
   <header role="banner"><nav><a>Home</a><a>Lists</a><button data-testid="AppTabBar_More_Menu">More</button></nav></header>
   <main><article data-testid="tweet">
     <div data-testid="User-Name"><a href="/alice">Alice</a><a href="/alice/status/123"><time datetime="2026-12-10">today</time></a></div>
-    <div data-testid="tweetText" lang="en">Library example</div>
+    <div data-testid="tweetText" lang="en">Export example</div>
     <div role="group" style="display:flex"><button data-testid="reply">Reply</button><button data-testid="share">Share</button></div>
   </article></main></body></html>`;
 
@@ -17,7 +17,7 @@ const fixture = `<html data-x2img-preview="1"><body style="background:white">
 const inspectable = script => script.replace('privateRoot.attachShadow({ mode: "closed" })', 'privateRoot.attachShadow({ mode: "open" })');
 for (const extension of [false, true]) {
   test(`post export on ${extension ? "Chrome" : "userscript"}`, async t => {
-    const dir = await mkdtemp(path.join(tmpdir(), "xink-lib-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "xink-export-"));
     if (extension) {
       await cp(path.resolve(__dirname, "../extension"), dir, { recursive: true });
       const script = path.join(dir, "export.js");
@@ -32,6 +32,15 @@ for (const extension of [false, true]) {
       await context.close();
       await rm(dir, { force: true, recursive: true });
     });
+    const legacy = {
+      "xink-library-v1": { entries: { 123: { note: "private note" } }, template: "legacy template" },
+      "xink-visits-v1": { enabled: true, history: { 123: { visited: 1 } } },
+    };
+    let worker;
+    if (extension) {
+      worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker", { timeout: 10000 });
+      await worker.evaluate(data => chrome.storage.local.set(data), legacy);
+    }
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -42,8 +51,18 @@ for (const extension of [false, true]) {
     if (!extension) {
       await page.evaluate(() => {
         const data = new Map();
-        window.GM_getValue = (key, fallback) => structuredClone(data.get(key) ?? fallback);
-        window.GM_setValue = (key, value) => data.set(key, structuredClone(value));
+        window.retiredAccesses = [];
+        function track(key) {
+          if (["xink-library-v1", "xink-visits-v1"].includes(key)) window.retiredAccesses.push(key);
+        }
+        window.GM_getValue = (key, fallback) => {
+          track(key);
+          return structuredClone(data.get(key) ?? fallback);
+        };
+        window.GM_setValue = (key, value) => {
+          track(key);
+          data.set(key, structuredClone(value));
+        };
       });
       await page.addScriptTag({ content: inspectable(await readFile(path.resolve(__dirname, "../x-to-img.user.js"), "utf8")) });
     }
@@ -80,25 +99,32 @@ for (const extension of [false, true]) {
         return states;
       }, label);
       for (const state of states) assert.deepEqual(state, { visible: true, folded: false, ad: false, truncated: false,
-        labelInPost: false, text: "Library example", stats: 0 }, label);
+        labelInPost: false, text: "Export example", stats: 0 }, label);
       await menu();
-      assert.match(await dialog.locator("pre").textContent(), /Library example/);
+      assert.match(await dialog.locator("pre").textContent(), /Export example/);
       await close();
     }
     await menu();
     await dialog.getByLabel("导出格式").selectOption("json");
     const post = JSON.parse(await dialog.locator("pre").textContent());
-    assert.equal(post.text, "Library example");
+    assert.equal(post.text, "Export example");
     assert.equal(post.note, undefined);
     await dialog.getByLabel("导出格式").selectOption("custom");
     await dialog.locator("textarea").fill("{handle} + {text}");
     const [file] = await Promise.all([page.waitForEvent("download"), click("下载")]);
-    assert.equal(await readFile(await file.path(), "utf8"), "alice + Library example");
+    assert.equal(await readFile(await file.path(), "utf8"), "alice + Export example");
     await close();
     await menu();
     await dialog.getByLabel("导出格式").selectOption("custom");
-    assert.equal(await dialog.locator("pre").textContent(), "alice + Library example");
+    assert.equal(await dialog.locator("pre").textContent(), "alice + Export example");
     await close();
+    await page.evaluate(() => X2IMG.openSettingsPanel("reading"));
+    assert.equal(await page.locator("#x2img-panel [data-xink-library]").count(), 0);
+    await page.keyboard.press("Escape");
+    if (extension) {
+      const after = await worker.evaluate(keys => chrome.storage.local.get(keys), Object.keys(legacy));
+      assert.deepEqual(after, legacy);
+    } else assert.deepEqual(await page.evaluate(() => window.retiredAccesses), []);
     assert.deepEqual(errors, []);
   });
 }
