@@ -62,6 +62,19 @@ for (const extension of [false, true]) {
     });
     const panel = page.locator('#x2img-panel');
     assert.equal(await panel.locator('[data-tab]').count(), 7);
+    await panel.locator('[data-tab=filter]').click();
+    const rules = panel.locator('[data-rule-form]');
+    await rules.locator('[name=author]').fill('@alice');
+    await rules.locator('[name=word]').fill('TestPost');
+    await rules.locator('[name=action]').selectOption('tag');
+    await rules.locator('[name=tag]').fill('Private tag');
+    await rules.locator('[type=submit]').click();
+    await page.locator('[data-xink-tags]').getByText('Private tag').waitFor({ state: 'attached' });
+    await rules.locator('[name=word]').fill('test post');
+    await rules.locator('[type=submit]').click();
+    await page.waitForFunction(() => CSS.highlights.get('xink-words')?.size === 1);
+    assert.equal(await page.locator('[data-testid=tweetText]').textContent(), 'Test post');
+    await panel.locator('[data-tab=data]').click();
     await panel.locator('[data-clear-read]').click();
     const [download] = await Promise.all([page.waitForEvent('download'), panel.locator('[data-export]').click()]);
     const json = await readFile(await download.path(), 'utf8');
@@ -69,6 +82,9 @@ for (const extension of [false, true]) {
     assert.doesNotMatch(json, /customKey|hunyuanKey|endpoint|exceptions|temporary/);
     const previousBackup = JSON.parse(json);
     assert.equal(previousBackup.settings.cardTemplate, 'classic');
+    assert.doesNotMatch(json, /Private tag/);
+    assert.equal(previousBackup.settings.rules.length, 1);
+    delete previousBackup.settings.rules;
     delete previousBackup.settings.cardTemplate;
     await page.evaluate(() => X2IMG.saveSettings({ cardTemplate: 'reading' }));
     page.once('dialog', dialog => dialog.accept());
@@ -77,6 +93,7 @@ for (const extension of [false, true]) {
     });
     await panel.getByText('配置已导入').waitFor();
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().cardTemplate), 'classic');
+    assert.equal(await page.locator('[data-xink-tags]').count(), 0);
     await panel.locator('[data-tab=reading]').click();
     await page.waitForTimeout(2150);
     assert.equal(await page.locator('[data-xink-read]').count(), 0);
@@ -345,7 +362,7 @@ for (const extension of [false, true]) {
     assert.equal(await options.locator('[name=glossary]').inputValue(), 'C++ = 加加语言');
     assert.equal(await options.locator('[name=readingEnabled]').isChecked(), false);
     if (!extension) await panel.locator('[name=autoTranslate]').check();
-    await options.locator('form [type=submit]').click();
+    await options.locator('form footer [type=submit]').click();
     await options.locator('footer output').getByText('已保存', { exact: true }).waitFor();
     if (extension) await options.close();
     if (!extension) {
@@ -368,7 +385,7 @@ for (const extension of [false, true]) {
       assert.equal(await page.evaluate(() => window.translationCalls), 1);
       await openAI();
       await panel.locator('[name=route-translation]').selectOption('default');
-      await panel.locator('form [type=submit]').click();
+      await panel.locator('form footer [type=submit]').click();
       await panel.locator('footer output').getByText('已保存', { exact: true }).waitFor();
       await panel.locator('.x').click();
       await preview.waitFor({ state: 'detached' });
