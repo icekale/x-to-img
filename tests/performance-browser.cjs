@@ -55,6 +55,14 @@ test('timeline work follows content changes, yields between batches and releases
   assert.deepEqual(await page.evaluate(() => calls), { timelinePost: 33, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 1 });
   assert.equal(await page.evaluate(() => X2IMG.parseTweet(document.querySelector('article')).text), 'edited#topic');
   await page.evaluate(() => {
+    const first = document.querySelector('article');
+    first.querySelector('[data-xink-translate]').remove();
+    first.querySelector('[data-x2img-filter]').remove();
+  });
+  await page.waitForFunction(() => ['data-xink-translate', 'data-x2img-filter', 'data-x2img-summary'].every(
+    key => document.querySelector('article').querySelectorAll(`[${key}]`).length === 1));
+  const beforeHide = await page.evaluate(() => calls.timelinePost);
+  await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
     document.querySelector('time').parentElement.href = '/alice/status/9999';
@@ -64,7 +72,7 @@ test('timeline work follows content changes, yields between batches and releases
     window.dispatchEvent(new StorageEvent('storage', { key: 'xink-read-v1' }));
   });
   await page.waitForTimeout(200);
-  assert.equal(await page.evaluate(() => calls.timelinePost), 33);
+  assert.equal(await page.evaluate(() => calls.timelinePost), beforeHide);
   await page.evaluate(() => {
     delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange'));

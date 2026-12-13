@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.31.1
+// @version      0.31.2
 // @description  阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
 // @description:en Save posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 阅读库、时间线规则与作者标签、AI 总结与图片识别、线程分析、划词和草稿翻译、贴文转图卡、批量媒体下载与聚光阅读。
@@ -5751,7 +5751,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           continue;
         }
         const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
-        if (!target || !target.isConnected || target.closest(`${chrome}, [contenteditable="true"]`)) continue;
+        if (!target || !target.isConnected) continue;
+        if (target.matches("[data-x2img-tools]") && [...record.removedNodes].some(node =>
+          node.matches?.("[data-x2img-action], [data-x2img-summary], [data-xink-translate], [data-x2img-filter]"))) {
+          const owner = rootTweetFrom(target);
+          if (owner) pending.add(owner);
+        }
+        if (target.closest(`${chrome}, [contenteditable="true"]`)) continue;
         // Only ignore display-only updates. Replaced controls, status links,
         // and verdicts still invalidate a recycled timeline row.
         if ((record.attributeName === "src" || record.attributeName === "poster") &&
@@ -5765,7 +5771,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           else if (target.closest('aside, nav')) pageChanged = true;
           continue;
         }
-        if (article && [...record.removedNodes].some(node => node.matches?.("[data-x2img-tools]"))) pending.add(article);
+        if (article && [...record.removedNodes].some(node => node.matches?.("[data-x2img-tools], [data-x2img-filter]"))) pending.add(article);
         for (const node of [...record.addedNodes, ...record.removedNodes]) {
           if (node.matches?.(chrome)) continue;
           if (article) {

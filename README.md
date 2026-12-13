@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.31.1**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
+**v0.31.2**　用 Xink 整理时间线、收藏贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 

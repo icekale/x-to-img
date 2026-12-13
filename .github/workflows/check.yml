@@ -1,0 +1,25 @@
+name: Xink checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check syntax, generated scripts and release versions
+        run: |
+          ./extension/prepare.sh
+          git diff --exit-code -- x-to-img.user.js extension/x-to-img.user.js extension/manifest.json
+          node --test tests/*.test.cjs
+      - name: Run Chromium regressions
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright-core@1.66.0
+          ./node_modules/.bin/playwright-core install --with-deps chromium
+          node --test --test-concurrency=1 tests/*browser.cjs
