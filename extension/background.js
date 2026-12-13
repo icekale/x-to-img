@@ -4,7 +4,7 @@ chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 // The options tab may close immediately after saving. Only the worker can
 // reliably notify content scripts about changes to trusted storage.
 chrome.storage.local.onChanged.addListener(async changes => {
-  const library = changes["xink-library-v1"];
+  const library = changes["xink-visits-v1"];
   if (library && library.oldValue?.epoch !== library.newValue?.epoch) {
     for (const tab of await chrome.tabs.query({})) {
       if (tab.id) chrome.tabs.sendMessage(tab.id, { type: "xink-refresh-history" }).catch(() => {});
@@ -17,6 +17,10 @@ chrome.storage.local.onChanged.addListener(async changes => {
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type === "xink-library") {
+    if (message.action?.type === "visit" && sender.tab?.incognito) {
+      respond({ result: false });
+      return;
+    }
     XinkLibraryStore.request(message.action).then(result => respond({ result }), err => respond({ error: err.message }));
     return true;
   }

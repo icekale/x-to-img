@@ -27,7 +27,10 @@ function initReadingTranslation(options) {
     const tag = node.lang.toLowerCase();
     if (/-(hant|tw|hk|mo)\b/.test(tag)) return target === "zh-Hant";
     if (/-(hans|cn|sg)\b/.test(tag)) return target === "zh-Hans";
-    return !target.endsWith("Hant") && !/[a-z]{3}/i.test(text);
+    // Generic zh tags often contain English brands, URLs and handles.
+    if (/[這個為與們說發會國裡對實後從學關時體開頭臺灣網絡軟體機愛還點讀見長轉譯書數據畫萬電腦應該]/u.test(text)) return target === "zh-Hant";
+    if (/[这个为与们说发会国里对实后从学关时体开头台湾网络软件机爱还点读见长转译书数据画万电脑应该]/u.test(text)) return target === "zh-Hans";
+    return true;
   }
 
   function clear(node) {
@@ -96,11 +99,9 @@ function initReadingTranslation(options) {
     const text = row.fullText || bodyText(node);
     const from = language(node, text);
     if (!text) return;
-    if (sameLanguage(node, text, config.target)) {
-      if (manual) notify("贴文已是目标语言");
-      return;
-    }
+    if (!manual && sameLanguage(node, text, config.target)) return;
     const protectedText = protect(text, config.target);
+    row.fingerprint = protectedText.fingerprint;
     if (!protectedText.hasWords) {
       if (manual) notify("没有需要翻译的文字");
       return;
@@ -314,9 +315,13 @@ function initReadingTranslation(options) {
       event.preventDefault();
       if (!valid() || !event.isTrusted || input.disabled) return;
       input.disabled = true;
-      try { await addTerm({ target: config.target, source: text, replacement: input.value }); }
+      try {
+        await addTerm({ target: config.target, source: text, replacement: input.value });
+        if (selection === state) dismissSelection();
+      }
       catch (error) { notify(error.message); input.disabled = false; }
     };
+    host.addEventListener("keydown", event => event.stopPropagation());
     host.onmousedown = event => { if (event.composedPath()[0].matches?.("button")) event.preventDefault(); };
     close.onclick = dismissSelection;
     translate.onclick = async event => {
@@ -355,6 +360,17 @@ function initReadingTranslation(options) {
     window.visualViewport?.addEventListener("resize", place, opts);
   }
 
+  function refreshTerms() {
+    for (const [node, row] of [...rows]) {
+      if (row.fingerprint === undefined) continue;
+      const text = row.fullText || bodyText(node);
+      if (protect(text, config.target).fingerprint !== row.fingerprint) {
+        clear(node);
+        track(node);
+      }
+    }
+  }
+
   function configure(next) {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
     changes.disconnect();
@@ -375,5 +391,5 @@ function initReadingTranslation(options) {
     const row = rows.get(node);
     return row && valid(node, row) && row.text === text ? row.result : null;
   }
-  return { configure, existing, language, sameLanguage };
+  return { configure, refreshTerms, existing, language, sameLanguage };
 }

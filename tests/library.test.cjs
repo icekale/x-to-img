@@ -6,12 +6,12 @@ const { webcrypto } = require("node:crypto");
 const source = readFileSync(require.resolve("../extension/library-store.js"), "utf8");
 
 function setup() {
-  let saved;
+  const saved = new Map();
   let now = Date.now();
   const service = vm.runInNewContext(`${source}\nXinkLibraryStore`, {
-    Date: { now: () => now }, crypto: webcrypto,
-    GM_getValue: () => structuredClone(saved),
-    GM_setValue: (_, next) => { saved = structuredClone(next); },
+    TextEncoder, Date: { now: () => now }, crypto: webcrypto,
+    GM_getValue: key => structuredClone(saved.get(key)),
+    GM_setValue: (key, next) => saved.set(key, structuredClone(next)),
   });
   return {
     request: (type, args) => service.request({ type, ...args }),
@@ -64,7 +64,7 @@ test("worker serializes simultaneous saves, and a storage failure leaves the pre
   let rejectWrite = false;
   let tail = Promise.resolve();
   const service = vm.runInNewContext(`${source}\nXinkLibraryStore`, {
-    crypto: webcrypto,
+    TextEncoder, crypto: webcrypto,
     navigator: { locks: { request(key, fn) {
       const result = tail.then(fn);
       tail = result.catch(() => {});
@@ -74,7 +74,7 @@ test("worker serializes simultaneous saves, and a storage failure leaves the pre
       get: async () => structuredClone(stored),
       set: async data => {
         if (rejectWrite) throw new Error("quota");
-        stored = structuredClone(data);
+        Object.assign(stored, structuredClone(data));
       },
     } } },
   });

@@ -6,6 +6,7 @@ function initLibrary(options) {
   const statusNames = { unread: "未读", read: "已读", archived: "已归档" };
   const tabs = { saved: "收藏", later: "稍后阅读", history: "阅读历史" };
   const formats = { text: "纯文本", markdown: "Markdown", bilingual: "双语 Markdown", summary: "摘要与原文", custom: "自定义模板", json: "JSON" };
+  const incognito = extension ? chrome.extension?.inIncognitoContext : typeof GM_info !== "undefined" && GM_info.isIncognito;
   let dialog;
   let policy;
   let lastVisit = "";
@@ -28,7 +29,7 @@ function initLibrary(options) {
   function scheduleVisit() {
     const id = detailId();
     if (id !== lastVisit) lastVisit = "";
-    if (!policy?.enabled || document.hidden || !id || lastVisit === id || visitTimer) return;
+    if (incognito || !policy?.enabled || document.hidden || !id || lastVisit === id || visitTimer) return;
     visitTimer = setTimeout(async () => {
       visitTimer = null;
       if (detailId() !== id) return scheduleVisit();
@@ -74,7 +75,7 @@ function initLibrary(options) {
   setInterval(() => { if (!document.hidden) refreshPolicy(); }, 3600000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPolicy(); });
   if (!extension && typeof GM_addValueChangeListener === "function") {
-    GM_addValueChangeListener("xink-library-v1", (_, before, after, remote) => {
+    GM_addValueChangeListener("xink-visits-v1", (_, before, after, remote) => {
       if (remote && before?.epoch !== after?.epoch) refreshPolicy();
     });
   }
@@ -223,6 +224,7 @@ function initLibrary(options) {
     let tab = "saved";
     let query = "", group = "", date = "", status = "";
     let finish;
+    let progressWrite = Promise.resolve();
     let busy = false;
     let view = 0;
     const report = error => { output.textContent = error.message || "保存失败，请检查本机存储空间"; };
@@ -286,6 +288,8 @@ function initLibrary(options) {
       const here = view;
       root.querySelector("main").inert = true;
       try {
+        await progressWrite;
+        if (params.id) params.revision = data.entries[params.id]?.revision;
         const result = await store(type, params);
         data = await store("list");
         if (here === view && host.open) then(result);
@@ -322,16 +326,22 @@ function initLibrary(options) {
         const prefs = node(bar, "div", "", "row");
         const enabled = check(prefs, "记录贴文详情", data.enabled);
         const days = select(prefs, "保留时间", { 7: "保留 7 天", 30: "保留 30 天", 90: "保留 90 天" }, data.days);
-        enabled.onchange = days.onchange = () => update("history", { enabled: enabled.checked, days: +days.value }, next => {
-          configureHistory(next);
-          list();
-        });
+        enabled.onchange = days.onchange = () => {
+          if (+days.value < data.days && !confirm(`缩短至 ${days.value} 天会立即删除更早的记录，继续吗？`)) {
+            days.value = data.days;
+            return;
+          }
+          return update("history", { enabled: enabled.checked, days: +days.value }, next => {
+            configureHistory(next);
+            list();
+          });
+        };
         button(prefs, "清空历史", () => {
           if (!confirm("清空本机阅读历史？")) return;
           lastVisit = detailId();
           return update("clear-history", {}, next => { configureHistory(next); list(); });
         }, "danger");
-        node(bar, "small", "仅记录详情页，最多 1000 条。关闭后暂停新增。");
+        node(bar, "small", "仅记录详情页，最多 1000 条或 2 MiB。关闭后暂停新增。");
       } else if (later) {
         const filter = select(row, "阅读状态", { "": "全部状态", ...statusNames }, status);
         filter.onchange = () => { status = filter.value; render(); };
@@ -426,7 +436,9 @@ function initLibrary(options) {
         if (!body.clientHeight || progress === last) return;
         last = item.progress = progress;
         if (progress === 1 && item.status === "unread") item.status = "read";
-        store("progress", { id: item.id, revision: item.revision, value: progress }).catch(error => notify(error.message));
+        progressWrite = progressWrite.then(async () => {
+          item.revision = await store("progress", { id: item.id, revision: item.revision, value: progress });
+        }).catch(error => notify(error.message));
       };
       body.scrollTop = item.progress * (body.scrollHeight - body.clientHeight);
       body.onscroll = () => { clearTimeout(timer); timer = setTimeout(persist, 400); };

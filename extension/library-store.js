@@ -2,6 +2,8 @@
 const XinkLibraryStore = (() => {
   "use strict";
   const key = "xink-library-v1";
+  const visitKey = "xink-visits-v1";
+  const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
   const day = 86400000;
   const expiry = [7, 30, 90];
   const states = ["", "unread", "read", "archived"];
@@ -56,8 +58,13 @@ const XinkLibraryStore = (() => {
       if (!data.enabled || action.epoch !== data.epoch) return { changed, result: false };
       const post = clean(action.post);
       data.history[post.id] = { ...post, visited: now };
-      const visits = Object.values(data.history);
-      if (visits.length > 1000) delete data.history[visits.sort((a, b) => a.visited - b.visited)[0].id];
+      const visits = Object.values(data.history).sort((a, b) => a.visited - b.visited);
+      let size = bytes(data.history);
+      while (visits.length > 1000 || size > 2 * 1024 * 1024) {
+        const oldest = visits.shift();
+        size -= bytes(oldest);
+        delete data.history[oldest.id];
+      }
     } else if (type === "history" || type === "clear-history") {
       if (type === "clear-history") data.history = {};
       else {
@@ -98,7 +105,9 @@ const XinkLibraryStore = (() => {
       } else if (type === "progress" && entry?.status) {
         check(Number.isFinite(action.value) && action.value >= 0 && action.value <= 1);
         entry.progress = action.value;
+        entry.revision = crypto.randomUUID();
         if (action.value === 1 && entry.status === "unread") entry.status = "read";
+        return { changed: true, result: entry.revision };
       } else throw new Error("记录已移除");
     }
     return { changed: true, result: true };
@@ -107,12 +116,33 @@ const XinkLibraryStore = (() => {
   async function request(action) {
     const extension = typeof GM_getValue !== "function";
     const run = async () => {
-      const saved = extension ? (await chrome.storage.local.get(key))[key] : GM_getValue(key, null);
-      const data = saved || empty();
+      const get = async name => extension ? (await chrome.storage.local.get(name))[name] : GM_getValue(name, null);
+      const set = async (name, value) => extension ? chrome.storage.local.set({ [name]: value }) : GM_setValue(name, value);
+      const historyOnly = ["policy", "visit", "history", "clear-history"].includes(action.type);
+      let visits = await get(visitKey);
+      let saved;
+      if (!visits || !historyOnly) saved = await get(key);
+      if (!visits) {
+        const { enabled, days, epoch, history } = saved || empty();
+        visits = { enabled, days, epoch, history };
+        // Write the new key first, so an interrupted migration is recoverable.
+        await set(visitKey, visits);
+      }
+      if (saved?.history) {
+        saved = { entries: saved.entries, template: saved.template };
+        await set(key, saved);
+      }
+      const data = { ...empty(), ...saved, ...visits, entries: { ...saved?.entries } };
       const { changed, result } = change(data, action, Date.now());
       if (changed) {
-        if (extension) await chrome.storage.local.set({ [key]: data });
-        else GM_setValue(key, data);
+        const { history, enabled, days, epoch, entries, template } = data;
+        if (historyOnly || action.type === "list") await set(visitKey, { history, enabled, days, epoch });
+        else {
+          const library = { entries, template };
+          const size = bytes(library);
+          if (size > 6 * 1024 * 1024 && (!saved || size > bytes(saved))) throw new Error("阅读库超过 6 MiB，请导出并清理后重试");
+          await set(key, library);
+        }
       }
       return result;
     };

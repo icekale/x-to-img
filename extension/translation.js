@@ -280,10 +280,12 @@ const X2Translation = (() => {
     return withSettingsLock(async () => {
       const saved = await readSettings();
       if (!saved.selectionTranslation || saved.readingTarget !== target) throw new Error("阅读设置已变化，请重试");
-      const text = [saved.glossaries[target], `${source.trim()} = ${replacement.trim()}`].filter(Boolean).join("\n");
+      const entries = parseGlossary(saved.glossaries[target] || "");
+      entries.set(source.trim(), replacement.trim());
+      const text = [...entries].map(([word, value]) => `${word} = ${value}`).join("\n");
       parseGlossary(text);
       const revision = crypto.randomUUID();
-      const taskRevisions = Object.fromEntries(tasks.map(task => [task, task === "translation" ? revision : taskRevision(saved, task)]));
+      const taskRevisions = Object.fromEntries(tasks.map(task => [task, taskRevision(saved, task)]));
       await persist({ ...saved, glossaries: { ...saved.glossaries, [target]: text }, revision, taskRevisions }, true);
     });
   }

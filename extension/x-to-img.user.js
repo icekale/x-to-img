@@ -4581,7 +4581,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function editingText() {
-    return document.getElementById("xink-card-editor") || document.activeElement?.isContentEditable ||
+    return document.querySelector("#xink-card-editor, #xink-library, #xink-analysis, #xink-media") || document.activeElement?.isContentEditable ||
+      document.activeElement?.closest("[data-xink-selection], [data-x2img-result]") ||
       document.activeElement?.matches("input, textarea, select, [data-x2img-ai-settings], [data-x2img-composer]");
   }
 

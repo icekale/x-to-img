@@ -875,7 +875,7 @@
     });
     const needsTranslation = /\p{L}/u.test(masked.replace(/⟦X\d+⟧/g, ""));
     return {
-      masked, needsTranslation, hasWords: needsTranslation || matched,
+      masked, fingerprint: matched ? JSON.stringify([masked, parts]) : "", needsTranslation, hasWords: needsTranslation || matched,
       restore(output) {
         const seen = new Set();
         const restored = output.replace(/⟦\s*X\s*(\d+)\s*⟧/gi, (_, index) => {
@@ -1409,7 +1409,7 @@
   function translateText(text, protectedText, job, signal, status, from) {
     if (!protectedText.needsTranslation) return Promise.resolve(protectedText.restore(protectedText.masked));
     const { provider, endpoint, model, target, revision } = job;
-    const key = JSON.stringify([text, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
+    const key = JSON.stringify([text, protectedText.fingerprint, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
     return translationCache.run(key, signal, async (shared, report) => {
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
@@ -1534,9 +1534,10 @@
     if (!config || config.revision !== next.revision || config.cacheEnabled !== next.cacheEnabled) {
       translationCache.clear(next.cacheEnabled);
     }
-    const configChangedForCard = config && (JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
+    const termsChanged = config && (config.glossary !== next.glossary || JSON.stringify(config.glossaries) !== JSON.stringify(next.glossaries));
+    const configChangedForCard = config && (termsChanged || JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
-    if (!config || config.revision !== next.revision) dictionaries.clear();
+    if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     if (configChangedForCard) {
@@ -1546,7 +1547,8 @@
     summaries.configure(next.summary);
     configureFilter(next.filter);
     reading.configure(next.reading);
-    instances.forEach((item) => changed ? item.cancel() : item.paint());
+    if (termsChanged) reading.refreshTerms();
+    instances.forEach((item) => changed || termsChanged ? item.cancel() : item.paint());
     scan();
   }
 

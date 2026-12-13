@@ -4581,7 +4581,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function editingText() {
-    return document.getElementById("xink-card-editor") || document.activeElement?.isContentEditable ||
+    return document.querySelector("#xink-card-editor, #xink-library, #xink-analysis, #xink-media") || document.activeElement?.isContentEditable ||
+      document.activeElement?.closest("[data-xink-selection], [data-x2img-result]") ||
       document.activeElement?.matches("input, textarea, select, [data-x2img-ai-settings], [data-x2img-composer]");
   }
 
@@ -5489,10 +5490,12 @@ const X2Translation = (() => {
     return withSettingsLock(async () => {
       const saved = await readSettings();
       if (!saved.selectionTranslation || saved.readingTarget !== target) throw new Error("阅读设置已变化，请重试");
-      const text = [saved.glossaries[target], `${source.trim()} = ${replacement.trim()}`].filter(Boolean).join("\n");
+      const entries = parseGlossary(saved.glossaries[target] || "");
+      entries.set(source.trim(), replacement.trim());
+      const text = [...entries].map(([word, value]) => `${word} = ${value}`).join("\n");
       parseGlossary(text);
       const revision = crypto.randomUUID();
-      const taskRevisions = Object.fromEntries(tasks.map(task => [task, task === "translation" ? revision : taskRevision(saved, task)]));
+      const taskRevisions = Object.fromEntries(tasks.map(task => [task, taskRevision(saved, task)]));
       await persist({ ...saved, glossaries: { ...saved.glossaries, [target]: text }, revision, taskRevisions }, true);
     });
   }
@@ -6614,7 +6617,10 @@ function initReadingTranslation(options) {
     const tag = node.lang.toLowerCase();
     if (/-(hant|tw|hk|mo)\b/.test(tag)) return target === "zh-Hant";
     if (/-(hans|cn|sg)\b/.test(tag)) return target === "zh-Hans";
-    return !target.endsWith("Hant") && !/[a-z]{3}/i.test(text);
+    // Generic zh tags often contain English brands, URLs and handles.
+    if (/[這個為與們說發會國裡對實後從學關時體開頭臺灣網絡軟體機愛還點讀見長轉譯書數據畫萬電腦應該]/u.test(text)) return target === "zh-Hant";
+    if (/[这个为与们说发会国里对实后从学关时体开头台湾网络软件机爱还点读见长转译书数据画万电脑应该]/u.test(text)) return target === "zh-Hans";
+    return true;
   }
 
   function clear(node) {
@@ -6683,11 +6689,9 @@ function initReadingTranslation(options) {
     const text = row.fullText || bodyText(node);
     const from = language(node, text);
     if (!text) return;
-    if (sameLanguage(node, text, config.target)) {
-      if (manual) notify("贴文已是目标语言");
-      return;
-    }
+    if (!manual && sameLanguage(node, text, config.target)) return;
     const protectedText = protect(text, config.target);
+    row.fingerprint = protectedText.fingerprint;
     if (!protectedText.hasWords) {
       if (manual) notify("没有需要翻译的文字");
       return;
@@ -6901,9 +6905,13 @@ function initReadingTranslation(options) {
       event.preventDefault();
       if (!valid() || !event.isTrusted || input.disabled) return;
       input.disabled = true;
-      try { await addTerm({ target: config.target, source: text, replacement: input.value }); }
+      try {
+        await addTerm({ target: config.target, source: text, replacement: input.value });
+        if (selection === state) dismissSelection();
+      }
       catch (error) { notify(error.message); input.disabled = false; }
     };
+    host.addEventListener("keydown", event => event.stopPropagation());
     host.onmousedown = event => { if (event.composedPath()[0].matches?.("button")) event.preventDefault(); };
     close.onclick = dismissSelection;
     translate.onclick = async event => {
@@ -6942,6 +6950,17 @@ function initReadingTranslation(options) {
     window.visualViewport?.addEventListener("resize", place, opts);
   }
 
+  function refreshTerms() {
+    for (const [node, row] of [...rows]) {
+      if (row.fingerprint === undefined) continue;
+      const text = row.fullText || bodyText(node);
+      if (protect(text, config.target).fingerprint !== row.fingerprint) {
+        clear(node);
+        track(node);
+      }
+    }
+  }
+
   function configure(next) {
     if (JSON.stringify(config) === JSON.stringify(next)) return;
     changes.disconnect();
@@ -6962,13 +6981,15 @@ function initReadingTranslation(options) {
     const row = rows.get(node);
     return row && valid(node, row) && row.text === text ? row.result : null;
   }
-  return { configure, existing, language, sameLanguage };
+  return { configure, refreshTerms, existing, language, sameLanguage };
 }
 
 // Only the extension worker and the userscript sandbox read the library.
 const XinkLibraryStore = (() => {
   "use strict";
   const key = "xink-library-v1";
+  const visitKey = "xink-visits-v1";
+  const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
   const day = 86400000;
   const expiry = [7, 30, 90];
   const states = ["", "unread", "read", "archived"];
@@ -7023,8 +7044,13 @@ const XinkLibraryStore = (() => {
       if (!data.enabled || action.epoch !== data.epoch) return { changed, result: false };
       const post = clean(action.post);
       data.history[post.id] = { ...post, visited: now };
-      const visits = Object.values(data.history);
-      if (visits.length > 1000) delete data.history[visits.sort((a, b) => a.visited - b.visited)[0].id];
+      const visits = Object.values(data.history).sort((a, b) => a.visited - b.visited);
+      let size = bytes(data.history);
+      while (visits.length > 1000 || size > 2 * 1024 * 1024) {
+        const oldest = visits.shift();
+        size -= bytes(oldest);
+        delete data.history[oldest.id];
+      }
     } else if (type === "history" || type === "clear-history") {
       if (type === "clear-history") data.history = {};
       else {
@@ -7065,7 +7091,9 @@ const XinkLibraryStore = (() => {
       } else if (type === "progress" && entry?.status) {
         check(Number.isFinite(action.value) && action.value >= 0 && action.value <= 1);
         entry.progress = action.value;
+        entry.revision = crypto.randomUUID();
         if (action.value === 1 && entry.status === "unread") entry.status = "read";
+        return { changed: true, result: entry.revision };
       } else throw new Error("记录已移除");
     }
     return { changed: true, result: true };
@@ -7074,12 +7102,33 @@ const XinkLibraryStore = (() => {
   async function request(action) {
     const extension = typeof GM_getValue !== "function";
     const run = async () => {
-      const saved = extension ? (await chrome.storage.local.get(key))[key] : GM_getValue(key, null);
-      const data = saved || empty();
+      const get = async name => extension ? (await chrome.storage.local.get(name))[name] : GM_getValue(name, null);
+      const set = async (name, value) => extension ? chrome.storage.local.set({ [name]: value }) : GM_setValue(name, value);
+      const historyOnly = ["policy", "visit", "history", "clear-history"].includes(action.type);
+      let visits = await get(visitKey);
+      let saved;
+      if (!visits || !historyOnly) saved = await get(key);
+      if (!visits) {
+        const { enabled, days, epoch, history } = saved || empty();
+        visits = { enabled, days, epoch, history };
+        // Write the new key first, so an interrupted migration is recoverable.
+        await set(visitKey, visits);
+      }
+      if (saved?.history) {
+        saved = { entries: saved.entries, template: saved.template };
+        await set(key, saved);
+      }
+      const data = { ...empty(), ...saved, ...visits, entries: { ...saved?.entries } };
       const { changed, result } = change(data, action, Date.now());
       if (changed) {
-        if (extension) await chrome.storage.local.set({ [key]: data });
-        else GM_setValue(key, data);
+        const { history, enabled, days, epoch, entries, template } = data;
+        if (historyOnly || action.type === "list") await set(visitKey, { history, enabled, days, epoch });
+        else {
+          const library = { entries, template };
+          const size = bytes(library);
+          if (size > 6 * 1024 * 1024 && (!saved || size > bytes(saved))) throw new Error("阅读库超过 6 MiB，请导出并清理后重试");
+          await set(key, library);
+        }
       }
       return result;
     };
@@ -7097,6 +7146,7 @@ function initLibrary(options) {
   const statusNames = { unread: "未读", read: "已读", archived: "已归档" };
   const tabs = { saved: "收藏", later: "稍后阅读", history: "阅读历史" };
   const formats = { text: "纯文本", markdown: "Markdown", bilingual: "双语 Markdown", summary: "摘要与原文", custom: "自定义模板", json: "JSON" };
+  const incognito = extension ? chrome.extension?.inIncognitoContext : typeof GM_info !== "undefined" && GM_info.isIncognito;
   let dialog;
   let policy;
   let lastVisit = "";
@@ -7119,7 +7169,7 @@ function initLibrary(options) {
   function scheduleVisit() {
     const id = detailId();
     if (id !== lastVisit) lastVisit = "";
-    if (!policy?.enabled || document.hidden || !id || lastVisit === id || visitTimer) return;
+    if (incognito || !policy?.enabled || document.hidden || !id || lastVisit === id || visitTimer) return;
     visitTimer = setTimeout(async () => {
       visitTimer = null;
       if (detailId() !== id) return scheduleVisit();
@@ -7165,7 +7215,7 @@ function initLibrary(options) {
   setInterval(() => { if (!document.hidden) refreshPolicy(); }, 3600000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPolicy(); });
   if (!extension && typeof GM_addValueChangeListener === "function") {
-    GM_addValueChangeListener("xink-library-v1", (_, before, after, remote) => {
+    GM_addValueChangeListener("xink-visits-v1", (_, before, after, remote) => {
       if (remote && before?.epoch !== after?.epoch) refreshPolicy();
     });
   }
@@ -7314,6 +7364,7 @@ function initLibrary(options) {
     let tab = "saved";
     let query = "", group = "", date = "", status = "";
     let finish;
+    let progressWrite = Promise.resolve();
     let busy = false;
     let view = 0;
     const report = error => { output.textContent = error.message || "保存失败，请检查本机存储空间"; };
@@ -7377,6 +7428,8 @@ function initLibrary(options) {
       const here = view;
       root.querySelector("main").inert = true;
       try {
+        await progressWrite;
+        if (params.id) params.revision = data.entries[params.id]?.revision;
         const result = await store(type, params);
         data = await store("list");
         if (here === view && host.open) then(result);
@@ -7413,16 +7466,22 @@ function initLibrary(options) {
         const prefs = node(bar, "div", "", "row");
         const enabled = check(prefs, "记录贴文详情", data.enabled);
         const days = select(prefs, "保留时间", { 7: "保留 7 天", 30: "保留 30 天", 90: "保留 90 天" }, data.days);
-        enabled.onchange = days.onchange = () => update("history", { enabled: enabled.checked, days: +days.value }, next => {
-          configureHistory(next);
-          list();
-        });
+        enabled.onchange = days.onchange = () => {
+          if (+days.value < data.days && !confirm(`缩短至 ${days.value} 天会立即删除更早的记录，继续吗？`)) {
+            days.value = data.days;
+            return;
+          }
+          return update("history", { enabled: enabled.checked, days: +days.value }, next => {
+            configureHistory(next);
+            list();
+          });
+        };
         button(prefs, "清空历史", () => {
           if (!confirm("清空本机阅读历史？")) return;
           lastVisit = detailId();
           return update("clear-history", {}, next => { configureHistory(next); list(); });
         }, "danger");
-        node(bar, "small", "仅记录详情页，最多 1000 条。关闭后暂停新增。");
+        node(bar, "small", "仅记录详情页，最多 1000 条或 2 MiB。关闭后暂停新增。");
       } else if (later) {
         const filter = select(row, "阅读状态", { "": "全部状态", ...statusNames }, status);
         filter.onchange = () => { status = filter.value; render(); };
@@ -7517,7 +7576,9 @@ function initLibrary(options) {
         if (!body.clientHeight || progress === last) return;
         last = item.progress = progress;
         if (progress === 1 && item.status === "unread") item.status = "read";
-        store("progress", { id: item.id, revision: item.revision, value: progress }).catch(error => notify(error.message));
+        progressWrite = progressWrite.then(async () => {
+          item.revision = await store("progress", { id: item.id, revision: item.revision, value: progress });
+        }).catch(error => notify(error.message));
       };
       body.scrollTop = item.progress * (body.scrollHeight - body.clientHeight);
       body.onscroll = () => { clearTimeout(timer); timer = setTimeout(persist, 400); };
@@ -8502,7 +8563,7 @@ function initLibrary(options) {
     });
     const needsTranslation = /\p{L}/u.test(masked.replace(/⟦X\d+⟧/g, ""));
     return {
-      masked, needsTranslation, hasWords: needsTranslation || matched,
+      masked, fingerprint: matched ? JSON.stringify([masked, parts]) : "", needsTranslation, hasWords: needsTranslation || matched,
       restore(output) {
         const seen = new Set();
         const restored = output.replace(/⟦\s*X\s*(\d+)\s*⟧/gi, (_, index) => {
@@ -9036,7 +9097,7 @@ function initLibrary(options) {
   function translateText(text, protectedText, job, signal, status, from) {
     if (!protectedText.needsTranslation) return Promise.resolve(protectedText.restore(protectedText.masked));
     const { provider, endpoint, model, target, revision } = job;
-    const key = JSON.stringify([text, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
+    const key = JSON.stringify([text, protectedText.fingerprint, provider, endpoint, model, target, revision, provider === "local" ? from : null]);
     return translationCache.run(key, signal, async (shared, report) => {
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
@@ -9161,9 +9222,10 @@ function initLibrary(options) {
     if (!config || config.revision !== next.revision || config.cacheEnabled !== next.cacheEnabled) {
       translationCache.clear(next.cacheEnabled);
     }
-    const configChangedForCard = config && (JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
+    const termsChanged = config && (config.glossary !== next.glossary || JSON.stringify(config.glossaries) !== JSON.stringify(next.glossaries));
+    const configChangedForCard = config && (termsChanged || JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
-    if (!config || config.revision !== next.revision) dictionaries.clear();
+    if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     if (configChangedForCard) {
@@ -9173,7 +9235,8 @@ function initLibrary(options) {
     summaries.configure(next.summary);
     configureFilter(next.filter);
     reading.configure(next.reading);
-    instances.forEach((item) => changed ? item.cancel() : item.paint());
+    if (termsChanged) reading.refreshTerms();
+    instances.forEach((item) => changed || termsChanged ? item.cancel() : item.paint());
     scan();
   }
 
