@@ -18,6 +18,10 @@ On a post detail page, click the numbered list icon beside the sparkles to summa
 
 ## AI summaries and translation
 
+Translate a post or select a passage and click Translate. Add selected terms to your reading language glossary. Translation settings let you manage shared and language-specific terms and import or export them as JSON. Automatic translation is off by default.
+
+Choose a one-sentence summary, key points or a detailed summary. Right-click the sparkles to go straight to questions or reply drafting. Ctrl / ⌘ + Enter sends your question with the post and up to three recent exchanges. Pick a tone and language, then copy the draft or fill the empty reply field and publish it yourself.
+
 Xink's automatic draft translation is off by default. In Translation, choose the target language, enable **Auto-translate drafts** and save. Pause for a second while writing a post or reply to preview a translation. With a cloud provider, each pause can send the current draft to the service and incur charges.
 
 Click the sparkles icon next to the card button to summarize a post with your own OpenAI-compatible model. Long posts go directly to the model. Short posts ask for confirmation. The summary appears below the post.

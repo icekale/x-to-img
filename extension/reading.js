@@ -2,7 +2,7 @@
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { translateText, protect, readPost, notify } = options;
+  const { translateText, protect, readPost, notify, addTerm } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
   const bodies = '[data-testid="tweetText"], [data-xink-full], [data-testid="twitterArticleRichTextView"], .x-article-body, [data-testid="twitterArticleReadView"] .public-DraftEditor-content[contenteditable="false"]';
   const rows = new Map();
@@ -18,6 +18,16 @@ function initReadingTranslation(options) {
     if (/[가-힣]/u.test(text)) return "ko";
     if (/\p{Script=Han}/u.test(text)) return "zh";
     return "";
+  }
+
+  function sameLanguage(node, text, target) {
+    const from = language(node, text);
+    if (from !== target.split("-")[0]) return false;
+    if (from !== "zh") return true;
+    const tag = node.lang.toLowerCase();
+    if (/-(hant|tw|hk|mo)\b/.test(tag)) return target === "zh-Hant";
+    if (/-(hans|cn|sg)\b/.test(tag)) return target === "zh-Hans";
+    return !target.endsWith("Hant") && !/[a-z]{3}/i.test(text);
   }
 
   function clear(node) {
@@ -56,7 +66,7 @@ function initReadingTranslation(options) {
     row.panel = panel;
     node.after(panel);
     if (error) {
-      toggle.textContent = "翻译失败，点击重试";
+      toggle.textContent = `${error.message || "翻译失败"} · 点击重试`;
       toggle.title = error.message;
       toggle.onclick = (event) => {
         if (!event.isTrusted || !valid(node, row)) return;
@@ -85,8 +95,12 @@ function initReadingTranslation(options) {
   async function translate(node, row, manual = false) {
     const text = row.fullText || bodyText(node);
     const from = language(node, text);
-    if (!text || (!manual && from === config.target.split("-")[0])) return;
-    const protectedText = protect(text);
+    if (!text) return;
+    if (sameLanguage(node, text, config.target)) {
+      if (manual) notify("贴文已是目标语言");
+      return;
+    }
+    const protectedText = protect(text, config.target);
     if (!protectedText.hasWords) {
       if (manual) notify("没有需要翻译的文字");
       return;
@@ -96,6 +110,7 @@ function initReadingTranslation(options) {
     row.controller = controller;
     const button = node.closest("article")?.querySelector("[data-xink-translate]");
     button?.setAttribute("aria-busy", "true");
+    if (button) button.title = "取消翻译";
     const { signal } = controller;
     try {
       const type = manual ? "manual-translation" : "reading";
@@ -110,6 +125,7 @@ function initReadingTranslation(options) {
     } finally {
       row.controller = null;
       button?.removeAttribute("aria-busy");
+      if (button) button.title = "翻译贴文";
     }
   }
 
@@ -121,7 +137,15 @@ function initReadingTranslation(options) {
     const article = button.closest('article[data-testid="tweet"]:not([data-x2img-folded])');
     const control = button.parentElement.querySelector("[data-x2img-summary]");
     const id = button.dataset.tweetId;
-    if (!id || article?.dataset.xinkPost !== id || control?.dataset.tweetId !== id || pending.has(button)) return;
+    if (!id || article?.dataset.xinkPost !== id || control?.dataset.tweetId !== id) return;
+    const current = [...rows.entries()].find(([node, row]) => article.contains(node) && row.id === id && row.controller);
+    if (current) {
+      clearTimeout(current[1].timer);
+      queue.delete(current[0]);
+      current[1].controller.abort();
+      return;
+    }
+    if (pending.has(button)) return pending.get(button).abort();
     const controller = new AbortController();
     pending.set(button, controller);
     try {
@@ -233,7 +257,7 @@ function initReadingTranslation(options) {
       if (!selection?.started) dismissSelection();
       return;
     }
-    if (selection?.host.contains(selected.anchorNode)) return;
+    if (selection?.host.shadowRoot.contains(selected.anchorNode) || selection?.host.shadowRoot.activeElement) return;
     dismissSelection();
     const range = selected.getRangeAt(0);
     const start = range.startContainer;
@@ -249,14 +273,16 @@ function initReadingTranslation(options) {
     if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) return;
     const host = document.createElement("div");
     host.dataset.xinkSelection = "1";
-    host.style.cssText = "position:fixed;z-index:2147483647;max-width:min(390px,calc(100vw - 24px));background:#15202b;color:white;border-radius:16px;box-shadow:0 3px 18px #0003;font:15px/1.5 TwitterChirp,system-ui,sans-serif";
+    host.style.cssText = "position:fixed;z-index:2147483647;max-width:min(390px,calc(100vw - 24px));max-height:65dvh;overflow:auto;overscroll-behavior:contain;background:#15202b;color:white;border-radius:16px;box-shadow:0 3px 18px #0003;font:15px/1.5 TwitterChirp,system-ui,sans-serif";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       button{cursor:pointer;background:none;border:0;font:inherit;font-weight:600;color:#fff;padding:9px 14px;border-radius:18px}
       button:hover{background:#ffffff20}button:disabled{opacity:.7}
       section{max-height:35vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 14px 12px;user-select:text}
-      </style><button type="button">翻译选中内容</button><button hidden type="button">复制</button><button type="button" aria-label="关闭">✕</button><section hidden dir="auto" role="status"></section>`;
-    const [translate, copy, close] = root.querySelectorAll("button");
+      input{margin:6px 0 12px 12px;border:1px solid #8899a6;border-radius:10px;background:none;color:inherit;font:inherit;padding:8px;max-width:55%}
+      </style><button type="button">翻译选中内容</button><button hidden type="button">复制</button><button type="button">加术语</button><button type="button" aria-label="关闭">✕</button><section hidden dir="auto" role="status"></section>
+      <form hidden><input required maxlength="200" aria-label="译词" placeholder="输入指定译词"><button>保存</button></form>`;
+    const [translate, copy, term, close] = root.querySelectorAll("button");
     const output = root.querySelector("section");
     const controller = new AbortController();
     const original = source.textContent;
@@ -264,11 +290,32 @@ function initReadingTranslation(options) {
       source.textContent === original && !article.hasAttribute("data-x2img-folded");
     const state = { host, controller, valid, started: false };
     selection = state;
+    const initialTop = source.getBoundingClientRect().top;
     const place = () => {
+      const viewport = window.visualViewport;
+      const bottom = (viewport?.height || innerHeight) + (viewport?.offsetTop || 0);
+      const y = source.getBoundingClientRect().top - initialTop;
+      if (rect.bottom + y < 0 || rect.top + y > bottom) return dismissSelection();
       const left = Math.max(12, Math.min(rect.left, innerWidth - host.offsetWidth - 12));
-      const top = rect.bottom + 8 + host.offsetHeight < innerHeight ? rect.bottom + 8 : rect.top - host.offsetHeight - 8;
+      const top = rect.bottom + y + 8 + host.offsetHeight < bottom ? rect.bottom + y + 8 : rect.top + y - host.offsetHeight - 8;
       host.style.left = `${left}px`;
-      host.style.top = `${Math.max(10, top)}px`;
+      host.style.top = `${Math.max(10, Math.min(top, bottom - host.offsetHeight - 10))}px`;
+    };
+    const form = root.querySelector("form");
+    const input = form.querySelector("input");
+    term.hidden = /[=\r\n]/.test(text) || text.length > 200;
+    term.onclick = () => {
+      state.started = true;
+      form.hidden = !form.hidden;
+      if (!form.hidden) input.focus({ preventScroll: true });
+      place();
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!valid() || !event.isTrusted || input.disabled) return;
+      input.disabled = true;
+      try { await addTerm({ target: config.target, source: text, replacement: input.value }); }
+      catch (error) { notify(error.message); input.disabled = false; }
     };
     host.onmousedown = event => { if (event.composedPath()[0].matches?.("button")) event.preventDefault(); };
     close.onclick = dismissSelection;
@@ -279,7 +326,7 @@ function initReadingTranslation(options) {
       translate.textContent = "正在翻译…";
       try {
         const job = { ...config, type: "selection-translation" };
-        const result = await translateText(text, protect(text), job, controller.signal, () => {});
+        const result = await translateText(text, protect(text, config.target), job, controller.signal, () => {});
         if (!valid()) return;
         output.textContent = result;
         translate.textContent = "译文";
@@ -303,8 +350,9 @@ function initReadingTranslation(options) {
     const opts = { signal: controller.signal, capture: true };
     document.addEventListener("pointerdown", event => { if (event.target !== host) dismissSelection(); }, opts);
     document.addEventListener("keydown", event => { if (event.key === "Escape") dismissSelection(); }, opts);
-    window.addEventListener("scroll", event => { if (event.target !== host) dismissSelection(); }, opts);
-    window.addEventListener("resize", dismissSelection, opts);
+    window.addEventListener("scroll", event => { if (event.target !== host) place(); }, opts);
+    window.addEventListener("resize", place, opts);
+    window.visualViewport?.addEventListener("resize", place, opts);
   }
 
   function configure(next) {
@@ -327,5 +375,5 @@ function initReadingTranslation(options) {
     const row = rows.get(node);
     return row && valid(node, row) && row.text === text ? row.result : null;
   }
-  return { configure, existing, language };
+  return { configure, existing, language, sameLanguage };
 }

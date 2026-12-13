@@ -10,6 +10,10 @@ chrome.storage.local.onChanged.addListener(async changes => {
   }
 });
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === "xink-add-term") {
+    X2Translation.addTerm(message).then(() => respond({ ok: true }), err => respond({ error: err.message }));
+    return true;
+  }
   if (message?.type === "x2img-translation-target") {
     X2Translation.remember(message.target).then(() => respond(true), () => respond(false));
     return true;

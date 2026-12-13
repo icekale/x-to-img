@@ -21,7 +21,7 @@ const X2Translation = (() => {
   const defaults = {
     enabled: true, autoTranslate: false, provider: "edge", target: "en", endpoint: "", model: "", customKey: "", hunyuanKey: "",
     summaryEnabled: true, summaryTarget: "zh-Hans", summaryMode: "points", threshold: 280,
-    manualTranslation: true, selectionTranslation: true, glossary: "",
+    manualTranslation: true, selectionTranslation: true, glossary: "", glossaries: {},
     readingEnabled: false, readingTarget: "zh-Hans", bilingual: true,
     filterEnabled: false, filterLimit: 20, filterCategories: ["adult", "marketing", "fraud"], filterRule: "",
   };
@@ -203,7 +203,7 @@ const X2Translation = (() => {
 
   // Compare private inputs here. The page only needs an opaque change marker.
   function taskInputs(config, task) {
-    const glossary = task === "translation" ? config.glossary || "" : "";
+    const glossary = task === "translation" ? [config.glossary || "", config.glossaries || {}] : null;
     if (task === "translation" && config.provider !== "custom") {
       return [config.provider, config.provider === "hunyuan" ? config.hunyuanKey : null, glossary];
     }
@@ -247,10 +247,11 @@ const X2Translation = (() => {
       bilingual: config.bilingual !== false, provider, origin, ...custom, revision,
     };
     return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading, revision, invalidRoutes,
-      glossary: config.glossary || "", cacheEnabled: config.cacheEnabled !== false };
+      glossary: config.glossary || "", glossaries: config.glossaries || {}, cacheEnabled: config.cacheEnabled !== false };
   }
 
   function parseGlossary(value) {
+    if (typeof value !== "string" || value.length > 8000) throw new Error("每份术语表最多 8000 个字符");
     const entries = new Map();
     for (const [index, line] of value.split(/\r?\n/).entries()) {
       if (!line.trim()) continue;
@@ -263,6 +264,28 @@ const X2Translation = (() => {
       entries.set(source, target);
     }
     return entries;
+  }
+
+  function validateGlossaries(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("术语表格式错误");
+    for (const [code, text] of Object.entries(value)) {
+      if (!Object.hasOwn(languages, code)) throw new Error("术语表语言无效");
+      parseGlossary(text);
+    }
+  }
+
+  async function addTerm({ target, source, replacement }) {
+    if (!Object.hasOwn(languages, target) || typeof source !== "string" || typeof replacement !== "string" ||
+        /[=\r\n]/.test(source) || /[\r\n]/.test(replacement) || !source.trim() || !replacement.trim()) throw new Error("请填写单行原词和译词");
+    return withSettingsLock(async () => {
+      const saved = await readSettings();
+      if (!saved.selectionTranslation || saved.readingTarget !== target) throw new Error("阅读设置已变化，请重试");
+      const text = [saved.glossaries[target], `${source.trim()} = ${replacement.trim()}`].filter(Boolean).join("\n");
+      parseGlossary(text);
+      const revision = crypto.randomUUID();
+      const taskRevisions = Object.fromEntries(tasks.map(task => [task, task === "translation" ? revision : taskRevision(saved, task)]));
+      await persist({ ...saved, glossaries: { ...saved.glossaries, [target]: text }, revision, taskRevisions }, true);
+    });
   }
 
   async function authorize(config, action = "save") {
@@ -291,6 +314,7 @@ const X2Translation = (() => {
 
   async function save(config) {
     if (config.glossary) parseGlossary(config.glossary);
+    validateGlossaries(config.glossaries || {});
     if (config.profiles) {
       const ids = new Set(config.profiles.map(p => p.id));
       if (!ids.size || ids.size !== config.profiles.length || tasks.some(task => !ids.has(config.routes?.[task]))) throw new Error("请检查模型分配");
@@ -700,5 +724,5 @@ const X2Translation = (() => {
     ], signal);
   }
 
-  return { extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
+  return { extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, validateGlossaries, addTerm, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
 })();

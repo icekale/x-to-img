@@ -330,6 +330,12 @@ for (const extension of [false, true]) {
     else await panel.locator('[data-tab=translate]').click();
     await options.locator('[name=provider]').selectOption('custom');
     await options.locator('[name=glossary]').fill('AI = 人工智能\nAI agent = 智能体\nC++ = 加加\nhidden = 私有术语');
+    await options.locator('[name=scope]').selectOption('zh-Hans');
+    await options.locator('[name=glossary]').fill('C++ = 加加语言');
+    const [terms] = await Promise.all([options.waitForEvent('download'), options.locator('[data-terms-export]').click()]);
+    const termsData = JSON.parse(await readFile(await terms.path(), 'utf8'));
+    assert.equal(termsData.glossaries['zh-Hans'], 'C++ = 加加语言');
+    assert.deepEqual(Object.keys(termsData).sort(), ['glossaries', 'glossary']);
     assert.equal(await options.locator('[name=readingEnabled]').isChecked(), false);
     if (!extension) await panel.locator('[name=autoTranslate]').check();
     await options.locator('form [type=submit]').click();
@@ -432,7 +438,7 @@ for (const extension of [false, true]) {
     const translated = page.locator('[data-xink-translation]');
     await source.evaluate(node => { node.textContent = 'AI agent C++'; });
     await translate.click();
-    await translated.getByText('智能体 加加').waitFor();
+    await translated.getByText('智能体 加加语言').waitFor();
     await source.evaluate(node => { node.textContent = 'AI agent AIs @AI #AI https://example.org/AI'; });
     await translated.waitFor({ state: 'detached' });
     await translate.evaluate(button => button.click());
@@ -471,10 +477,13 @@ for (const extension of [false, true]) {
     assert.equal((await jobs()).length, 4);
     for (const question of ['Why?', 'How?']) {
       await result.locator('textarea').fill(question);
-      await result.locator('[data-ask]').click();
+      if (question === 'How?') await result.locator('textarea').press('Control+Enter');
+      else await result.locator('[data-ask]').click();
       await result.locator('[data-output]').filter({ hasText: `问：${question}` }).waitFor();
     }
     assert.deepEqual(JSON.parse((await jobs())[5].messages[1].content).history, [['Why?', 'Result 5']]);
+    await result.locator('[data-history] summary').click();
+    await result.locator('[data-history] p').filter({ hasText: 'Result 5' }).waitFor();
     await result.locator('[data-tab=reply]').click();
     await result.locator('[name=tone]').selectOption('critical');
     await result.locator('[data-generate]').click();
@@ -518,6 +527,17 @@ for (const extension of [false, true]) {
     assert.equal(await replyEditor.innerText(), '');
     assert.equal(await page.evaluate(() => window.submits), 0);
     await page.evaluate(() => document.querySelector('#reply-dialog').remove());
+    await page.evaluate(() => {
+      history.pushState({}, '', '/alice/status/456');
+      document.querySelector('main').dataset.testid = 'primaryColumn';
+      document.querySelector('article').insertAdjacentHTML('afterend', `<div id="inline">
+        <div data-testid="tweetTextarea_0" contenteditable="true" style="min-height:24px"></div>
+        <button data-testid="tweetButtonInline">Reply</button></div>`);
+    });
+    await result.locator('[data-fill]').click();
+    await page.locator('#inline [contenteditable]').filter({ hasText: 'Result 7' }).waitFor();
+    assert.equal(await page.locator('#reply-dialog').count(), 0);
+    await page.evaluate(() => document.querySelector('#inline').remove());
     await source.evaluate(node => { node.textContent = 'Recycled post'; });
     await result.waitFor({ state: 'detached' });
     options = await openAI();

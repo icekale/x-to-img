@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.16.0
+// @version      0.16.1
 // @description  AI 总结、追问与拟回复，单帖、划词与草稿翻译，贴文转图卡、媒体下载、广告过滤与聚光阅读。
 // @description:en Summarize posts, ask questions, draft replies, translate posts, selections and drafts, create cards, download media and filter spam.
 // @description:zh-CN AI 总结、追问与拟回复，单帖、划词与草稿翻译，贴文转图卡、媒体下载、广告过滤与聚光阅读。
@@ -100,8 +100,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-tools] button,button[data-x2img-filter]{box-sizing:border-box;flex:none;width:34.75px;height:34.75px;margin:0;border:0;padding:0;background:transparent;border-radius:999px;color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;}
     [data-x2img-tools] button svg{width:18.75px;height:18.75px;display:block;}
     @media(max-width:480px){
-      [data-x2img-tools] :is([data-x2img-action],[data-x2img-download],button),button[data-x2img-filter]{width:28px;height:32px;}
+      [data-x2img-tools] :is([data-x2img-action],[data-x2img-download],button),button[data-x2img-filter]{width:27px;height:34px;}
       [data-x2img-tools] button svg{width:17px;height:17px;}
+      [data-x2img-tools]{max-width:42vw;flex-wrap:wrap;justify-content:flex-end;row-gap:2px}
     }
     [data-x2img-tools] button:hover{background:rgba(29,155,240,.1);color:rgb(29,155,240);}
     [data-x2img-tools] button:focus-visible,button[data-x2img-filter]:focus-visible{outline:2px solid rgba(29,155,240,.6);outline-offset:0;}
@@ -4778,7 +4779,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.16.0</small></div>
+      <div class="brand">Xink <small>v0.16.1</small></div>
       <div class="head"><h2 id="xink-title"></h2><output role="status"></output>
         <button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>
@@ -5193,7 +5194,7 @@ const X2Translation = (() => {
   const defaults = {
     enabled: true, autoTranslate: false, provider: "edge", target: "en", endpoint: "", model: "", customKey: "", hunyuanKey: "",
     summaryEnabled: true, summaryTarget: "zh-Hans", summaryMode: "points", threshold: 280,
-    manualTranslation: true, selectionTranslation: true, glossary: "",
+    manualTranslation: true, selectionTranslation: true, glossary: "", glossaries: {},
     readingEnabled: false, readingTarget: "zh-Hans", bilingual: true,
     filterEnabled: false, filterLimit: 20, filterCategories: ["adult", "marketing", "fraud"], filterRule: "",
   };
@@ -5375,7 +5376,7 @@ const X2Translation = (() => {
 
   // Compare private inputs here. The page only needs an opaque change marker.
   function taskInputs(config, task) {
-    const glossary = task === "translation" ? config.glossary || "" : "";
+    const glossary = task === "translation" ? [config.glossary || "", config.glossaries || {}] : null;
     if (task === "translation" && config.provider !== "custom") {
       return [config.provider, config.provider === "hunyuan" ? config.hunyuanKey : null, glossary];
     }
@@ -5419,10 +5420,11 @@ const X2Translation = (() => {
       bilingual: config.bilingual !== false, provider, origin, ...custom, revision,
     };
     return { enabled, autoTranslate, provider, target, origin, ...custom, summary, filter, reading, revision, invalidRoutes,
-      glossary: config.glossary || "", cacheEnabled: config.cacheEnabled !== false };
+      glossary: config.glossary || "", glossaries: config.glossaries || {}, cacheEnabled: config.cacheEnabled !== false };
   }
 
   function parseGlossary(value) {
+    if (typeof value !== "string" || value.length > 8000) throw new Error("每份术语表最多 8000 个字符");
     const entries = new Map();
     for (const [index, line] of value.split(/\r?\n/).entries()) {
       if (!line.trim()) continue;
@@ -5435,6 +5437,28 @@ const X2Translation = (() => {
       entries.set(source, target);
     }
     return entries;
+  }
+
+  function validateGlossaries(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("术语表格式错误");
+    for (const [code, text] of Object.entries(value)) {
+      if (!Object.hasOwn(languages, code)) throw new Error("术语表语言无效");
+      parseGlossary(text);
+    }
+  }
+
+  async function addTerm({ target, source, replacement }) {
+    if (!Object.hasOwn(languages, target) || typeof source !== "string" || typeof replacement !== "string" ||
+        /[=\r\n]/.test(source) || /[\r\n]/.test(replacement) || !source.trim() || !replacement.trim()) throw new Error("请填写单行原词和译词");
+    return withSettingsLock(async () => {
+      const saved = await readSettings();
+      if (!saved.selectionTranslation || saved.readingTarget !== target) throw new Error("阅读设置已变化，请重试");
+      const text = [saved.glossaries[target], `${source.trim()} = ${replacement.trim()}`].filter(Boolean).join("\n");
+      parseGlossary(text);
+      const revision = crypto.randomUUID();
+      const taskRevisions = Object.fromEntries(tasks.map(task => [task, task === "translation" ? revision : taskRevision(saved, task)]));
+      await persist({ ...saved, glossaries: { ...saved.glossaries, [target]: text }, revision, taskRevisions }, true);
+    });
   }
 
   async function authorize(config, action = "save") {
@@ -5463,6 +5487,7 @@ const X2Translation = (() => {
 
   async function save(config) {
     if (config.glossary) parseGlossary(config.glossary);
+    validateGlossaries(config.glossaries || {});
     if (config.profiles) {
       const ids = new Set(config.profiles.map(p => p.id));
       if (!ids.size || ids.size !== config.profiles.length || tasks.some(task => !ids.has(config.routes?.[task]))) throw new Error("请检查模型分配");
@@ -5872,7 +5897,7 @@ const X2Translation = (() => {
     ], signal);
   }
 
-  return { extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
+  return { extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, validateGlossaries, addTerm, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
 })();
 
 // Page-local only. Each caller owns its cancellation, even for a shared request.
@@ -6041,6 +6066,7 @@ function initSummaries(options) {
     const copy = root.querySelector("[data-copy]");
     const fill = root.querySelector("[data-fill]");
     const history = [];
+    const transcript = root.querySelector("[data-history]");
     let draft = "";
     let answer = "";
     let currentTab = "";
@@ -6064,6 +6090,7 @@ function initSummaries(options) {
       output.hidden = copy.hidden = !currentTab || !result;
       fill.hidden = output.hidden || !reply;
       output.textContent = reply ? draft : answer ? `问：${history.at(-1)[0]}\n\n${answer}` : "";
+      transcript.hidden = currentTab !== "question" || history.length < 2;
     }
     function tab(name) {
       cancel();
@@ -6110,6 +6137,11 @@ function initSummaries(options) {
           draft = result;
           generate.textContent = "重新生成";
         } else {
+          if (answer) {
+            const turn = document.createElement("p");
+            turn.textContent = `问：${history.at(-1)[0]}\n\n${answer}`;
+            transcript.append(turn);
+          }
           answer = result;
           history.push([value, result.slice(0, 2000)]);
           if (history.length > 3) history.shift();
@@ -6126,6 +6158,11 @@ function initSummaries(options) {
       }
     }
     ask.onclick = generate.onclick = run;
+    question.onkeydown = event => {
+      if (event.key !== "Enter" || event.isComposing || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      run(event);
+    };
     copy.onclick = async event => {
       if (!event.isTrusted) return;
       try { await navigator.clipboard.writeText(currentTab === "reply" ? draft : answer); notify("已复制"); }
@@ -6172,11 +6209,15 @@ function initSummaries(options) {
         button[aria-pressed=true],button.primary{color:white;background:#0677c2;border-color:transparent}
         button:disabled{cursor:wait;opacity:.6}
         [data-output]{margin-top:12px;border-top:1px solid #8395a644;padding-top:10px}
+        details{max-height:40vh;overflow:auto;overscroll-behavior:contain;margin:10px 0}
+        summary{cursor:pointer;font-size:14px;font-weight:600}
+        details p{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0;border-bottom:1px solid #8395a644}
       </style>
       <header><strong>AI 阅读</strong><span></span></header>
       <nav aria-label="总结模式"></nav><div dir="auto" role="status" hidden></div>
       <section><button data-tab="question">追问</button><button data-tab="reply">拟回复</button></section>
-      <section data-pane="question" hidden><textarea rows="2" maxlength="500" aria-label="追问内容" placeholder="关于原帖，你想了解什么？"></textarea>
+      <details data-history hidden><summary>先前的问答</summary></details>
+      <section data-pane="question" hidden><textarea rows="2" maxlength="500" aria-label="追问内容" placeholder="关于原帖，你想了解什么？Ctrl / ⌘ + Enter 发送"></textarea>
         <button class="primary" data-ask>发送追问</button></section>
       <section data-pane="reply" hidden><select name="tone" aria-label="回复语气"></select>
         <select name="language" aria-label="回复语言"></select><button class="primary" data-generate>生成回复</button></section>
@@ -6508,7 +6549,7 @@ function initSmartFilter(cloudRequest, cache) {
 // configuration and requests in the isolated world / userscript sandbox.
 function initReadingTranslation(options) {
   "use strict";
-  const { translateText, protect, readPost, notify } = options;
+  const { translateText, protect, readPost, notify, addTerm } = options;
   const selector = 'article[data-testid="tweet"] :is([data-testid="tweetText"],[data-xink-full])[data-xink-reading]';
   const bodies = '[data-testid="tweetText"], [data-xink-full], [data-testid="twitterArticleRichTextView"], .x-article-body, [data-testid="twitterArticleReadView"] .public-DraftEditor-content[contenteditable="false"]';
   const rows = new Map();
@@ -6524,6 +6565,16 @@ function initReadingTranslation(options) {
     if (/[가-힣]/u.test(text)) return "ko";
     if (/\p{Script=Han}/u.test(text)) return "zh";
     return "";
+  }
+
+  function sameLanguage(node, text, target) {
+    const from = language(node, text);
+    if (from !== target.split("-")[0]) return false;
+    if (from !== "zh") return true;
+    const tag = node.lang.toLowerCase();
+    if (/-(hant|tw|hk|mo)\b/.test(tag)) return target === "zh-Hant";
+    if (/-(hans|cn|sg)\b/.test(tag)) return target === "zh-Hans";
+    return !target.endsWith("Hant") && !/[a-z]{3}/i.test(text);
   }
 
   function clear(node) {
@@ -6562,7 +6613,7 @@ function initReadingTranslation(options) {
     row.panel = panel;
     node.after(panel);
     if (error) {
-      toggle.textContent = "翻译失败，点击重试";
+      toggle.textContent = `${error.message || "翻译失败"} · 点击重试`;
       toggle.title = error.message;
       toggle.onclick = (event) => {
         if (!event.isTrusted || !valid(node, row)) return;
@@ -6591,8 +6642,12 @@ function initReadingTranslation(options) {
   async function translate(node, row, manual = false) {
     const text = row.fullText || bodyText(node);
     const from = language(node, text);
-    if (!text || (!manual && from === config.target.split("-")[0])) return;
-    const protectedText = protect(text);
+    if (!text) return;
+    if (sameLanguage(node, text, config.target)) {
+      if (manual) notify("贴文已是目标语言");
+      return;
+    }
+    const protectedText = protect(text, config.target);
     if (!protectedText.hasWords) {
       if (manual) notify("没有需要翻译的文字");
       return;
@@ -6602,6 +6657,7 @@ function initReadingTranslation(options) {
     row.controller = controller;
     const button = node.closest("article")?.querySelector("[data-xink-translate]");
     button?.setAttribute("aria-busy", "true");
+    if (button) button.title = "取消翻译";
     const { signal } = controller;
     try {
       const type = manual ? "manual-translation" : "reading";
@@ -6616,6 +6672,7 @@ function initReadingTranslation(options) {
     } finally {
       row.controller = null;
       button?.removeAttribute("aria-busy");
+      if (button) button.title = "翻译贴文";
     }
   }
 
@@ -6627,7 +6684,15 @@ function initReadingTranslation(options) {
     const article = button.closest('article[data-testid="tweet"]:not([data-x2img-folded])');
     const control = button.parentElement.querySelector("[data-x2img-summary]");
     const id = button.dataset.tweetId;
-    if (!id || article?.dataset.xinkPost !== id || control?.dataset.tweetId !== id || pending.has(button)) return;
+    if (!id || article?.dataset.xinkPost !== id || control?.dataset.tweetId !== id) return;
+    const current = [...rows.entries()].find(([node, row]) => article.contains(node) && row.id === id && row.controller);
+    if (current) {
+      clearTimeout(current[1].timer);
+      queue.delete(current[0]);
+      current[1].controller.abort();
+      return;
+    }
+    if (pending.has(button)) return pending.get(button).abort();
     const controller = new AbortController();
     pending.set(button, controller);
     try {
@@ -6739,7 +6804,7 @@ function initReadingTranslation(options) {
       if (!selection?.started) dismissSelection();
       return;
     }
-    if (selection?.host.contains(selected.anchorNode)) return;
+    if (selection?.host.shadowRoot.contains(selected.anchorNode) || selection?.host.shadowRoot.activeElement) return;
     dismissSelection();
     const range = selected.getRangeAt(0);
     const start = range.startContainer;
@@ -6755,14 +6820,16 @@ function initReadingTranslation(options) {
     if (!rect.height || rect.bottom < 0 || rect.top > innerHeight) return;
     const host = document.createElement("div");
     host.dataset.xinkSelection = "1";
-    host.style.cssText = "position:fixed;z-index:2147483647;max-width:min(390px,calc(100vw - 24px));background:#15202b;color:white;border-radius:16px;box-shadow:0 3px 18px #0003;font:15px/1.5 TwitterChirp,system-ui,sans-serif";
+    host.style.cssText = "position:fixed;z-index:2147483647;max-width:min(390px,calc(100vw - 24px));max-height:65dvh;overflow:auto;overscroll-behavior:contain;background:#15202b;color:white;border-radius:16px;box-shadow:0 3px 18px #0003;font:15px/1.5 TwitterChirp,system-ui,sans-serif";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       button{cursor:pointer;background:none;border:0;font:inherit;font-weight:600;color:#fff;padding:9px 14px;border-radius:18px}
       button:hover{background:#ffffff20}button:disabled{opacity:.7}
       section{max-height:35vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 14px 12px;user-select:text}
-      </style><button type="button">翻译选中内容</button><button hidden type="button">复制</button><button type="button" aria-label="关闭">✕</button><section hidden dir="auto" role="status"></section>`;
-    const [translate, copy, close] = root.querySelectorAll("button");
+      input{margin:6px 0 12px 12px;border:1px solid #8899a6;border-radius:10px;background:none;color:inherit;font:inherit;padding:8px;max-width:55%}
+      </style><button type="button">翻译选中内容</button><button hidden type="button">复制</button><button type="button">加术语</button><button type="button" aria-label="关闭">✕</button><section hidden dir="auto" role="status"></section>
+      <form hidden><input required maxlength="200" aria-label="译词" placeholder="输入指定译词"><button>保存</button></form>`;
+    const [translate, copy, term, close] = root.querySelectorAll("button");
     const output = root.querySelector("section");
     const controller = new AbortController();
     const original = source.textContent;
@@ -6770,11 +6837,32 @@ function initReadingTranslation(options) {
       source.textContent === original && !article.hasAttribute("data-x2img-folded");
     const state = { host, controller, valid, started: false };
     selection = state;
+    const initialTop = source.getBoundingClientRect().top;
     const place = () => {
+      const viewport = window.visualViewport;
+      const bottom = (viewport?.height || innerHeight) + (viewport?.offsetTop || 0);
+      const y = source.getBoundingClientRect().top - initialTop;
+      if (rect.bottom + y < 0 || rect.top + y > bottom) return dismissSelection();
       const left = Math.max(12, Math.min(rect.left, innerWidth - host.offsetWidth - 12));
-      const top = rect.bottom + 8 + host.offsetHeight < innerHeight ? rect.bottom + 8 : rect.top - host.offsetHeight - 8;
+      const top = rect.bottom + y + 8 + host.offsetHeight < bottom ? rect.bottom + y + 8 : rect.top + y - host.offsetHeight - 8;
       host.style.left = `${left}px`;
-      host.style.top = `${Math.max(10, top)}px`;
+      host.style.top = `${Math.max(10, Math.min(top, bottom - host.offsetHeight - 10))}px`;
+    };
+    const form = root.querySelector("form");
+    const input = form.querySelector("input");
+    term.hidden = /[=\r\n]/.test(text) || text.length > 200;
+    term.onclick = () => {
+      state.started = true;
+      form.hidden = !form.hidden;
+      if (!form.hidden) input.focus({ preventScroll: true });
+      place();
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!valid() || !event.isTrusted || input.disabled) return;
+      input.disabled = true;
+      try { await addTerm({ target: config.target, source: text, replacement: input.value }); }
+      catch (error) { notify(error.message); input.disabled = false; }
     };
     host.onmousedown = event => { if (event.composedPath()[0].matches?.("button")) event.preventDefault(); };
     close.onclick = dismissSelection;
@@ -6785,7 +6873,7 @@ function initReadingTranslation(options) {
       translate.textContent = "正在翻译…";
       try {
         const job = { ...config, type: "selection-translation" };
-        const result = await translateText(text, protect(text), job, controller.signal, () => {});
+        const result = await translateText(text, protect(text, config.target), job, controller.signal, () => {});
         if (!valid()) return;
         output.textContent = result;
         translate.textContent = "译文";
@@ -6809,8 +6897,9 @@ function initReadingTranslation(options) {
     const opts = { signal: controller.signal, capture: true };
     document.addEventListener("pointerdown", event => { if (event.target !== host) dismissSelection(); }, opts);
     document.addEventListener("keydown", event => { if (event.key === "Escape") dismissSelection(); }, opts);
-    window.addEventListener("scroll", event => { if (event.target !== host) dismissSelection(); }, opts);
-    window.addEventListener("resize", dismissSelection, opts);
+    window.addEventListener("scroll", event => { if (event.target !== host) place(); }, opts);
+    window.addEventListener("resize", place, opts);
+    window.visualViewport?.addEventListener("resize", place, opts);
   }
 
   function configure(next) {
@@ -6833,7 +6922,7 @@ function initReadingTranslation(options) {
     const row = rows.get(node);
     return row && valid(node, row) && row.text === text ? row.result : null;
   }
-  return { configure, existing, language };
+  return { configure, existing, language, sameLanguage };
 }
 
 (() => {
@@ -7206,8 +7295,11 @@ function initReadingTranslation(options) {
         </section>
         <section data-group="translate">
           <h3>${label("翻译术语表", "Translation glossary")}</h3>
+          <label>${label("适用语言", "Target language")}<select name="scope"></select></label>
           <label>${label("每行一组，原词 = 译词", "One per line, source = translation")}<textarea name="glossary" maxlength="8000" placeholder="Xink = Xink&#10;AI agent = 智能体"></textarea></label>
-          <p>${label("区分大小写，优先匹配长词。阅读、图卡与草稿翻译共用，适用于所有目标语言。译词在本机替换。", "Case-sensitive, longest match first. Applies to posts, cards and drafts in all languages. Replacements happen on this device.")}</p>
+          <p>${label("区分大小写，优先匹配长词。同一原词优先采用目标语言的译词。阅读、图卡与草稿翻译共用。", "Case-sensitive, longest match first. Language-specific terms override shared terms for posts, cards and drafts.")}</p>
+          <div class="row"><button type="button" data-terms-import>${label("导入术语表", "Import glossaries")}</button>
+          <input type="file" hidden accept=".json" data-terms-file><button type="button" data-terms-export>${label("导出全部术语", "Export glossaries")}</button></div>
         </section>
         <section data-group="translate">
         <h3>${label("发帖翻译", "Drafts")}</h3>
@@ -7269,7 +7361,49 @@ function initReadingTranslation(options) {
     addChoices(fields.readingTarget, choices, saved.readingTarget);
     fields.manualTranslation.checked = saved.manualTranslation !== false;
     fields.selectionTranslation.checked = saved.selectionTranslation !== false;
-    fields.glossary.value = saved.glossary || "";
+    let dictionaries = { ...saved.glossaries, all: saved.glossary || "" };
+    let scope = "all";
+    addChoices(fields.scope, { all: label("所有语言", "All languages"), ...choices }, scope);
+    fields.glossary.value = dictionaries.all;
+    fields.scope.onchange = () => {
+      scope = fields.scope.value;
+      fields.glossary.value = dictionaries[scope] || "";
+    };
+    fields.glossary.oninput = () => { dictionaries[scope] = fields.glossary.value; };
+    function collectTerms() {
+      const { all, ...glossaries } = dictionaries;
+      service.parseGlossary(all);
+      service.validateGlossaries(glossaries);
+      return { glossary: all, glossaries };
+    }
+    const termsFile = form.querySelector("[data-terms-file]");
+    form.querySelector("[data-terms-import]").onclick = () => termsFile.click();
+    termsFile.onchange = async () => {
+      const file = termsFile.files[0];
+      if (!file) return;
+      termsFile.value = "";
+      try {
+        if (file.size > 600000) throw new Error("术语文件过大");
+        const data = JSON.parse(await file.text());
+        service.parseGlossary(data.glossary);
+        service.validateGlossaries(data.glossaries);
+        if (!confirm(label("替换全部术语表？点保存后生效。", "Replace all glossaries? Save to apply."))) return;
+        dictionaries = { ...data.glossaries, all: data.glossary };
+        fields.scope.onchange();
+        fields.glossary.dispatchEvent(new Event("input", { bubbles: true }));
+        dirty = true;
+        output.textContent = label("已导入，请保存", "Imported. Save to apply.");
+      } catch (err) { output.textContent = err.message; }
+    };
+    form.querySelector("[data-terms-export]").onclick = () => {
+      try {
+        const link = document.createElement("a");
+        link.download = "xink-glossaries.json";
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(collectTerms(), null, 2)], { type: "application/json" }));
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      } catch (err) { output.textContent = err.message; }
+    };
     fields.readingEnabled.checked = saved.readingEnabled === true;
     fields.readingMode.value = saved.bilingual === false ? "translated" : "both";
     addChoices(fields.summaryTarget, choices, saved.summaryTarget);
@@ -7454,7 +7588,7 @@ function initReadingTranslation(options) {
       next.readingEnabled = fields.readingEnabled.checked;
       next.manualTranslation = fields.manualTranslation.checked;
       next.selectionTranslation = fields.selectionTranslation.checked;
-      next.glossary = fields.glossary.value.trim();
+      Object.assign(next, collectTerms());
       next.summaryMode = fields.summaryMode.value;
       next.readingTarget = fields.readingTarget.value;
       next.bilingual = fields.readingMode.value === "both";
@@ -7636,12 +7770,12 @@ function initReadingTranslation(options) {
     }).join("\n");
   }
 
-  let glossary = new Map();
+  const dictionaries = new Map();
   const protectedTokens = /https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
   const numbers = /[+-]?\d+(?:[.,:]\d+)*[%％]?/u;
-  let tokens;
-  function configureGlossary(value) {
-    try { glossary = service.parseGlossary(value); }
+  function configureGlossary(target) {
+    let glossary;
+    try { glossary = new Map([...service.parseGlossary(config.glossary), ...service.parseGlossary(config.glossaries[target] || "")]); }
     catch (error) {
       glossary = new Map();
       notify(error.message);
@@ -7652,10 +7786,12 @@ function initReadingTranslation(options) {
       return start + word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + end;
     });
     const terms = words.length ? `|(${words.join("|")})` : "";
-    tokens = new RegExp(`${protectedTokens.source}${terms}|${numbers.source}`, "gu");
+    dictionaries.set(target, { glossary, tokens: new RegExp(`${protectedTokens.source}${terms}|${numbers.source}`, "gu") });
   }
 
-  function protect(text) {
+  function protect(text, target = config.target) {
+    if (!dictionaries.has(target)) configureGlossary(target);
+    const { glossary, tokens } = dictionaries.get(target);
     const parts = [];
     let matched = false;
     const masked = text.replace(tokens, (token, term) => {
@@ -7734,8 +7870,30 @@ function initReadingTranslation(options) {
       .find(control => control.closest("article") === article && !control.closest('[data-testid="quoteTweet"]'));
     const current = () => !signal.aborted && button.isConnected && article.dataset.xinkPost === id;
     if (!current() || !reply || !/^\d+$/.test(id)) throw new Error("未找到本帖回复入口，请复制草稿");
-    // Only use a new reply dialog opened by this post. The timeline may already
-    // contain an unrelated home composer or another draft in a minimized dialog.
+    // Inline replies must be adjacent to the detail post in the primary column.
+    const inline = () => {
+      if (location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1] !== id) return;
+      const cell = article.closest('[data-testid="cellInnerDiv"]') || article;
+      if (!cell.closest('[data-testid="primaryColumn"]') || cell.closest('[role="dialog"]')) return;
+      const next = cell.nextElementSibling;
+      if (!next || next.querySelector("article") || !next.querySelector('[data-testid="tweetButtonInline"]')) return;
+      const editors = next.querySelectorAll(`${tweetField} ${editable}, ${tweetField}${editable}`);
+      if (editors.length === 1 && editors[0].getClientRects().length) return editors[0];
+    };
+    async function insert(editor, matches) {
+      const valid = () => current() && editor.isConnected && matches() &&
+        !readDraft(editor).trim() && !editor.querySelector("img");
+      if (!valid()) return false;
+      instances.get(editor)?.cancel();
+      insertingReply.add(editor);
+      try { return await replaceDraft(editor, text, valid); }
+      finally { insertingReply.delete(editor); }
+    }
+    const field = inline();
+    if (field) {
+      if (await insert(field, () => inline() === field)) return;
+      throw new Error("请确认本帖回复框为空，或复制草稿后粘贴");
+    }
     const previous = new Set(document.querySelectorAll('[role="dialog"]'));
     reply.click();
     const deadline = performance.now() + 3500;
@@ -7744,7 +7902,12 @@ function initReadingTranslation(options) {
       const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(dialog => !previous.has(dialog));
       if (dialogs.length > 1) break;
       const dialog = dialogs[0];
-      if (!dialog) continue;
+      if (!dialog) {
+        const field = inline();
+        if (!field) continue;
+        if (await insert(field, () => inline() === field)) return;
+        break;
+      }
       const editors = [...dialog.querySelectorAll(`${tweetField} ${editable}, ${tweetField}${editable}`)]
         .filter(node => !node.parentElement.isContentEditable && node.getClientRects().length);
       if (editors.length !== 1) continue;
@@ -7752,14 +7915,7 @@ function initReadingTranslation(options) {
       const postId = () => dialog.querySelector("article[data-xink-post]")?.dataset.xinkPost ||
         dialog.querySelector('a[href*="/status/"] time')?.closest("a")?.pathname.match(/\/status\/(\d+)/)?.[1];
       if (!postId()) continue;
-      const valid = () => current() && dialog.isConnected && dialog.contains(editor) && postId() === id &&
-        !readDraft(editor).trim() && !editor.querySelector("img");
-      if (!valid()) break;
-      instances.get(editor)?.cancel();
-      insertingReply.add(editor);
-      try {
-        if (await replaceDraft(editor, text, valid)) return;
-      } finally { insertingReply.delete(editor); }
+      if (await insert(editor, () => dialog.contains(editor) && postId() === id)) return;
       break;
     }
     throw new Error("无法确认本帖的空白回复框，请复制草稿后粘贴");
@@ -8042,7 +8198,7 @@ function initReadingTranslation(options) {
       cancel();
       const before = readDraft(editor);
       const original = undo?.original ?? before;
-      const protectedText = protect(original);
+      const protectedText = protect(original, target);
       if (!protectedText.hasWords) return;
       const controller = new AbortController();
       pending = controller;
@@ -8112,7 +8268,7 @@ function initReadingTranslation(options) {
       select.value = config.target;
       if (!event.isTrusted) return;
       if (target === "settings") openSettings("translate");
-      else if (!protect(previous).hasWords) rememberTarget(target);
+      else if (!protect(previous, target).hasWords) rememberTarget(target);
       else run(target);
     };
     const lifetime = new AbortController();
@@ -8194,7 +8350,15 @@ function initReadingTranslation(options) {
   const translationCache = createResultCache(150);
   const summaries = initSummaries({ cloudRequest, openSettings, weightedLength, notify, fillReply, cache: summaryCache });
   const configureFilter = initSmartFilter(cloudRequest, filterCache);
-  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify });
+  async function addTerm(term) {
+    if (extension) {
+      const response = await chrome.runtime.sendMessage({ ...term, type: "xink-add-term" });
+      if (!response?.ok) throw new Error(response?.error || "保存术语失败");
+    } else await service.addTerm(term);
+    await refreshConfig();
+    notify("已添加到阅读语言术语表");
+  }
+  const reading = initReadingTranslation({ translateText, protect, readPost: summaries.readPost, notify, addTerm });
   // Only a physical click starts a card request. Re-read the posts from X rather
   // than accepting text, API settings or credentials from a page message.
   let cardRequest;
@@ -8247,11 +8411,11 @@ function initReadingTranslation(options) {
           const source = row.querySelector("[data-xink-reading]") || row.querySelector("[data-x2img-source]");
           const existing = source && reading.existing(source, text);
           const from = source && reading.language(source, text);
-          if (existing || from === config.reading.target.split("-")[0]) {
+          if (existing || (source && reading.sameLanguage(source, text, config.reading.target))) {
             results.push(existing || text);
             continue;
           }
-          const masked = protect(text);
+          const masked = protect(text, config.reading.target);
           const job = { ...config.reading, type: "card-translation" };
           results.push(masked.hasWords ? await translateText(text, masked, job, signal, null, from) : text);
         }
@@ -8298,7 +8462,7 @@ function initReadingTranslation(options) {
     }
     const configChangedForCard = config && (JSON.stringify(config.reading) !== JSON.stringify(next.reading) ||
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
-    if (config?.glossary !== next.glossary) configureGlossary(next.glossary);
+    if (!config || config.revision !== next.revision) dictionaries.clear();
     config = next;
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
     if (configChangedForCard) {
