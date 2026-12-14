@@ -83,7 +83,7 @@ function initSummaries(options) {
     active.delete(button);
     paint(button, false, false);
     if (state.replyButton) paint(state.replyButton, false, false);
-    if (!active.size) observer.disconnect();
+    syncObserver();
   }
 
   // X recycles timeline rows, including the action bar, while scrolling.
@@ -96,6 +96,27 @@ function initSummaries(options) {
       }
     }
   });
+
+  function syncObserver() {
+    observer.disconnect();
+    const roots = new Set();
+    for (const [button, state] of active) {
+      const article = button.closest('article[data-testid="tweet"]');
+      if (article) roots.add(article);
+      for (const source of state.threadSources || []) {
+        const row = source.node.closest('article[data-testid="tweet"]');
+        if (row) roots.add(row);
+      }
+    }
+    for (const root of roots) {
+      observer.observe(root, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributeFilter: ["data-x2img-folded"],
+      });
+    }
+  }
 
   function renderSummary(body, text) {
     const content = document.createDocumentFragment();
@@ -491,10 +512,8 @@ function initSummaries(options) {
     }
     const state = { entry, replyButton, trigger, controller: new AbortController() };
     const { signal } = state.controller;
-    if (!active.size) {
-      observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ["data-x2img-folded"] });
-    }
     active.set(button, state);
+    syncObserver();
     paint(trigger, true, false);
     try {
       const ids = button.dataset.xinkThread?.split(",");
@@ -517,6 +536,7 @@ function initSummaries(options) {
           if (!node || !node.isConnected) throw new Error("线程已更新，请重试");
           return { node, text: node.textContent };
         });
+        syncObserver();
       }
       state.posts = posts;
       state.text = postText(posts);

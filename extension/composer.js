@@ -6,6 +6,7 @@
   const optionsPage = extension && location.protocol === "chrome-extension:";
   const tweetField = '[data-testid^="tweetTextarea"]';
   const editable = ':is([contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""])';
+  const editableCandidates = '[contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""]';
   const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content)`;
   const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
   const toolbarSelector = '[data-testid="toolBar" i]';
@@ -948,7 +949,10 @@
       testing?.abort();
       cancelLoading();
       if (optionsPage) window.close();
-      else host.remove();
+      else {
+        host.remove();
+        if (settingsHost === host) settingsHost = null;
+      }
     };
     form.onsubmit = async (event) => {
       event.preventDefault();
@@ -968,7 +972,10 @@
         showCredential("hunyuanKey", presetKey);
         output.textContent = label("已保存", "Saved");
         if (!optionsPage) {
-          if (!panel) host.remove();
+          if (!panel) {
+            host.remove();
+            if (settingsHost === host) settingsHost = null;
+          }
           refreshConfig();
         }
       } catch (err) {
@@ -1836,13 +1843,15 @@
   }
 
   function scan() {
-    const editors = config?.enabled ? document.querySelectorAll(editorSelector) : [];
+    const editors = config?.enabled
+      ? [...document.querySelectorAll(editableCandidates)].filter((editor) => editor.matches(editorSelector))
+      : [];
     const active = new Set();
     for (const [editor, item] of instances) {
       if (!editor.isConnected) item.remove();
     }
     for (const editor of editors) {
-      if (editor.parentElement.isContentEditable) continue;
+      if (editor.parentElement?.isContentEditable) continue;
       const slot = composerSlot(editor);
       if (!slot) continue;
       if (!instances.has(editor)) {
@@ -2057,6 +2066,7 @@
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
     if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
     const editorModeChanged = config?.enabled !== next.enabled;
+    const needsEditorScan = !config || editorModeChanged;
     config = next;
     if (editorModeChanged) observeEditors();
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
@@ -2070,7 +2080,7 @@
     reading.configure(next.reading);
     if (termsChanged) reading.refreshTerms();
     instances.forEach((item) => changed ? item.resetTarget() : termsChanged ? item.cancel() : item.paint());
-    if (!document.hidden || !config.enabled) scan();
+    if (!document.hidden && needsEditorScan) scan();
   }
 
   function renderServiceStatus(panel) {
@@ -2147,9 +2157,18 @@
       });
     }
   }
-  window.addEventListener("focus", refreshConfig);
+  let focusRefreshTimer = 0;
+  window.addEventListener("focus", () => {
+    if (focusRefreshTimer) return;
+    focusRefreshTimer = setTimeout(() => {
+      focusRefreshTimer = 0;
+      refreshConfig();
+    }, 160);
+  });
   document.addEventListener("focusin", (event) => {
-    if (!document.hidden && config?.enabled && event.target.matches?.(editorSelector)) scan();
+    if (document.hidden || !config?.enabled) return;
+    const editor = event.target.closest?.(editable);
+    if (editor?.matches(editorSelector) && !instances.has(editor)) scan();
   });
   const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer], [data-x2img-translation-preview]`;
   let scanFrame = 0;

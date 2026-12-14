@@ -49,9 +49,20 @@ test('timeline work follows content changes, yields between batches and releases
   await ready();
   assert.deepEqual(await page.evaluate(() => calls), { timelinePost: 32, parseTweet: 0, collectDownloadMedia: 0, sweepAds: 1, fiberFollowing: 0 });
   assert.equal(await page.locator('[data-x2img-download] button').first().evaluate(node => getComputedStyle(node).color), 'rgb(81, 99, 111)');
+  const beforeCounters = await page.evaluate(() => calls.timelinePost);
   await page.evaluate(() => {
     document.querySelectorAll('time').forEach(time => { time.firstChild.data = '1m'; });
-    document.querySelectorAll('[data-testid=like] span').forEach(span => { span.textContent = '2'; });
+    document.querySelectorAll('[data-testid=like] span').forEach(span => {
+      const wrapper = document.createElement('span');
+      const value = document.createElement('span');
+      value.textContent = '2';
+      wrapper.append(value);
+      span.replaceChildren(wrapper);
+    });
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.evaluate(() => calls.timelinePost), beforeCounters, 'counter-only mutations are ignored');
+  await page.evaluate(() => {
     document.querySelector('[data-testid=tweetText] span').firstChild.data = 'edited';
   });
   await page.waitForFunction(() => calls.timelinePost > 32);
@@ -105,6 +116,11 @@ test('timeline work follows content changes, yields between batches and releases
   });
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => calls.timelinePost), beforeHide);
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(80);
+  assert.equal(await page.evaluate(() => calls.timelinePost), beforeHide, 'clean background resume does not rescan');
   await page.evaluate(() => {
     delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange'));
