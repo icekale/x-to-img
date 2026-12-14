@@ -5460,7 +5460,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (tweetStillFocused(spot.sourceEl)) return spot.sourceEl;
     // A scrollbar jump can move beyond the observer's margin before its
     // callback. Fall back to the full list if no nearby post is visible.
-    // IntersectionObserver resolves percentage root margins against width.
     const jumped = Math.abs(window.scrollY - spot.lastScrollY) > SPOT_NEARBY_MARGIN;
     const nearby = !jumped && bestFocus(spot.nearby);
     if (nearby) return nearby;
@@ -7807,8 +7806,16 @@ function initSummaries(options) {
     syncObserver();
   }
 
-  // X recycles timeline rows, including the action bar, while scrolling.
-  const observer = new MutationObserver(() => {
+  // Watch the active posts and the direct child lists along their paths.
+  // Removing an entire timeline cell never mutates the article inside it.
+  const watched = new Set();
+  const observer = new MutationObserver(records => {
+    let rebind = false;
+    for (const record of records) {
+      for (const node of record.removedNodes) {
+        if (watched.has(node)) rebind = true;
+      }
+    }
     for (const [button, { source, original, panel, threadSources }] of active) {
       const stale = threadSources?.some(({ node, text }) => !node.isConnected || node.textContent !== text || node.closest("[data-x2img-folded]"));
       if (stale || !button.isConnected || button.closest("[data-x2img-folded]") ||
@@ -7816,10 +7823,13 @@ function initSummaries(options) {
         close(button);
       }
     }
+    // A feed can also move to a different container in the same update.
+    if (rebind && active.size) syncObserver();
   });
 
   function syncObserver() {
     observer.disconnect();
+    watched.clear();
     const roots = new Set();
     for (const [button, state] of active) {
       const article = button.closest('article[data-testid="tweet"]');
@@ -7830,12 +7840,17 @@ function initSummaries(options) {
       }
     }
     for (const root of roots) {
+      watched.add(root);
       observer.observe(root, {
         subtree: true,
         childList: true,
         characterData: true,
         attributeFilter: ["data-x2img-folded"],
       });
+      for (let parent = root.parentNode; parent && !watched.has(parent); parent = parent.parentNode) {
+        watched.add(parent);
+        observer.observe(parent, { childList: true });
+      }
     }
   }
 
@@ -9472,7 +9487,6 @@ function initPostExport(options) {
   const optionsPage = extension && location.protocol === "chrome-extension:";
   const tweetField = '[data-testid^="tweetTextarea"]';
   const editable = ':is([contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""])';
-  const editableCandidates = '[contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""]';
   const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content)`;
   const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
   const toolbarSelector = '[data-testid="toolBar" i]';
@@ -11309,15 +11323,13 @@ function initPostExport(options) {
   }
 
   function scan() {
-    const editors = config?.enabled
-      ? [...document.querySelectorAll(editableCandidates)].filter((editor) => editor.matches(editorSelector))
-      : [];
+    const editors = config?.enabled ? document.querySelectorAll('[contenteditable]') : [];
     const active = new Set();
     for (const [editor, item] of instances) {
       if (!editor.isConnected) item.remove();
     }
     for (const editor of editors) {
-      if (editor.parentElement?.isContentEditable) continue;
+      if (!editor.matches(editorSelector) || editor.parentElement?.isContentEditable) continue;
       const slot = composerSlot(editor);
       if (!slot) continue;
       if (!instances.has(editor)) {
@@ -11532,7 +11544,6 @@ function initPostExport(options) {
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
     if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
     const editorModeChanged = config?.enabled !== next.enabled;
-    const needsEditorScan = !config || editorModeChanged;
     config = next;
     if (editorModeChanged) observeEditors();
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
@@ -11546,7 +11557,7 @@ function initPostExport(options) {
     reading.configure(next.reading);
     if (termsChanged) reading.refreshTerms();
     instances.forEach((item) => changed ? item.resetTarget() : termsChanged ? item.cancel() : item.paint());
-    if (!document.hidden && needsEditorScan) scan();
+    if (editorModeChanged && (!document.hidden || !config.enabled)) scan();
   }
 
   function renderServiceStatus(panel) {

@@ -5460,7 +5460,6 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (tweetStillFocused(spot.sourceEl)) return spot.sourceEl;
     // A scrollbar jump can move beyond the observer's margin before its
     // callback. Fall back to the full list if no nearby post is visible.
-    // IntersectionObserver resolves percentage root margins against width.
     const jumped = Math.abs(window.scrollY - spot.lastScrollY) > SPOT_NEARBY_MARGIN;
     const nearby = !jumped && bestFocus(spot.nearby);
     if (nearby) return nearby;

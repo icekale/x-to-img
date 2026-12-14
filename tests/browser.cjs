@@ -783,6 +783,52 @@ for (const extension of [false, true]) {
   });
 }
 
+test('removing a timeline cell cancels its AI reply and disabling drafts in a background tab releases the editor', async t => {
+  const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.XINK_CHROMIUM });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto(`${origin}/home`);
+  await page.evaluate(() => {
+    const config = { enabled: true, summaryEnabled: true, endpoint: 'https://example.org/v1', model: 'fixture' };
+    window.GM_getValue = (key, fallback) => key === 'x2img-translation-v1' ? config : fallback;
+    window.GM_addValueChangeListener = (key, callback) => {
+      if (key === 'x2img-translation-v1') window.disableDrafts = () => {
+        config.enabled = false;
+        callback(key, null, config, true);
+      };
+    };
+    window.GM_xmlhttpRequest = () => {
+      window.started = true;
+      return { abort() { window.cancelled = true; } };
+    };
+    document.body.insertAdjacentHTML('beforeend', `<div role="dialog">
+      <div data-testid="tweetTextarea_0" contenteditable="true">Hello</div>
+      <div data-testid="toolBar"><button data-testid="tweetButton">Post</button></div></div>`);
+  });
+  await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
+  const composer = page.locator('[data-x2img-composer]');
+  await composer.waitFor();
+  await page.locator('[data-xink-reply]').click();
+  await page.waitForFunction(() => window.started);
+  await page.evaluate(() => {
+    window.cell = document.querySelector('main');
+    cell.remove();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    disableDrafts();
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  assert.deepEqual(await page.evaluate(() => [!!window.cancelled, !!cell.querySelector('[data-x2img-result]')]), [true, false]);
+  assert.equal(await composer.count(), 0);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await composer.count(), 0);
+});
+
 test('Hunyuan replaces the entire reply after native selection sync and supports undo', async t => {
   const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.XINK_CHROMIUM });
   t.after(() => browser.close());

@@ -6,7 +6,6 @@
   const optionsPage = extension && location.protocol === "chrome-extension:";
   const tweetField = '[data-testid^="tweetTextarea"]';
   const editable = ':is([contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""])';
-  const editableCandidates = '[contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""]';
   const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content)`;
   const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
   const toolbarSelector = '[data-testid="toolBar" i]';
@@ -1843,15 +1842,13 @@
   }
 
   function scan() {
-    const editors = config?.enabled
-      ? [...document.querySelectorAll(editableCandidates)].filter((editor) => editor.matches(editorSelector))
-      : [];
+    const editors = config?.enabled ? document.querySelectorAll('[contenteditable]') : [];
     const active = new Set();
     for (const [editor, item] of instances) {
       if (!editor.isConnected) item.remove();
     }
     for (const editor of editors) {
-      if (editor.parentElement?.isContentEditable) continue;
+      if (!editor.matches(editorSelector) || editor.parentElement?.isContentEditable) continue;
       const slot = composerSlot(editor);
       if (!slot) continue;
       if (!instances.has(editor)) {
@@ -2066,7 +2063,6 @@
       JSON.stringify(config.summary) !== JSON.stringify(next.summary));
     if (!config || termsChanged || config.revision !== next.revision) dictionaries.clear();
     const editorModeChanged = config?.enabled !== next.enabled;
-    const needsEditorScan = !config || editorModeChanged;
     config = next;
     if (editorModeChanged) observeEditors();
     if (extension) renderServiceStatus(document.querySelector("dialog#x2img-panel[open]"));
@@ -2080,7 +2076,7 @@
     reading.configure(next.reading);
     if (termsChanged) reading.refreshTerms();
     instances.forEach((item) => changed ? item.resetTarget() : termsChanged ? item.cancel() : item.paint());
-    if (!document.hidden && needsEditorScan) scan();
+    if (editorModeChanged && (!document.hidden || !config.enabled)) scan();
   }
 
   function renderServiceStatus(panel) {

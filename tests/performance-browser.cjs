@@ -104,7 +104,16 @@ test('timeline work follows content changes, yields between batches and releases
   });
   await page.waitForFunction(() => ['data-xink-translate', 'data-x2img-filter', 'data-x2img-summary', 'data-xink-reply'].every(
     key => document.querySelector('article').querySelectorAll(`[${key}]`).length === 1));
-  const beforeHide = await page.evaluate(() => calls.timelinePost);
+  const beforeHide = await page.evaluate(() => {
+    const before = calls.timelinePost;
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return before;
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.evaluate(() => calls.timelinePost), beforeHide, 'clean background resume does not rescan');
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -116,11 +125,6 @@ test('timeline work follows content changes, yields between batches and releases
   });
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => calls.timelinePost), beforeHide);
-  await page.evaluate(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await page.waitForTimeout(80);
-  assert.equal(await page.evaluate(() => calls.timelinePost), beforeHide, 'clean background resume does not rescan');
   await page.evaluate(() => {
     delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange'));

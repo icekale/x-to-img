@@ -86,8 +86,16 @@ function initSummaries(options) {
     syncObserver();
   }
 
-  // X recycles timeline rows, including the action bar, while scrolling.
-  const observer = new MutationObserver(() => {
+  // Watch the active posts and the direct child lists along their paths.
+  // Removing an entire timeline cell never mutates the article inside it.
+  const watched = new Set();
+  const observer = new MutationObserver(records => {
+    let rebind = false;
+    for (const record of records) {
+      for (const node of record.removedNodes) {
+        if (watched.has(node)) rebind = true;
+      }
+    }
     for (const [button, { source, original, panel, threadSources }] of active) {
       const stale = threadSources?.some(({ node, text }) => !node.isConnected || node.textContent !== text || node.closest("[data-x2img-folded]"));
       if (stale || !button.isConnected || button.closest("[data-x2img-folded]") ||
@@ -95,10 +103,13 @@ function initSummaries(options) {
         close(button);
       }
     }
+    // A feed can also move to a different container in the same update.
+    if (rebind && active.size) syncObserver();
   });
 
   function syncObserver() {
     observer.disconnect();
+    watched.clear();
     const roots = new Set();
     for (const [button, state] of active) {
       const article = button.closest('article[data-testid="tweet"]');
@@ -109,12 +120,17 @@ function initSummaries(options) {
       }
     }
     for (const root of roots) {
+      watched.add(root);
       observer.observe(root, {
         subtree: true,
         childList: true,
         characterData: true,
         attributeFilter: ["data-x2img-folded"],
       });
+      for (let parent = root.parentNode; parent && !watched.has(parent); parent = parent.parentNode) {
+        watched.add(parent);
+        observer.observe(parent, { childList: true });
+      }
     }
   }
 
