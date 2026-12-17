@@ -23,6 +23,10 @@ for (const extension of [false, true]) {
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => route.request().isNavigationRequest()
       ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+    const retired = { readingBand: true, spotShortcut: 'S', spotPaperLight: 'moss', spotPaperDark: 'night', spotHeight: 112, spotMix: [] };
+    await page.addInitScript(values => {
+      localStorage.setItem('x2img-settings-v1', JSON.stringify({ ...values, spotFollow: false, settingsShortcut: 'A' }));
+    }, retired);
     await page.goto(`${origin}/home`);
     if (!extension) {
       await page.evaluate(() => {
@@ -61,6 +65,16 @@ for (const extension of [false, true]) {
       await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
     }
     await page.waitForFunction(() => window.X2IMG);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('x2img-settings-v1'))), { settingsShortcut: 'A' });
+    assert.equal(await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {
+      altKey: true, code: 'KeyS', key: 's', cancelable: true,
+    }))), true);
+    await page.keyboard.press('Alt+a');
+    await page.locator('#x2img-panel [data-k=settingsShortcut]').selectOption('S');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Alt+s');
+    await page.locator('#x2img-panel [data-k=settingsShortcut]').waitFor();
+    await page.keyboard.press('Escape');
     assert.deepEqual(await page.evaluate(() => [
       X2IMG.expandFileName('{name}', { name: 'A$&{n}/\u202etest' }, 1, 2),
       X2IMG.expandFileName('{name}_{n}', { name: '🌿'.repeat(100) }, 2, 3),
@@ -118,11 +132,12 @@ for (const extension of [false, true]) {
     const [download] = await Promise.all([page.waitForEvent('download'), panel.locator('[data-export]').click()]);
     const json = await readFile(await download.path(), 'utf8');
     assert.deepEqual(JSON.parse(json).settings.customWords, ['fixture']);
-    assert.doesNotMatch(json, /customKey|hunyuanKey|endpoint|exceptions|temporary/);
+    assert.doesNotMatch(json, /customKey|hunyuanKey|endpoint|exceptions|temporary|readingBand|spot[A-Z]/);
     const previousBackup = JSON.parse(json);
     assert.equal(previousBackup.settings.cardTemplate, 'classic');
     assert.doesNotMatch(json, /Private tag/);
     assert.equal(previousBackup.settings.rules.length, 1);
+    Object.assign(previousBackup.settings, retired);
     for (const key of ['duplicateLevel', 'languageMode', 'filterLanguages', 'hideWeakReplies']) delete previousBackup.settings[key];
     delete previousBackup.settings.filterZones.replies;
     delete previousBackup.settings.rules;
@@ -133,6 +148,7 @@ for (const extension of [false, true]) {
       name: 'previous.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(previousBackup)),
     });
     await panel.getByText('配置已导入').waitFor();
+    assert.equal(await page.evaluate(() => X2IMG.loadSettings().settingsShortcut), 'S');
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().cardTemplate), 'classic');
     assert.equal(await page.evaluate(() => X2IMG.loadSettings().filterZones.replies), true);
     assert.equal(await page.locator('[data-xink-tags]').count(), 1);
@@ -221,6 +237,18 @@ for (const extension of [false, true]) {
       assert.equal(popup.result.ok, true);
       await panel.getByRole('tab', { name: 'General' }).waitFor();
       await page.keyboard.press('Escape');
+      await page.evaluate(() => {
+        navigator.clipboard.write = async ([item]) => {
+          window.copiedCard = (await item.getType('image/png')).size;
+        };
+      });
+      const copy = await worker.evaluate(async () => {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        return chrome.tabs.sendMessage(tab.id, { type: 'x2img-menu', index: 1 });
+      });
+      assert.equal(copy.ok, true);
+      await page.waitForFunction(() => window.copiedCard > 0);
+      await page.evaluate(() => { delete navigator.clipboard.write; });
     }
     await page.evaluate(() => X2IMG.saveSettings({ uiLanguage: 'zh', panelTheme: 'light' }));
     const card = page.locator('[data-x2img-action] button').first();

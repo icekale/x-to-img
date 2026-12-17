@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.36.1**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。点「AI 回复」可起草回复，发帖或回复时可直接翻译草稿。
+**v0.37.0**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。点「AI 回复」可起草回复，发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -166,14 +166,13 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 - **一键下原图、视频、GIF。** 分享旁边那个下载按钮，没媒体的帖不出现。多个文件打成 ZIP，文件名能写 `{handle} {id} {name} {date} {n}`。
 - **多图排成网格。**
 - **揭开年龄遮罩。** 帖里的成人内容提示、个人资料敏感页，只在当前页拿掉，不改你的 X 账号设置。片子还在。
-- **整页聚光。** 左侧栏「更多」上面进入，光带跟当前帖走，周围用纸色压对比，不遮、不虚化。点赞、进帖都还能用。七张纸、长帖开窗、跟随都能改，浅色深色分开记。j/k 换帖，Shift 点帖对准，F 跟随。Alt+S 也能开。
 
 ## 设置与备份
 
-从油猴菜单、扩展图标或长按左栏「聚光」打开设置。窄屏可横向滑动分区栏。普通偏好自动保存，「AI 助手」和「翻译设置」共用保存按钮，扩展版在专属页面编辑。
+从油猴菜单或扩展图标打开设置。窄屏可横向滑动分区栏。普通偏好自动保存，「AI 助手」和「翻译设置」共用保存按钮，扩展版在专属页面编辑。
 
-- 「通用设置」可切换中英文、跟随 X 或选用浅色、深色、纯黑。打开设置和聚光的快捷键可设为 Alt 加字母，也可关闭。聚光默认为 Alt+S。
-- 「内容净化」管理本地规则和过滤分区。「图卡与媒体」调整图卡、下载和文件名。「阅读增强」管理时间线与聚光。
+- 「通用设置」可切换中英文、跟随 X 或选用浅色、深色、纯黑。打开设置的快捷键可设为 Alt 加字母，也可关闭。
+- 「内容净化」管理本地规则和过滤分区。「图卡与媒体」调整图卡、下载和文件名。「阅读增强」管理长帖展开、已读标记、返回定位和时间线组件。
 - 「数据管理」可查看当天过滤、AI 复核请求和本机已读数量，分别清理当前页缓存与已读记录。清缓存后再次总结可能产生新的请求，每日用量继续累计。
 - 导出的 JSON 包含通用设置、长期过滤规则、图卡与媒体、阅读偏好。导入时校验文件并确认覆盖。AI 与翻译配置、密钥、临时屏蔽、误判记录和已读记录留在本机。
 
@@ -267,9 +266,8 @@ Existing API keys migrate to local AES-256-GCM encryption on first use. The exte
 - **Download photos, videos, and GIFs.** The download icon only shows when the post has media. ZIP when there's more than one file. Names can use `{handle} {id} {name} {date} {n}`.
 - **Photo grid** for multi-image posts.
 - **Lift age covers** and the sensitive-profile prompt on this page only. The video stays put.
-- **Whole-page spotlight.** Enter it above More in the left rail. The band hugs the current post; everything else drops to a paper veil — no cover, no blur. Likes and opening a post still work. Seven papers, a long-post window, and follow are in Settings; light and dark are remembered separately. Use j/k to move posts, Shift-click to pin one, or F to follow. Alt+S toggles it.
 
-Open Settings from the userscript menu or extension icon, or long-press Spotlight. Swipe through tabs on narrow screens. General lets you choose English or Chinese, match X or pick Light, Dim or Black, and customize the two Alt shortcuts. Preferences save automatically. AI assistant and Translation share a Save button and open in a dedicated page in the extension.
+Open Settings from the userscript menu or extension icon. Swipe through tabs on narrow screens. General lets you choose English or Chinese, match X or pick Light, Dim or Black, and customize the keyboard shortcut for opening Settings. Preferences save automatically. AI assistant and Translation share a Save button and open in a dedicated page in the extension.
 
 Data shows daily filtering counts, AI review requests and local read markers totals. Clear page caches and read markers separately. JSON backups cover general preferences, permanent filters, cards, media and reading settings. Import asks before replacing these. AI and translation profiles, credentials, temporary mutes, exceptions and read markers stay on your device.
 
@@ -277,7 +275,7 @@ Data shows daily filtering counts, AI review requests and local read markers tot
 
 You can also load it as an unpacked Chrome / Edge / Arc extension. `extension/` already contains the current script and icons. Don't run it next to the userscript.
 
-Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, Load unpacked, and pick `extension/`. On x.com the toolbar menu offers Settings, Spotlight and Copy current post as card.
+Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, Load unpacked, and pick `extension/`. On x.com the toolbar menu offers Settings and Copy current post as card.
 
 After changing `x-to-img.user.js` in this repository, run `./extension/prepare.sh`, then click Reload on the extension-management page.
 

@@ -26,7 +26,7 @@ async function boot() {
   english = menu.lang === "en";
   html.lang = ui("zh-CN", "en");
   if (["light", "dim", "black"].includes(menu.theme)) html.dataset.theme = menu.theme;
-  const titles = ui(["设置", "聚光阅读", "复制当前贴文图卡"], ["Settings", "Spotlight", "Copy current post as card"]);
+  const titles = ui(["设置", "复制当前贴文图卡"], ["Settings", "Copy current post as card"]);
   root.querySelectorAll("button").forEach((btn, index) => {
     btn.append(titles[index]);
     btn.addEventListener("click", async event => {

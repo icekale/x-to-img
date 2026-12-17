@@ -80,9 +80,8 @@ API keys are encrypted locally. Keep full userscript backups private because the
 - **Download photos, videos, and GIFs.** Same toolbar as Share, only when the post has media. Several files go into a ZIP. Name them with `{handle} {id} {name} {date} {n}`.
 - **Photo grid** when a post has more than one image.
 - **Lift age covers** on the post and the sensitive-profile prompt. This page only; it doesn't change your X account settings. The video stays put.
-- **Whole-page spotlight.** Enter it above More in the left rail. The band hugs the current post; everything else drops to a paper veil — no cover, no blur. Likes and opening a post still work. Seven papers, a long-post window, and follow are in Settings; light and dark are remembered separately. Use j/k to move posts, Shift-click to pin one, or F to follow. Alt+S toggles it.
 
-Open Settings from the userscript menu or long-press Spotlight. General offers Chinese and English, custom shortcuts and four appearance options including Match X. Ordinary preferences save automatically. AI assistant and Translation share a Save button.
+Open Settings from the userscript menu. In General, choose Chinese or English, customize the shortcut for opening Settings and select one of four appearance options including Match X. Ordinary preferences save automatically. AI assistant and Translation share a Save button.
 
 Data shows daily counts and lets you clear caches or read markers. JSON backups cover general settings, permanent filters, cards, media and reading preferences. AI and translation profiles, credentials and read markers stay on your device.
 

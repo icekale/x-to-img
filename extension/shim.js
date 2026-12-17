@@ -7,6 +7,7 @@
   const REQUEST_EVENT = "x2img-extension-request";
   const RESPONSE_EVENT = "x2img-extension-response";
   const menus = [];
+  const MENU_COUNT = 2;
 
   function GM_addStyle(css) {
     const style = document.createElement("style");
@@ -33,7 +34,7 @@
   }
 
   function GM_registerMenuCommand(_title, fn) {
-    if (menus.length >= 3 || typeof fn !== "function") return;
+    if (menus.length >= MENU_COUNT || typeof fn !== "function") return;
     menus.push(fn);
     return menus.length;
   }
@@ -111,7 +112,7 @@
   document.addEventListener("x2img-popup-command", event => {
     const index = event.detail;
     if (index === null) {
-      if (menus.length === 3) event.preventDefault();
+      if (menus.length === MENU_COUNT) event.preventDefault();
       return;
     }
     if (!Number.isInteger(index) || !menus[index]) return;

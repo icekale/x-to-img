@@ -137,7 +137,7 @@
         lang: xinkLang === "en" ? "en" : "zh",
         theme: ["light", "dim", "black"].includes(xinkTheme) ? xinkTheme : "light",
       });
-    } else if (message?.type === "x2img-menu" && [0, 1, 2].includes(message.index)) {
+    } else if (message?.type === "x2img-menu" && [0, 1].includes(message.index)) {
       sendResponse({ ok: popupCommand(message.index) });
     }
   });
