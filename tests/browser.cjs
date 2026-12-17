@@ -687,11 +687,34 @@ for (const extension of [false, true]) {
         const dialog = document.createElement('div');
         dialog.setAttribute('role', 'dialog');
         dialog.id = 'reply-dialog';
-        dialog.innerHTML = `<a href="/alice/status/456"><time>today</time></a>
+        dialog.innerHTML = `<div data-testid="tweet" role="link">
+            <div data-testid="User-Name"><span>@Alice</span><a href="/alice/status/456"><time>today</time></a></div>
+            <div data-testid="tweetText"></div>
+          </div>
           <div data-testid="tweetTextarea_0" contenteditable="true" style="min-height:24px"></div>
           <div data-testid="toolBar"><button data-testid="tweetButton">Reply</button></div>`;
-        dialog.querySelector('[contenteditable]').textContent = window.draft || '';
+        dialog.querySelector('[data-testid=tweetText]').textContent = document.querySelector('[data-x2img-source]').textContent;
+        const editor = dialog.querySelector('[contenteditable]');
+        editor.textContent = window.draft || '';
         if (window.otherPost) dialog.querySelector('a').href = '/alice/status/987';
+        if (window.previewAuthor) {
+          // Compact reply previews have no permalink, even if the quoted post does.
+          dialog.querySelector('a').replaceWith(dialog.querySelector('time'));
+          dialog.querySelector('[data-testid=User-Name] span').textContent = window.previewAuthor;
+          dialog.querySelector('[data-testid=tweet]').insertAdjacentHTML('beforeend',
+            '<div data-testid="quoteTweet"><a href="/other/status/987"><time>now</time></a></div>');
+          // The placeholder is replaced by the controlled editor on focus.
+          editor.onfocus = () => {
+            const field = editor.cloneNode(false);
+            field.innerHTML = '<div data-block="true"><br></div>';
+            field.onpaste = event => {
+              event.preventDefault();
+              window.pastes++;
+              field.firstChild.textContent = event.clipboardData.getData('text/plain');
+            };
+            editor.replaceWith(field);
+          };
+        }
         dialog.querySelector('button').onclick = () => window.submits++;
         document.body.append(dialog);
       };
@@ -780,8 +803,24 @@ for (const extension of [false, true]) {
     await result.locator('[data-generate]').click();
     await result.getByText('Result 9').waitFor();
     assert.match((await jobs())[8].messages[0].content, /轻松幽默的英语回复草稿/);
+    await page.evaluate(() => {
+      document.querySelector('[data-x2img-notice]')?.remove();
+      window.pastes = 0;
+      window.previewAuthor = '@other';
+    });
+    await result.locator('[data-fill]').click();
+    await page.locator('[data-x2img-notice]').filter({ hasText: '空白回复框' }).waitFor();
+    assert.equal(await replyEditor.textContent(), '');
+    await page.evaluate(() => {
+      document.querySelector('#reply-dialog').remove();
+      document.querySelector('[data-x2img-notice]').remove();
+      window.previewAuthor = '@Alice';
+    });
     await result.locator('[data-fill]').click();
     await replyEditor.filter({ hasText: 'Result 9' }).waitFor();
+    await result.locator('[data-fill]:enabled').waitFor();
+    assert.equal(await page.locator('[data-x2img-notice]').count(), 0);
+    assert.equal(await page.evaluate(() => window.pastes), 1);
     assert.equal(await page.evaluate(() => window.submits), 0);
     await page.evaluate(() => document.querySelector('#reply-dialog').remove());
     await result.locator('[data-generate]').press('Escape');

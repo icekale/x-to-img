@@ -282,7 +282,7 @@ function initSummaries(options) {
     fill.onclick = async event => {
       if (!event.isTrusted || !draft || state.tab !== "reply" || fill.hidden || state.controller.signal.aborted) return;
       fill.disabled = true;
-      try { await fillReply(button, draft, state.controller.signal); }
+      try { await fillReply(button, state.posts[0], draft, state.controller.signal); }
       catch (error) { if (!state.controller.signal.aborted) notify(error.message); }
       finally { fill.disabled = false; }
     };

@@ -7,6 +7,7 @@
   const tweetField = '[data-testid^="tweetTextarea"]';
   const editable = ':is([contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""])';
   const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content)`;
+  const replyDialog = '[role="dialog"], [aria-modal="true"]';
   const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
   const toolbarSelector = '[data-testid="toolBar" i]';
   const instances = new Map();
@@ -1171,27 +1172,87 @@
     return editor.isConnected && readDraft(editor) === text;
   }
 
-  async function fillReply(button, text, signal) {
+  function replyEditors(root) {
+    const dialog = root.closest(replyDialog);
+    return [...root.querySelectorAll(editorSelector)].filter(editor =>
+      editor.closest(replyDialog) === dialog && !editor.parentElement.isContentEditable &&
+      !editor.closest('[inert], [aria-hidden="true"]') && editor.getClientRects().length &&
+      getComputedStyle(editor).visibility === "visible" && (editor.closest(tweetField) || root.querySelector(submitSelector)));
+  }
+
+  function emptyReply(editor) {
+    return !editor.querySelector("img") && !readDraft(editor).replace(/\u200b/g, "").trim();
+  }
+
+  // Return null while X is still loading the preview, false for a different post.
+  function matchesReplyPost(editor, post) {
+    const dialog = editor.closest(replyDialog);
+    // Only the parent preview above the editor identifies the reply. Quoted
+    // posts and links in the body may point to completely different posts.
+    const preview = selector => [...dialog.querySelectorAll(selector)].filter(node =>
+      node.closest(replyDialog) === dialog && !node.contains(editor) &&
+      !node.closest('[data-testid="quoteTweet"], [data-testid="card.wrapper"], article article, div[role="link"]:not([data-testid="tweet"])') &&
+      (node.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const parents = preview('article, [data-testid="tweet"]:not(article [data-testid="tweet"])');
+    if (parents.length > 1) return false;
+    const ids = new Set();
+    const markedId = parents[0]?.dataset.xinkPost;
+    if (markedId) ids.add(markedId);
+    for (const link of preview('a[href*="/status/"]')) {
+      if (link.closest('[data-testid="tweetText"]') ||
+          (link.origin !== location.origin && !/(^|\.)(x|twitter)\.com$/i.test(link.hostname))) continue;
+      const id = link.pathname.match(/^\/(?:\w+|i\/web)\/status\/(\d+)(?:\/|$)/)?.[1];
+      if (id) ids.add(id);
+    }
+    if (ids.size) return ids.size === 1 && ids.has(post.id);
+
+    // Compact previews can render the timestamp without a permalink.
+    const names = preview('[data-testid="User-Name"]');
+    const bodies = preview('[data-testid="tweetText"]');
+    if (names.length > 1 || bodies.length > 1) return false;
+    const name = names[0];
+    let handle = name?.querySelector('a[href^="/"]')?.pathname.match(/^\/(\w+)\/?$/)?.[1];
+    if (name && !handle) {
+      const copy = name.cloneNode(true);
+      copy.querySelectorAll("time").forEach(time => time.remove());
+      handle = copy.textContent.match(/@(\w+)/)?.[1];
+    }
+    if (!handle) {
+      const avatar = preview('[data-testid^="UserAvatar-Container-"]')[0];
+      handle = avatar?.dataset.testid.slice("UserAvatar-Container-".length);
+    }
+    const date = preview('time[datetime]')[0]?.dateTime;
+    const hasAuthor = handle && post.handle;
+    const hasDate = date && post.date;
+    if (hasAuthor && handle.toLowerCase() !== post.handle.toLowerCase()) return false;
+    if (hasDate && Date.parse(date) !== Date.parse(post.date)) return false;
+    if (hasAuthor && hasDate) return true;
+    if ((!hasAuthor && !hasDate) || !bodies[0]?.hasChildNodes()) return null;
+    const normalize = text => text.trim().replace(/\s+/g, " ");
+    return normalize(reading.bodyText(bodies[0])) === normalize(post.text);
+  }
+
+  async function fillReply(button, post, text, signal) {
     const article = button.closest('article[data-testid="tweet"]');
-    const id = button.dataset.tweetId;
+    const id = post.id;
     if (!article) throw new Error(ui("贴文已更新，请重试", "The post changed. Try again."));
     const reply = [...article.querySelectorAll('[data-testid="reply"]:not([disabled]):not([aria-disabled="true"])')]
       .find(control => control.closest("article") === article && !control.closest('[data-testid="quoteTweet"]'));
-    const current = () => !signal.aborted && button.isConnected && article.dataset.xinkPost === id;
+    const current = () => !signal.aborted && button.isConnected && article.contains(button) &&
+      button.dataset.tweetId === id && article.dataset.xinkPost === id;
     if (!current() || !reply || !/^\d+$/.test(id)) throw new Error(ui("未找到本帖回复入口，请复制草稿", "Could not find Reply on this post. Copy the draft instead."));
     // Inline replies must be adjacent to the detail post in the primary column.
     const inline = () => {
       if (location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1] !== id) return;
       const cell = article.closest('[data-testid="cellInnerDiv"]') || article;
-      if (!cell.closest('[data-testid="primaryColumn"]') || cell.closest('[role="dialog"]')) return;
+      if (!cell.closest('[data-testid="primaryColumn"]') || cell.closest(replyDialog)) return;
       const next = cell.nextElementSibling;
       if (!next || next.querySelector("article") || !next.querySelector('[data-testid="tweetButtonInline"]')) return;
-      const editors = next.querySelectorAll(`${tweetField} ${editable}, ${tweetField}${editable}`);
-      if (editors.length === 1 && editors[0].getClientRects().length) return editors[0];
+      const editors = replyEditors(next);
+      if (editors.length === 1) return editors[0];
     };
     async function insert(editor, matches) {
-      const valid = () => current() && editor.isConnected && matches() &&
-        !readDraft(editor).trim() && !editor.querySelector("img");
+      const valid = () => current() && editor.isConnected && matches() && emptyReply(editor);
       if (!valid()) return false;
       instances.get(editor)?.cancel();
       insertingReply.add(editor);
@@ -1203,28 +1264,38 @@
       if (await insert(field, () => inline() === field)) return;
       throw new Error(ui("请确认本帖回复框为空，或复制草稿后粘贴", "Check that the reply box is empty, or copy and paste the draft."));
     }
-    const previous = new Set(document.querySelectorAll('[role="dialog"]'));
+    const dialogEditors = () => [...document.querySelectorAll(replyDialog)].flatMap(replyEditors);
+    const previous = new Set(dialogEditors().map(editor => editor.closest(replyDialog)));
+    const opened = () => dialogEditors().filter(editor => !previous.has(editor.closest(replyDialog)));
     reply.click();
     const deadline = performance.now() + 3500;
     while (current() && performance.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 80));
-      const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(dialog => !previous.has(dialog));
-      if (dialogs.length > 1) break;
-      const dialog = dialogs[0];
-      if (!dialog) {
+      const editors = opened();
+      if (!editors.length) {
         const field = inline();
         if (!field) continue;
         if (await insert(field, () => inline() === field)) return;
         break;
       }
-      const editors = [...dialog.querySelectorAll(`${tweetField} ${editable}, ${tweetField}${editable}`)]
-        .filter(node => !node.parentElement.isContentEditable && node.getClientRects().length);
       if (editors.length !== 1) continue;
       const editor = editors[0];
-      const postId = () => dialog.querySelector("article[data-xink-post]")?.dataset.xinkPost ||
-        dialog.querySelector('a[href*="/status/"] time')?.closest("a")?.pathname.match(/\/status\/(\d+)/)?.[1];
-      if (!postId()) continue;
-      if (await insert(editor, () => dialog.contains(editor) && postId() === id)) return;
+      const match = matchesReplyPost(editor, post);
+      if (match === null) continue;
+      if (!match || !current() || !emptyReply(editor)) break;
+      const matches = () => {
+        const fields = opened();
+        return fields.length === 1 && fields[0] === editor && matchesReplyPost(editor, post);
+      };
+      // X can replace a placeholder on focus. Resolve the new field before
+      // dispatching paste, and never retry a paste that may have been handled.
+      if (document.activeElement !== editor) {
+        editor.focus({ preventScroll: true });
+        await nextFrame();
+        if (!editor.isConnected) continue;
+        if (document.activeElement !== editor) break;
+      }
+      if (await insert(editor, matches)) return;
       break;
     }
     throw new Error(ui("无法确认本帖的空白回复框，请复制草稿后粘贴", "Could not verify an empty reply box for this post. Copy and paste the draft."));

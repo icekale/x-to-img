@@ -680,5 +680,5 @@ function initReadingTranslation(options) {
     const row = rows.get(node);
     return row?.complete && row.route.target === config.target && valid(node, row) && row.text === text ? row.result : null;
   }
-  return { configure, refreshTerms, existing, language, sameLanguage };
+  return { configure, refreshTerms, existing, language, sameLanguage, bodyText };
 }
