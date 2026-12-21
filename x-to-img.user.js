@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.37.1
+// @version      0.37.2
 // @description  贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
 // @description:en Draft AI replies, export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
@@ -6043,7 +6043,9 @@ const X2Translation = (() => {
     function finish() {
       push("\n");
       if (!streaming) return null;
-      if (failed || !done || !content.trim()) throw new Error("未收到完整摘要，请重试");
+      if (failed || !done || !content.trim()) {
+        throw new Error(meter?.task === "translation" ? "未收到完整译文，请重试" : "未收到完整摘要，请重试");
+      }
       return content.trim();
     }
     return { push, finish, get streaming() { return streaming; } };
@@ -6056,32 +6058,25 @@ const X2Translation = (() => {
   // These errors must not expose the response or trigger a fallback provider.
   class ResponseError extends Error {}
 
-  async function readResponse(response, stream) {
-    const reader = response.body?.getReader();
+  // Use the same byte limit and incremental UTF-8 decoder for fetch and Tampermonkey.
+  async function readBody(body, stream, signal) {
+    if (!body) return "";
     let received = 0;
     const decoder = new TextDecoder();
     const parts = [];
     function append(text) {
-      if (response.ok) stream?.push(text);
+      stream?.push(text);
       if (!stream?.streaming) parts.push(text);
     }
-    try {
-      if (response.type === "opaqueredirect" || response.redirected || redirectStatuses.has(response.status)) throw new ResponseError(redirected);
-      if (Number(response.headers.get("content-length")) > maxResponseBytes) throw new ResponseError(oversized);
-      if (!reader) return "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        received += value.byteLength;
+    await body.pipeTo(new WritableStream({
+      write(chunk) {
+        received += chunk.byteLength;
         if (received > maxResponseBytes) throw new ResponseError(oversized);
-        append(decoder.decode(value, { stream: true }));
-      }
-      append(decoder.decode());
-      return parts.join("");
-    } catch (error) {
-      reader?.cancel().catch(() => {});
-      throw error;
-    }
+        append(decoder.decode(chunk, { stream: true }));
+      },
+    }), { signal });
+    append(decoder.decode());
+    return parts.join("");
   }
 
   async function send(url, headers, body, signal, stream, meter) {
@@ -6092,17 +6087,33 @@ const X2Translation = (() => {
       const pending = fetch(url, { method, credentials: "omit", redirect: "manual", referrerPolicy: "no-referrer", headers, body, signal });
       if (meter) meter.sent = true;
       const res = await pending;
-      return { status: res.status, text: await readResponse(res, stream) };
+      const changed = res.type === "opaqueredirect" || res.redirected || redirectStatuses.has(res.status);
+      if (changed || Number(res.headers.get("content-length")) > maxResponseBytes) {
+        res.body?.cancel().catch(() => {});
+        throw new ResponseError(changed ? redirected : oversized);
+      }
+      return { status: res.status, text: await readBody(res.body, res.ok ? stream : null, signal) };
     }
     return new Promise((resolve, reject) => {
       let req;
+      let source;
+      let reading;
       let offset = 0;
-      let failed = false;
       let measured = 0;
       let bytes = 0;
+      const transfer = new AbortController();
+      const cancel = () => fail(signal.reason);
+      function fail(error) {
+        if (transfer.signal.aborted) return;
+        signal.removeEventListener("abort", cancel);
+        reject(error);
+        transfer.abort();
+        if (source && !reading) source.cancel().catch(() => {});
+        req?.abort?.();
+      }
       function progress(res, final = false) {
-        if (failed || signal.aborted) return false;
-        const text = res.responseText || "";
+        if (transfer.signal.aborted) return false;
+        const text = source ? "" : res.responseText || "";
         const changed = redirectStatuses.has(res.status) || (res.finalUrl && res.finalUrl !== url.href);
         // Some managers omit progress totals. For large responses count only
         // new UTF-8 bytes and defer a split surrogate pair to the next chunk.
@@ -6113,36 +6124,49 @@ const X2Translation = (() => {
         }
         if (changed || res.loaded > maxResponseBytes || res.total > maxResponseBytes ||
             text.length > maxResponseBytes || bytes > maxResponseBytes) {
-          failed = true;
-          reject(new ResponseError(changed ? redirected : oversized));
-          req?.abort?.();
+          fail(new ResponseError(changed ? redirected : oversized));
           return false;
         }
-        if (stream && text.length > offset && res.status >= 200 && res.status < 300) {
+        const ok = res.status >= 200 && res.status < 300;
+        // Tampermonkey gives us the stream before the HTTP status. Leave early
+        // bytes queued until the headers and destination have been checked.
+        if (source && res.status && !reading) {
+          reading = readBody(source, ok ? stream : null, transfer.signal).catch(fail);
+        } else if (!source && stream && ok && text.length > offset) {
           stream.push(text.slice(offset));
           offset = text.length;
         }
         return true;
       }
-      req = GM_xmlhttpRequest({
+      const options = {
         method, url: url.href, headers, data: body, anonymous: true, redirect: "error",
         onprogress: res => progress(res),
-        onload: (res) => {
+        onload: async res => {
           if (!progress(res, true)) return;
-          if (!res.status) return reject(res);
-          resolve({ status: res.status, text: res.responseText || "" });
+          if (!res.status) return fail(res);
+          const text = reading ? await reading : res.responseText || "";
+          if (transfer.signal.aborted) return;
+          signal.removeEventListener("abort", cancel);
+          resolve({ status: res.status, text });
         },
-        onerror: reject,
-        ontimeout: () => reject(new DOMException("timeout", "TimeoutError")),
-        onabort: () => reject(signal.reason),
-      });
+        onerror: fail,
+        ontimeout: () => fail(new DOMException("timeout", "TimeoutError")),
+        onabort: cancel,
+      };
+      // Managers without binary stream support can still deliver cumulative responseText.
+      if (stream && GM_xmlhttpRequest.RESPONSE_TYPE_STREAM === "stream") {
+        options.responseType = "stream";
+        options.onloadstart = res => {
+          if (res.response?.pipeTo) source = res.response;
+          progress(res);
+        };
+        options.onreadystatechange = options.onprogress;
+      }
+      // Some userscript managers never call onabort after abort().
+      signal.addEventListener("abort", cancel, { once: true });
+      req = GM_xmlhttpRequest(options);
       if (meter) meter.sent = true;
-      if (failed || signal.aborted) req?.abort?.();
-      signal.addEventListener("abort", () => {
-        // Some userscript managers never call onabort after abort().
-        reject(signal.reason);
-        req?.abort?.();
-      }, { once: true });
+      if (transfer.signal.aborted) req?.abort?.();
     });
   }
 
@@ -6263,8 +6287,8 @@ const X2Translation = (() => {
     }
     if (extension && !edge) await checkHost(url);
     const text = await apiRequest(url, key, payload, signal, stream, meter);
-    const summary = stream?.finish();
-    if (summary) return summary;
+    const streamed = stream?.finish();
+    if (streamed) return streamed;
     const data = parseResponse(text);
     captureTokens(meter, data?.usage);
     const choice = data?.choices?.[0];
@@ -6272,7 +6296,13 @@ const X2Translation = (() => {
     if (typeof result !== "string" || !result.trim() || (choice?.finish_reason && choice.finish_reason !== "stop")) {
       throw new Error("服务未返回完整内容，请重试");
     }
-    return result.trim();
+    const output = result.trim();
+    if (!edge) return output;
+    // Edge can return “⟦X13 到 ⟦X14⟧”. Only close known markers at a clear
+    // boundary. The caller still verifies that each marker occurs exactly once.
+    const expected = new Set(messages.text.match(/⟦X\d+⟧/g));
+    const unclosed = /⟦\s*X\s*(\d+)(?=\s+[^\s\d⟦⟧]|[，。！？、；：,.!?;:)\]}]|$)/gi;
+    return output.replace(unclosed, (marker, index) => expected.has(`⟦X${index}⟧`) ? `${marker}⟧` : marker);
   }
 
   async function testConnection(config, signal) {
@@ -6595,7 +6625,7 @@ const X2Translation = (() => {
     if (provider === "hunyuan") return request(config, provider, [{ role: "user", content: `${instruction}\n\n${content}` }], signal, null, "translation");
     return request(selectedProfile(config, "translation"), provider, [
       { role: "system", content: instruction }, { role: "user", content },
-    ], signal, null, "translation");
+    ], signal, post || selection ? onDelta : null, "translation");
   }
 
   return { diskCache, privateSession, readingRoute, setAuthor, photoURL, usageTasks, modelUsage, extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, validateGlossaries, addTerm, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };
@@ -6667,6 +6697,23 @@ function createResultCache(limit) {
   return { get, run, clear };
 }
 
+// A shared request may report many tokens in a frame. Each reader can cancel
+// its own pending paint when a final result or a different provider takes over.
+function streamPreview(render) {
+  let frame = 0;
+  let latest;
+  return {
+    update(text) {
+      latest = text;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        render(latest);
+      });
+    },
+    stop() { cancelAnimationFrame(frame); },
+  };
+}
+
 // Runs in the isolated extension world or the userscript sandbox.
 function initSummaries(options) {
   "use strict";
@@ -6674,23 +6721,6 @@ function initSummaries(options) {
   const { summaryModes, replyTones, languages } = X2Translation;
   const active = new Map();
   let config;
-
-  // A provider can send many tokens in a single frame. Keep the latest text
-  // and let the synchronous final result supersede any pending preview.
-  function streamPreview(render) {
-    let frame = 0;
-    let latest;
-    return {
-      update(text) {
-        latest = text;
-        if (!frame) frame = requestAnimationFrame(() => {
-          frame = 0;
-          render(latest);
-        });
-      },
-      stop() { cancelAnimationFrame(frame); },
-    };
-  }
 
   function readPost(button, signal, english = ui(false, true)) {
     return new Promise((resolve, reject) => {
@@ -7627,13 +7657,18 @@ function initReadingTranslation(options) {
     return true;
   }
 
+  function removePanel(node, row) {
+    row.panel?.remove();
+    row.panel = null;
+    node.removeAttribute("data-xink-original-hidden");
+  }
+
   function clear(node) {
     const row = rows.get(node);
     if (!row) return;
     clearTimeout(row.timer);
     row.controller?.abort();
-    row.panel?.remove();
-    node.removeAttribute("data-xink-original-hidden");
+    removePanel(node, row);
     queue.delete(node);
     rows.delete(node);
     if (!rows.size) syncObserver();
@@ -7732,9 +7767,7 @@ function initReadingTranslation(options) {
     return button;
   }
 
-  function display(node, row, result, error) {
-    const english = node.closest("article")?.dataset.xinkLang === "en";
-    const t = (zh, en) => english ? en : zh;
+  function mountPanel(node, row) {
     const panel = document.createElement("div");
     panel.dataset.xinkTranslation = row.id;
     panel.style.cssText = "margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text";
@@ -7746,16 +7779,57 @@ function initReadingTranslation(options) {
     const body = document.createElement("div");
     body.dir = "auto";
     body.lang = row.route.target;
-    body.textContent = result;
     panel.append(bar, body);
     panel.onclick = event => event.stopPropagation();
     row.panel = panel;
     node.after(panel);
+    return { panel, bar, body };
+  }
+
+  function postPreview(node, row, controller) {
+    let view;
+    return partial => {
+      if (!partial) {
+        if (view && row.panel === view.panel) removePanel(node, row);
+        view = null;
+        return;
+      }
+      if (controller.signal.aborted || !valid(node, row)) return;
+      if (!view) {
+        view = mountPanel(node, row);
+        view.panel.setAttribute("aria-busy", "true");
+        const status = document.createElement("span");
+        status.style.cssText = "font:14px TwitterChirp,system-ui;color:var(--xink-muted,#536471)";
+        status.textContent = ui("正在翻译…", "Translating…");
+        view.bar.append(status, action(ui("取消", "Cancel"), () => controller.abort()));
+        if (row.parts) {
+          if (row.route.bilingual) {
+            const original = document.createElement("div");
+            original.dir = "auto";
+            original.style.opacity = ".8";
+            original.textContent = row.parts[0];
+            view.body.before(original);
+          }
+          const remaining = document.createElement("div");
+          remaining.dir = "auto";
+          remaining.textContent = row.parts.slice(1).join("\n\n");
+          view.body.after(remaining);
+        }
+        node.toggleAttribute("data-xink-original-hidden", Boolean(row.parts) || !row.route.bilingual);
+      }
+      view.body.textContent = partial;
+    };
+  }
+
+  function display(node, row, result, error) {
+    const english = node.closest("article")?.dataset.xinkLang === "en";
+    const t = (zh, en) => english ? en : zh;
+    const { panel, bar, body } = mountPanel(node, row);
+    body.textContent = result;
     function retry(provider) {
       if (!valid(node, row) || row.controller) return;
-      panel.remove();
-      node.removeAttribute("data-xink-original-hidden");
-      Object.assign(row, { toggle: null, result: null, panel: null, temporary: provider, retry: true });
+      removePanel(node, row);
+      Object.assign(row, { toggle: null, result: null, temporary: provider, retry: true });
       translate(node, row, row.manual);
     }
     const picker = document.createElement("select");
@@ -7813,6 +7887,8 @@ function initReadingTranslation(options) {
       const remaining = document.createElement("div");
       remaining.dir = "auto";
       remaining.dataset.untranslated = "";
+      const preview = document.createElement("div");
+      preview.dir = "auto";
       let index = 0;
       const more = action(t("翻译下一段", "Translate next"), async () => {
         if (more.disabled || !valid(node, row)) return;
@@ -7821,7 +7897,9 @@ function initReadingTranslation(options) {
         const controller = new AbortController();
         row.controller = controller;
         try {
-          const translated = await translatePart(node, row, row.parts[index], controller.signal);
+          const translated = await translatePart(node, row, row.parts[index], controller.signal, partial => {
+            preview.textContent = partial;
+          });
           if (valid(node, row) && !controller.signal.aborted) append(translated);
         } catch (err) {
           if (!controller.signal.aborted) more.textContent = `${err.message} · ${t("重试本段", "Retry paragraph")}`;
@@ -7836,6 +7914,7 @@ function initReadingTranslation(options) {
       }
       function append(translated) {
         remaining.remove();
+        preview.remove();
         more.remove();
         const original = document.createElement("div");
         original.dataset.original = "";
@@ -7855,7 +7934,7 @@ function initReadingTranslation(options) {
         if (index < row.parts.length) {
           more.textContent = nextLabel();
           remaining.textContent = row.parts.slice(index).join("\n\n");
-          body.append(more, remaining);
+          body.append(more, preview, remaining);
         } else { more.remove(); copy.disabled = false; row.complete = true; }
       }
       append(result);
@@ -7871,12 +7950,13 @@ function initReadingTranslation(options) {
     return copy.textContent.trim();
   }
 
-  function translatePart(node, row, text, signal) {
+  function translatePart(node, row, text, signal, preview) {
     const type = row.manual ? "manual-translation" : "reading";
     const locked = node.closest("article")?.querySelector('[data-testid="User-Name"] :is([data-testid="icon-lock"], [aria-label*="Protected" i], [aria-label*="受保护"], [aria-label*="鎖定"], [aria-label*="鍵付き"])');
     const job = { ...row.route, type, author: row.author, temporary: row.temporary, retry: row.retry, cacheable: !locked };
-    return translateText(text, protect(text, row.route.target), job, signal, () => {}, language(node, row.text),
-      provider => { row.used = provider; });
+    return translateText(text, protect(text, row.route.target), job, signal, {
+      from: language(node, row.text), preview, used: provider => { row.used = provider; },
+    });
   }
 
   function paragraphs(text) {
@@ -7921,11 +8001,12 @@ function initReadingTranslation(options) {
     try {
       row.text = text;
       row.parts = config.paragraphMode && (row.fullText || text.length >= 280) ? paragraphs(text) : null;
-      row.complete = !row.parts;
+      row.complete = false;
       row.used = null;
-      const result = await translatePart(node, row, row.parts?.[0] || text, signal);
+      const result = await translatePart(node, row, row.parts?.[0] || text, signal, postPreview(node, row, controller));
       if (signal.aborted || !valid(node, row)) return;
       row.result = result;
+      row.complete = !row.parts;
       if (row.parts || result.trim() !== text) display(node, row, result);
       else if (manual) notify(ui("译文与原文相同", "Translation matches the original"));
     } catch (error) {
@@ -7983,8 +8064,7 @@ function initReadingTranslation(options) {
       if (row.controller) return;
       if (row.toggle) return row.toggle();
       row.result = null;
-      row.panel?.remove();
-      row.panel = null;
+      removePanel(node, row);
       await translate(node, row, true);
     } catch (error) {
       if (!controller.signal.aborted) notify(error.message);
@@ -7999,7 +8079,7 @@ function initReadingTranslation(options) {
       if (running >= 2) break;
       queue.delete(node);
       const row = rows.get(node);
-      if (!row?.visible || row.panel || row.controller || !valid(node, row)) continue;
+      if (!row?.visible || row.text || !valid(node, row)) continue;
       running++;
       translate(node, row).finally(() => { running--; drain(); });
     }
@@ -8007,7 +8087,9 @@ function initReadingTranslation(options) {
   function schedule(node, row) {
     clearTimeout(row.timer);
     queue.delete(node);
-    if (row.visible && X2Translation.readingRoute(config, authorOf(node))?.enabled && !document.hidden && !row.panel && !row.controller && !row.result) {
+    // Restoring a hidden original on cancellation makes it intersect again.
+    // Only schedule rows that have never started translating this text.
+    if (row.visible && !row.text && !document.hidden && X2Translation.readingRoute(config, authorOf(node))?.enabled) {
       row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
     }
   }
@@ -8186,9 +8268,17 @@ function initReadingTranslation(options) {
       state.started = true;
       translate.disabled = true;
       translate.textContent = ui("正在翻译…", "Translating…");
+      output.hidden = true;
       try {
         const job = { ...config, type: "selection-translation" };
-        const result = await translateText(text, protect(text, config.target), job, controller.signal, () => {});
+        const result = await translateText(text, protect(text, config.target), job, controller.signal, {
+          preview(partial) {
+            if (!valid()) return;
+            output.textContent = partial;
+            output.hidden = !partial;
+            place();
+          },
+        });
         if (!valid()) return;
         output.textContent = result;
         translate.textContent = ui("译文", "Translation");
@@ -9492,6 +9582,7 @@ function initPostExport(options) {
   const dictionaries = new Map();
   const protectedTokens = /```[\s\S]*?```|(?<![a-zA-Z])`[^`\n]+`(?![a-zA-Z])|https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
   const numbers = /[+-]?\d+(?:[.,:]\d+)*[%％]?/u;
+  const translationMarker = /⟦\s*X\s*(\d+)\s*⟧/gi;
   function configureGlossary(target) {
     let glossary;
     try { glossary = new Map([...service.parseGlossary(config.glossary), ...service.parseGlossary(config.glossaries[target] || "")]); }
@@ -9522,9 +9613,14 @@ function initPostExport(options) {
     const needsTranslation = /\p{L}/u.test(masked.replace(/⟦X\d+⟧/g, ""));
     return {
       masked, fingerprint: matched ? JSON.stringify([masked, parts]) : "", needsTranslation, hasWords: needsTranslation || matched,
+      preview(output) {
+        // A marker can span several deltas. Keep its unfinished suffix out of the page.
+        const complete = output.replace(/⟦[^⟦⟧]*$/, "");
+        return complete.replace(translationMarker, (_, index) => parts[index] ?? "").trimStart();
+      },
       restore(output) {
         const seen = new Set();
-        const restored = output.replace(/⟦\s*X\s*(\d+)\s*⟧/gi, (_, index) => {
+        const restored = output.replace(translationMarker, (_, index) => {
           if (!parts[index] || seen.has(index)) throw new Error("译文标记异常，请重试或换翻译源");
           seen.add(index);
           return parts[index];
@@ -10199,7 +10295,7 @@ function initPostExport(options) {
           output.textContent = back ? ui("正在回译…", "Back-translating…") : ui("正在优化译文…", "Revising…");
           try {
             const converted = await translateText(text, protect(text, language),
-              { ...job, target: language, operation, automatic: back && automatic }, request.signal, () => {}, target);
+              { ...job, target: language, operation, automatic: back && automatic }, request.signal, { from: target });
             if (request.signal.aborted || preview !== panel || !valid()) return;
             if (back) output.textContent = `${ui(`回译 · ${languages[language]}`, `Back-translation · ${englishLanguages[language]}`)}\n${converted}`;
             else if (converted === text) output.textContent = ui("译文没有变化", "Translation unchanged");
@@ -10238,7 +10334,7 @@ function initPostExport(options) {
             job.target = target;
           }
           result = await translateText(original, protect(original, target), { ...job, context },
-            signal, s => { label.textContent = s; button.title = s; });
+            signal, { status: s => { label.textContent = s; button.title = s; } });
           if (!valid()) return;
           if (automatic && result.trim() === original.trim()) return;
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
@@ -10364,7 +10460,7 @@ function initPostExport(options) {
     }
   }
 
-  async function translateText(text, protectedText, job, signal, status, from, used) {
+  async function translateText(text, protectedText, job, signal, { from, status, preview, used }) {
     if (!protectedText.needsTranslation) return protectedText.restore(protectedText.masked);
     const snapshot = config;
     const fallbacks = job.operation || job.context || (job.provider === "local" && !snapshot.allowLocalFallback)
@@ -10372,8 +10468,11 @@ function initPostExport(options) {
     let attempt = job;
     for (;;) {
       signal.throwIfAborted();
+      const stream = attempt.provider === "custom" && preview ? streamPreview(partial => {
+        if (!signal.aborted) preview(protectedText.preview(partial));
+      }) : null;
       try {
-        const result = await translateOnce(text, protectedText, attempt, signal, status, from);
+        const result = await translateOnce(text, protectedText, attempt, signal, stream?.update ?? status, from);
         signal.throwIfAborted();
         used?.(attempt.provider);
         if (attempt.fallbackFrom && !used && job.type !== "reading") notify(`已使用备用翻译源 · ${providers[attempt.provider]}`);
@@ -10387,6 +10486,11 @@ function initPostExport(options) {
         const provider = fallbacks.shift();
         attempt = { ...job, endpoint: undefined, model: undefined, ...snapshot.alternatives[provider],
           revision: job.revision, fallbackFrom: job.provider };
+      } finally {
+        if (stream) {
+          stream.stop();
+          preview("");
+        }
       }
     }
   }
@@ -10395,7 +10499,7 @@ function initPostExport(options) {
     return extension ? chrome.runtime.sendMessage({ ...message, type: "xink-reading-cache" }) : service.diskCache(message);
   }
 
-  async function translateOnce(text, protectedText, job, signal, status, from) {
+  async function translateOnce(text, protectedText, job, signal, progress, from) {
     const { provider, endpoint, model, target, revision } = job;
     const key = JSON.stringify([text, protectedText.fingerprint, provider, endpoint, model, target, revision,
       provider === "local" ? from : null, job.operation, job.context || "", job.scene && config.draftStyle]);
@@ -10419,9 +10523,14 @@ function initPostExport(options) {
       }
       shared.throwIfAborted();
       if (document.hidden && (job.automatic || job.type === "reading")) throw new Error("页面已在后台，请返回后重试");
+      // Share a snapshot so readers joining mid-stream can render the full prefix.
+      let partial = "";
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
-        : await cloudRequest({ ...job, text: protectedText.masked }, shared);
+        : await cloudRequest({ ...job, text: protectedText.masked }, shared, delta => {
+          partial += delta;
+          report(partial);
+        });
       const restored = protectedText.restore(output);
       if (restored.trim() === text.trim() && !job.operation && !job.automatic && !job.type) {
         throw new Error("译文与原文相同，请检查目标语言或重试");
@@ -10430,7 +10539,7 @@ function initPostExport(options) {
         void diskRequest({ action: "put", key: digest, value: restored, epoch, started }).catch(() => {});
       }
       return restored;
-    }, retry, status);
+    }, retry, progress);
   }
 
   async function setAuthor(change) {
@@ -10515,7 +10624,7 @@ function initPostExport(options) {
           }
           const masked = protect(text, config.reading.target);
           const job = { ...config.reading, type: "card-translation" };
-          results.push(masked.hasWords ? await translateText(text, masked, job, signal, null, from) : text);
+          results.push(masked.hasWords ? await translateText(text, masked, job, signal, { from }) : text);
         }
       }
       if (!signal.aborted && dialog.open) send({ ids, texts: posts.map(post => post.text), mode, results });

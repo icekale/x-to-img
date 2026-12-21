@@ -6,23 +6,6 @@ function initSummaries(options) {
   const active = new Map();
   let config;
 
-  // A provider can send many tokens in a single frame. Keep the latest text
-  // and let the synchronous final result supersede any pending preview.
-  function streamPreview(render) {
-    let frame = 0;
-    let latest;
-    return {
-      update(text) {
-        latest = text;
-        if (!frame) frame = requestAnimationFrame(() => {
-          frame = 0;
-          render(latest);
-        });
-      },
-      stop() { cancelAnimationFrame(frame); },
-    };
-  }
-
   function readPost(button, signal, english = ui(false, true)) {
     return new Promise((resolve, reject) => {
       signal.throwIfAborted();

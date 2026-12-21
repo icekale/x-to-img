@@ -581,7 +581,9 @@ const X2Translation = (() => {
     function finish() {
       push("\n");
       if (!streaming) return null;
-      if (failed || !done || !content.trim()) throw new Error("未收到完整摘要，请重试");
+      if (failed || !done || !content.trim()) {
+        throw new Error(meter?.task === "translation" ? "未收到完整译文，请重试" : "未收到完整摘要，请重试");
+      }
       return content.trim();
     }
     return { push, finish, get streaming() { return streaming; } };
@@ -594,32 +596,25 @@ const X2Translation = (() => {
   // These errors must not expose the response or trigger a fallback provider.
   class ResponseError extends Error {}
 
-  async function readResponse(response, stream) {
-    const reader = response.body?.getReader();
+  // Use the same byte limit and incremental UTF-8 decoder for fetch and Tampermonkey.
+  async function readBody(body, stream, signal) {
+    if (!body) return "";
     let received = 0;
     const decoder = new TextDecoder();
     const parts = [];
     function append(text) {
-      if (response.ok) stream?.push(text);
+      stream?.push(text);
       if (!stream?.streaming) parts.push(text);
     }
-    try {
-      if (response.type === "opaqueredirect" || response.redirected || redirectStatuses.has(response.status)) throw new ResponseError(redirected);
-      if (Number(response.headers.get("content-length")) > maxResponseBytes) throw new ResponseError(oversized);
-      if (!reader) return "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        received += value.byteLength;
+    await body.pipeTo(new WritableStream({
+      write(chunk) {
+        received += chunk.byteLength;
         if (received > maxResponseBytes) throw new ResponseError(oversized);
-        append(decoder.decode(value, { stream: true }));
-      }
-      append(decoder.decode());
-      return parts.join("");
-    } catch (error) {
-      reader?.cancel().catch(() => {});
-      throw error;
-    }
+        append(decoder.decode(chunk, { stream: true }));
+      },
+    }), { signal });
+    append(decoder.decode());
+    return parts.join("");
   }
 
   async function send(url, headers, body, signal, stream, meter) {
@@ -630,17 +625,33 @@ const X2Translation = (() => {
       const pending = fetch(url, { method, credentials: "omit", redirect: "manual", referrerPolicy: "no-referrer", headers, body, signal });
       if (meter) meter.sent = true;
       const res = await pending;
-      return { status: res.status, text: await readResponse(res, stream) };
+      const changed = res.type === "opaqueredirect" || res.redirected || redirectStatuses.has(res.status);
+      if (changed || Number(res.headers.get("content-length")) > maxResponseBytes) {
+        res.body?.cancel().catch(() => {});
+        throw new ResponseError(changed ? redirected : oversized);
+      }
+      return { status: res.status, text: await readBody(res.body, res.ok ? stream : null, signal) };
     }
     return new Promise((resolve, reject) => {
       let req;
+      let source;
+      let reading;
       let offset = 0;
-      let failed = false;
       let measured = 0;
       let bytes = 0;
+      const transfer = new AbortController();
+      const cancel = () => fail(signal.reason);
+      function fail(error) {
+        if (transfer.signal.aborted) return;
+        signal.removeEventListener("abort", cancel);
+        reject(error);
+        transfer.abort();
+        if (source && !reading) source.cancel().catch(() => {});
+        req?.abort?.();
+      }
       function progress(res, final = false) {
-        if (failed || signal.aborted) return false;
-        const text = res.responseText || "";
+        if (transfer.signal.aborted) return false;
+        const text = source ? "" : res.responseText || "";
         const changed = redirectStatuses.has(res.status) || (res.finalUrl && res.finalUrl !== url.href);
         // Some managers omit progress totals. For large responses count only
         // new UTF-8 bytes and defer a split surrogate pair to the next chunk.
@@ -651,36 +662,49 @@ const X2Translation = (() => {
         }
         if (changed || res.loaded > maxResponseBytes || res.total > maxResponseBytes ||
             text.length > maxResponseBytes || bytes > maxResponseBytes) {
-          failed = true;
-          reject(new ResponseError(changed ? redirected : oversized));
-          req?.abort?.();
+          fail(new ResponseError(changed ? redirected : oversized));
           return false;
         }
-        if (stream && text.length > offset && res.status >= 200 && res.status < 300) {
+        const ok = res.status >= 200 && res.status < 300;
+        // Tampermonkey gives us the stream before the HTTP status. Leave early
+        // bytes queued until the headers and destination have been checked.
+        if (source && res.status && !reading) {
+          reading = readBody(source, ok ? stream : null, transfer.signal).catch(fail);
+        } else if (!source && stream && ok && text.length > offset) {
           stream.push(text.slice(offset));
           offset = text.length;
         }
         return true;
       }
-      req = GM_xmlhttpRequest({
+      const options = {
         method, url: url.href, headers, data: body, anonymous: true, redirect: "error",
         onprogress: res => progress(res),
-        onload: (res) => {
+        onload: async res => {
           if (!progress(res, true)) return;
-          if (!res.status) return reject(res);
-          resolve({ status: res.status, text: res.responseText || "" });
+          if (!res.status) return fail(res);
+          const text = reading ? await reading : res.responseText || "";
+          if (transfer.signal.aborted) return;
+          signal.removeEventListener("abort", cancel);
+          resolve({ status: res.status, text });
         },
-        onerror: reject,
-        ontimeout: () => reject(new DOMException("timeout", "TimeoutError")),
-        onabort: () => reject(signal.reason),
-      });
+        onerror: fail,
+        ontimeout: () => fail(new DOMException("timeout", "TimeoutError")),
+        onabort: cancel,
+      };
+      // Managers without binary stream support can still deliver cumulative responseText.
+      if (stream && GM_xmlhttpRequest.RESPONSE_TYPE_STREAM === "stream") {
+        options.responseType = "stream";
+        options.onloadstart = res => {
+          if (res.response?.pipeTo) source = res.response;
+          progress(res);
+        };
+        options.onreadystatechange = options.onprogress;
+      }
+      // Some userscript managers never call onabort after abort().
+      signal.addEventListener("abort", cancel, { once: true });
+      req = GM_xmlhttpRequest(options);
       if (meter) meter.sent = true;
-      if (failed || signal.aborted) req?.abort?.();
-      signal.addEventListener("abort", () => {
-        // Some userscript managers never call onabort after abort().
-        reject(signal.reason);
-        req?.abort?.();
-      }, { once: true });
+      if (transfer.signal.aborted) req?.abort?.();
     });
   }
 
@@ -801,8 +825,8 @@ const X2Translation = (() => {
     }
     if (extension && !edge) await checkHost(url);
     const text = await apiRequest(url, key, payload, signal, stream, meter);
-    const summary = stream?.finish();
-    if (summary) return summary;
+    const streamed = stream?.finish();
+    if (streamed) return streamed;
     const data = parseResponse(text);
     captureTokens(meter, data?.usage);
     const choice = data?.choices?.[0];
@@ -810,7 +834,13 @@ const X2Translation = (() => {
     if (typeof result !== "string" || !result.trim() || (choice?.finish_reason && choice.finish_reason !== "stop")) {
       throw new Error("服务未返回完整内容，请重试");
     }
-    return result.trim();
+    const output = result.trim();
+    if (!edge) return output;
+    // Edge can return “⟦X13 到 ⟦X14⟧”. Only close known markers at a clear
+    // boundary. The caller still verifies that each marker occurs exactly once.
+    const expected = new Set(messages.text.match(/⟦X\d+⟧/g));
+    const unclosed = /⟦\s*X\s*(\d+)(?=\s+[^\s\d⟦⟧]|[，。！？、；：,.!?;:)\]}]|$)/gi;
+    return output.replace(unclosed, (marker, index) => expected.has(`⟦X${index}⟧`) ? `${marker}⟧` : marker);
   }
 
   async function testConnection(config, signal) {
@@ -1133,7 +1163,7 @@ const X2Translation = (() => {
     if (provider === "hunyuan") return request(config, provider, [{ role: "user", content: `${instruction}\n\n${content}` }], signal, null, "translation");
     return request(selectedProfile(config, "translation"), provider, [
       { role: "system", content: instruction }, { role: "user", content },
-    ], signal, null, "translation");
+    ], signal, post || selection ? onDelta : null, "translation");
   }
 
   return { diskCache, privateSession, readingRoute, setAuthor, photoURL, usageTasks, modelUsage, extension, languages, providers, categories, summaryModes, replyTones, parseGlossary, validateGlossaries, addTerm, profilesFor, promptDefaults, filterUsage, load, publicConfig, save, remember, listModels, testConnection, diagnose, run };

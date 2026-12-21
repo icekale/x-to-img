@@ -35,13 +35,18 @@ function initReadingTranslation(options) {
     return true;
   }
 
+  function removePanel(node, row) {
+    row.panel?.remove();
+    row.panel = null;
+    node.removeAttribute("data-xink-original-hidden");
+  }
+
   function clear(node) {
     const row = rows.get(node);
     if (!row) return;
     clearTimeout(row.timer);
     row.controller?.abort();
-    row.panel?.remove();
-    node.removeAttribute("data-xink-original-hidden");
+    removePanel(node, row);
     queue.delete(node);
     rows.delete(node);
     if (!rows.size) syncObserver();
@@ -140,9 +145,7 @@ function initReadingTranslation(options) {
     return button;
   }
 
-  function display(node, row, result, error) {
-    const english = node.closest("article")?.dataset.xinkLang === "en";
-    const t = (zh, en) => english ? en : zh;
+  function mountPanel(node, row) {
     const panel = document.createElement("div");
     panel.dataset.xinkTranslation = row.id;
     panel.style.cssText = "margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text";
@@ -154,16 +157,57 @@ function initReadingTranslation(options) {
     const body = document.createElement("div");
     body.dir = "auto";
     body.lang = row.route.target;
-    body.textContent = result;
     panel.append(bar, body);
     panel.onclick = event => event.stopPropagation();
     row.panel = panel;
     node.after(panel);
+    return { panel, bar, body };
+  }
+
+  function postPreview(node, row, controller) {
+    let view;
+    return partial => {
+      if (!partial) {
+        if (view && row.panel === view.panel) removePanel(node, row);
+        view = null;
+        return;
+      }
+      if (controller.signal.aborted || !valid(node, row)) return;
+      if (!view) {
+        view = mountPanel(node, row);
+        view.panel.setAttribute("aria-busy", "true");
+        const status = document.createElement("span");
+        status.style.cssText = "font:14px TwitterChirp,system-ui;color:var(--xink-muted,#536471)";
+        status.textContent = ui("正在翻译…", "Translating…");
+        view.bar.append(status, action(ui("取消", "Cancel"), () => controller.abort()));
+        if (row.parts) {
+          if (row.route.bilingual) {
+            const original = document.createElement("div");
+            original.dir = "auto";
+            original.style.opacity = ".8";
+            original.textContent = row.parts[0];
+            view.body.before(original);
+          }
+          const remaining = document.createElement("div");
+          remaining.dir = "auto";
+          remaining.textContent = row.parts.slice(1).join("\n\n");
+          view.body.after(remaining);
+        }
+        node.toggleAttribute("data-xink-original-hidden", Boolean(row.parts) || !row.route.bilingual);
+      }
+      view.body.textContent = partial;
+    };
+  }
+
+  function display(node, row, result, error) {
+    const english = node.closest("article")?.dataset.xinkLang === "en";
+    const t = (zh, en) => english ? en : zh;
+    const { panel, bar, body } = mountPanel(node, row);
+    body.textContent = result;
     function retry(provider) {
       if (!valid(node, row) || row.controller) return;
-      panel.remove();
-      node.removeAttribute("data-xink-original-hidden");
-      Object.assign(row, { toggle: null, result: null, panel: null, temporary: provider, retry: true });
+      removePanel(node, row);
+      Object.assign(row, { toggle: null, result: null, temporary: provider, retry: true });
       translate(node, row, row.manual);
     }
     const picker = document.createElement("select");
@@ -221,6 +265,8 @@ function initReadingTranslation(options) {
       const remaining = document.createElement("div");
       remaining.dir = "auto";
       remaining.dataset.untranslated = "";
+      const preview = document.createElement("div");
+      preview.dir = "auto";
       let index = 0;
       const more = action(t("翻译下一段", "Translate next"), async () => {
         if (more.disabled || !valid(node, row)) return;
@@ -229,7 +275,9 @@ function initReadingTranslation(options) {
         const controller = new AbortController();
         row.controller = controller;
         try {
-          const translated = await translatePart(node, row, row.parts[index], controller.signal);
+          const translated = await translatePart(node, row, row.parts[index], controller.signal, partial => {
+            preview.textContent = partial;
+          });
           if (valid(node, row) && !controller.signal.aborted) append(translated);
         } catch (err) {
           if (!controller.signal.aborted) more.textContent = `${err.message} · ${t("重试本段", "Retry paragraph")}`;
@@ -244,6 +292,7 @@ function initReadingTranslation(options) {
       }
       function append(translated) {
         remaining.remove();
+        preview.remove();
         more.remove();
         const original = document.createElement("div");
         original.dataset.original = "";
@@ -263,7 +312,7 @@ function initReadingTranslation(options) {
         if (index < row.parts.length) {
           more.textContent = nextLabel();
           remaining.textContent = row.parts.slice(index).join("\n\n");
-          body.append(more, remaining);
+          body.append(more, preview, remaining);
         } else { more.remove(); copy.disabled = false; row.complete = true; }
       }
       append(result);
@@ -279,12 +328,13 @@ function initReadingTranslation(options) {
     return copy.textContent.trim();
   }
 
-  function translatePart(node, row, text, signal) {
+  function translatePart(node, row, text, signal, preview) {
     const type = row.manual ? "manual-translation" : "reading";
     const locked = node.closest("article")?.querySelector('[data-testid="User-Name"] :is([data-testid="icon-lock"], [aria-label*="Protected" i], [aria-label*="受保护"], [aria-label*="鎖定"], [aria-label*="鍵付き"])');
     const job = { ...row.route, type, author: row.author, temporary: row.temporary, retry: row.retry, cacheable: !locked };
-    return translateText(text, protect(text, row.route.target), job, signal, () => {}, language(node, row.text),
-      provider => { row.used = provider; });
+    return translateText(text, protect(text, row.route.target), job, signal, {
+      from: language(node, row.text), preview, used: provider => { row.used = provider; },
+    });
   }
 
   function paragraphs(text) {
@@ -329,11 +379,12 @@ function initReadingTranslation(options) {
     try {
       row.text = text;
       row.parts = config.paragraphMode && (row.fullText || text.length >= 280) ? paragraphs(text) : null;
-      row.complete = !row.parts;
+      row.complete = false;
       row.used = null;
-      const result = await translatePart(node, row, row.parts?.[0] || text, signal);
+      const result = await translatePart(node, row, row.parts?.[0] || text, signal, postPreview(node, row, controller));
       if (signal.aborted || !valid(node, row)) return;
       row.result = result;
+      row.complete = !row.parts;
       if (row.parts || result.trim() !== text) display(node, row, result);
       else if (manual) notify(ui("译文与原文相同", "Translation matches the original"));
     } catch (error) {
@@ -391,8 +442,7 @@ function initReadingTranslation(options) {
       if (row.controller) return;
       if (row.toggle) return row.toggle();
       row.result = null;
-      row.panel?.remove();
-      row.panel = null;
+      removePanel(node, row);
       await translate(node, row, true);
     } catch (error) {
       if (!controller.signal.aborted) notify(error.message);
@@ -407,7 +457,7 @@ function initReadingTranslation(options) {
       if (running >= 2) break;
       queue.delete(node);
       const row = rows.get(node);
-      if (!row?.visible || row.panel || row.controller || !valid(node, row)) continue;
+      if (!row?.visible || row.text || !valid(node, row)) continue;
       running++;
       translate(node, row).finally(() => { running--; drain(); });
     }
@@ -415,7 +465,9 @@ function initReadingTranslation(options) {
   function schedule(node, row) {
     clearTimeout(row.timer);
     queue.delete(node);
-    if (row.visible && X2Translation.readingRoute(config, authorOf(node))?.enabled && !document.hidden && !row.panel && !row.controller && !row.result) {
+    // Restoring a hidden original on cancellation makes it intersect again.
+    // Only schedule rows that have never started translating this text.
+    if (row.visible && !row.text && !document.hidden && X2Translation.readingRoute(config, authorOf(node))?.enabled) {
       row.timer = setTimeout(() => { queue.add(node); drain(); }, 550);
     }
   }
@@ -594,9 +646,17 @@ function initReadingTranslation(options) {
       state.started = true;
       translate.disabled = true;
       translate.textContent = ui("正在翻译…", "Translating…");
+      output.hidden = true;
       try {
         const job = { ...config, type: "selection-translation" };
-        const result = await translateText(text, protect(text, config.target), job, controller.signal, () => {});
+        const result = await translateText(text, protect(text, config.target), job, controller.signal, {
+          preview(partial) {
+            if (!valid()) return;
+            output.textContent = partial;
+            output.hidden = !partial;
+            place();
+          },
+        });
         if (!valid()) return;
         output.textContent = result;
         translate.textContent = ui("译文", "Translation");

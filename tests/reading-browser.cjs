@@ -15,7 +15,7 @@ const html = `<html data-x2img-preview="1"><body><main style="padding-top:70px">
   </article></main></body></html>`;
 
 for (const extension of [false, true]) {
-  test(`reading controls, per-author override, on-demand paragraphs, fallback and persistent cache (${extension ? 'MV3' : 'GM'})`, async t => {
+  async function fixture(t, config = settings) {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium', executablePath: process.env.XINK_CHROMIUM,
       args: extension ? [`--load-extension=${extensionDir}`, `--disable-extensions-except=${extensionDir}`] : [],
@@ -39,7 +39,7 @@ for (const extension of [false, true]) {
           self.jobs.push(body);
           return body.messages ? new Response('', { status: 429 }) : Response.json([{ translations: [{ text: body[0].startsWith('GPT') ? body[0] : `译文 ${body[0]}` }] }]);
         };
-      }, settings);
+      }, config);
     } else {
       await page.addInitScript(config => {
         window.GM_info = { isIncognito: false };
@@ -53,14 +53,19 @@ for (const extension of [false, true]) {
           GM_setValue('jobs', jobs);
           req.onload({ status: body.messages ? 429 : 200, responseText: JSON.stringify([{ translations: [{ text: body[0].startsWith('GPT') ? body[0] : `译文 ${body[0]}` }] }]) });
         };
-      }, settings);
+      }, config);
     }
     const jobs = () => (worker || page).evaluate(() => self.jobs);
-    const open = async () => {
-      await page.goto('https://x.com/home');
+    const open = async (pathName = 'home') => {
+      await page.goto('https://x.com/' + pathName);
       if (!extension) await page.addScriptTag({ path: path.resolve(__dirname, '../x-to-img.user.js') });
       await page.locator('[data-xink-translate]').waitFor({ state: 'attached' });
     };
+    return { context, page, worker, jobs, open, errors };
+  }
+
+  test(`reading controls, per-author override, on-demand paragraphs, fallback and persistent cache (${extension ? 'MV3' : 'GM'})`, async t => {
+    const { context, page, worker, jobs, open, errors } = await fixture(t);
     await open();
     const panel = page.locator('[data-xink-translation]');
     await page.locator('[data-xink-translate]').click();
@@ -138,6 +143,116 @@ for (const extension of [false, true]) {
     await panel.getByText('切换', { exact: true }).click();
     await panel.getByText(/备用 Microsoft Edge/).waitFor();
     assert.equal((await jobs()).length, before + 3);
+    assert.deepEqual(errors, []);
+  });
+
+  test(`streamed reading, retry, cancellation and Edge fallback on a post detail page (${extension ? 'MV3' : 'GM'})`, async t => {
+    const { page, worker, jobs, open, errors } = await fixture(t, { ...settings, readingEnabled: true, bilingual: false, cacheDays: 0 });
+    await open('alice/status/123');
+    const api = worker || page;
+    // Advance the stream only after observing each intermediate UI state.
+    await api.evaluate(() => {
+      function response(payload, request) {
+        const body = JSON.parse(payload);
+        self.jobs.push(body);
+        if (!body.messages) {
+          const data = [{ translations: [{ text: '⟦X0 分钟后，⟦X1⟧ 到了。' }] }];
+          if (!request) return Response.json(data);
+          request.onload({ status: 200, responseText: JSON.stringify(data) });
+          return;
+        }
+        if (!body.stream || (request && request.responseType !== 'stream')) throw new Error('Expected stream');
+        const stream = new ReadableStream({
+          start(controller) {
+            const encoder = new TextEncoder();
+            self.emit = (content, end) => {
+              if (end === 'disconnect') return controller.error(new Error('private details'));
+              const packet = { choices: [{ delta: { content } }] };
+              controller.enqueue(encoder.encode('data: ' + JSON.stringify(packet) + '\n\n'));
+              if (!end) return;
+              if (end === 'done') controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+              controller.close();
+              request?.onload({ status: 200 });
+            };
+            self.emit(body.messages[1].content.includes('⟦') ? '等了⟦X' : '段落');
+          },
+        });
+        if (!request) return new Response(stream);
+        request.onloadstart({ response: stream, status: 0 });
+        request.onreadystatechange({ readyState: 2, status: 200 });
+        return { abort: request.onabort };
+      }
+      if (typeof window === 'undefined') self.fetch = async (_, options) => response(options.body);
+      else {
+        self.GM_xmlhttpRequest = request => response(request.data, request);
+        self.GM_xmlhttpRequest.RESPONSE_TYPE_STREAM = 'stream';
+      }
+    });
+    const emit = (text, end) => api.evaluate(args => self.emit(...args), [text, end]);
+    const source = page.locator('[data-testid=tweetText]');
+    const button = page.locator('[data-xink-translate]');
+    const panel = page.locator('[data-xink-translation]');
+    const copy = panel.getByText('复制', { exact: true });
+    const initial = panel.getByText('等了', { exact: true });
+    await source.evaluate(node => { node.textContent = 'After 23 minutes, @Alice arrived.'; });
+    await initial.waitFor();
+    assert.equal(await panel.getAttribute('aria-busy'), 'true');
+    assert.equal(await source.isVisible(), false);
+    assert.equal(await copy.count(), 0);
+    const beforeCancel = (await jobs()).length;
+    await panel.getByText('取消', { exact: true }).click();
+    await panel.waitFor({ state: 'detached' });
+    assert.equal(await source.isVisible(), true);
+    // Showing the original triggers another intersection. Wait past the auto-translate delay.
+    await page.waitForTimeout(800);
+    assert.equal((await jobs()).length, beforeCancel);
+    assert.equal(await panel.count(), 0);
+
+    await button.click();
+    await initial.waitFor();
+    await emit('0⟧ 分钟，⟦X1');
+    await panel.getByText('等了23 分钟，', { exact: true }).waitFor();
+    await emit('', 'truncated');
+    await panel.getByText(/未收到完整译文/).waitFor();
+    assert.equal(await panel.count(), 1);
+    assert.doesNotMatch(await panel.innerText(), /等了|⟦/);
+    assert.equal(await source.isVisible(), true);
+    await panel.getByText(/点击重试/).click();
+    await initial.waitFor();
+    await emit('0⟧ 分钟，⟦X1⟧ 到了。', 'done');
+    await copy.waitFor();
+    assert.equal(await panel.getAttribute('aria-busy'), null);
+    await panel.getByText('等了23 分钟，@Alice 到了。').waitFor();
+    await panel.getByText('重新翻译').click();
+    await initial.waitFor();
+    await emit('', 'disconnect');
+    await panel.getByText(/备用 Microsoft Edge/).waitFor();
+    await panel.getByText('23 分钟后，@Alice 到了。').waitFor();
+    assert.doesNotMatch(await panel.innerText(), /等了|⟦|private/);
+
+    await panel.getByText('显示原文', { exact: true }).click();
+    await source.evaluate(node => getSelection().setBaseAndExtent(node.firstChild, 0, node.firstChild, 5));
+    const selection = page.locator('[data-xink-selection]');
+    await selection.getByText('翻译选中内容').click();
+    await selection.getByText('段落', { exact: true }).waitFor();
+    assert.equal(await selection.getByText('复制').isVisible(), false);
+    await emit('选段', 'done');
+    await selection.getByText('段落选段').waitFor();
+    assert.equal(await selection.getByText('复制').isVisible(), true);
+    await page.keyboard.press('Escape');
+
+    await source.evaluate(node => { node.textContent = 'First paragraph\n\n' + 'Second paragraph '.repeat(20); });
+    await button.click();
+    await panel.getByText('段落', { exact: true }).waitFor();
+    assert.match(await panel.innerText(), /Second paragraph/);
+    await emit('一', 'done');
+    await panel.getByText(/翻译下一段/).click();
+    await panel.getByText('段落', { exact: true }).waitFor();
+    assert.equal(await copy.isEnabled(), false);
+    await emit('二', 'done');
+    await panel.getByText('段落二').waitFor();
+    assert.equal(await copy.isEnabled(), true);
+    assert.match(await panel.innerText(), /段落一/);
     assert.deepEqual(errors, []);
   });
 }

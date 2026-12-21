@@ -1,6 +1,6 @@
 # Xink · X 增强助手
 
-**v0.37.1**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。点「AI 回复」可起草回复，发帖或回复时可直接翻译草稿。
+**v0.37.2**　用 Xink 整理时间线、导出贴文、生成图卡和批量下载媒体。贴文漏斗里可以添加作者标签、关注关键词、识别图片文字和分析线程。点「AI 回复」可起草回复，发帖或回复时可直接翻译草稿。
 
 [安装或更新脚本](https://raw.githubusercontent.com/icekale/x-to-img/main/x-to-img.user.js) · [自定义 API 域名授权](#自定义-api-域名授权) · [扩展安装说明](extension/README.md) · [English](#xink--x-assistant)
 
@@ -73,6 +73,7 @@ Xink 原名「X 贴文转图卡」。升级时若脚本管理器把 Xink 识别�
 ## 阅读增强
 
 - **单帖翻译和划词翻译。** 点星光旁的翻译图标翻译整帖，再点可收起。只想看某一句时，在正文中选中文字，点「翻译选中内容」。选中时只显示按钮，点击后才翻译选段。两个按钮都能在「翻译设置 → 阅读翻译」中单独关闭。手动翻译使用阅读语言，自动翻译关闭时也能用。
+- **流式翻译。** 使用自定义 LLM 时，贴文和选段译文会随模型输出逐步显示。接口一次性返回完整译文时，收到后整段显示。译文通过完整性检查后即可复制。
 - **翻译术语表。** 在「翻译设置」中每行写一组 `原词 = 译词`，例如 `AI agent = 智能体` 或 `Xink = Xink`。区分大小写，优先匹配较长的词。阅读、划词、图卡和草稿共享通用术语，同名词优先使用目标语言的译词。支持 JSON 导入导出。选中正文后点「加术语」可直接保存到阅读语言。译词在本机替换。
 - **阅读翻译。** 在「翻译设置 → 翻译服务」选择翻译源，再到「阅读翻译」开启自动翻译，选择阅读语言和双语或仅译文模式。默认关闭。阅读可单独设置翻译源和目标语言。使用云端服务时，可见的外语贴文正文会自动发给所选服务，可能产生费用。
 - **作者线程总结。** 在详情页，星光旁的列表图标显示当前可总结的条数。点击后将同一作者连续、已加载的贴文合并为一次请求。遇到其他作者或被过滤的贴文时停止，短线程先确认。
@@ -216,6 +217,7 @@ Choose separate providers for posts, replies and reading in Translation. Replies
 
 ## Reading
 
+- With a custom LLM, translations of posts and selected text appear as the model generates them. If the endpoint returns a single JSON response, the translation appears all at once. Copy becomes available after Xink checks the complete translation.
 - Set per-author translation from a post’s funnel menu. Always translates visible foreign-language posts even when global auto-translation is off. Never pauses automatic translation for that author. Override provider, language or display and save. Reset and save to remove an override.
 - Use the dots above a translation to switch providers or display modes. Retry bypasses the cache. Paragraph mode starts with one paragraph. Translate the next on demand, reveal individual originals or copy the complete translation. Each paragraph may incur charges.
 - Persistent reading translations are off by default. Keep results, matching hashes and timestamps for 1, 7 or 30 days, up to 30 MiB in the extension or 4 MiB in the userscript. Expired results are ignored and removed when their bucket is accessed. Clear them in Reading translation settings. Drafts, selections, posts with recognized protection markers and private or unidentified sessions skip persistence. Accounts sharing an installation share preferences and cache.

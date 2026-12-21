@@ -1062,6 +1062,7 @@
   const dictionaries = new Map();
   const protectedTokens = /```[\s\S]*?```|(?<![a-zA-Z])`[^`\n]+`(?![a-zA-Z])|https?:\/\/[^\s<>，。！？、；：（）【】]+|@[A-Za-z0-9_]+|#[\p{L}\p{M}\p{N}_]+|\$[A-Za-z][A-Za-z0-9.]*|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|⟦X\d+⟧/u;
   const numbers = /[+-]?\d+(?:[.,:]\d+)*[%％]?/u;
+  const translationMarker = /⟦\s*X\s*(\d+)\s*⟧/gi;
   function configureGlossary(target) {
     let glossary;
     try { glossary = new Map([...service.parseGlossary(config.glossary), ...service.parseGlossary(config.glossaries[target] || "")]); }
@@ -1092,9 +1093,14 @@
     const needsTranslation = /\p{L}/u.test(masked.replace(/⟦X\d+⟧/g, ""));
     return {
       masked, fingerprint: matched ? JSON.stringify([masked, parts]) : "", needsTranslation, hasWords: needsTranslation || matched,
+      preview(output) {
+        // A marker can span several deltas. Keep its unfinished suffix out of the page.
+        const complete = output.replace(/⟦[^⟦⟧]*$/, "");
+        return complete.replace(translationMarker, (_, index) => parts[index] ?? "").trimStart();
+      },
       restore(output) {
         const seen = new Set();
-        const restored = output.replace(/⟦\s*X\s*(\d+)\s*⟧/gi, (_, index) => {
+        const restored = output.replace(translationMarker, (_, index) => {
           if (!parts[index] || seen.has(index)) throw new Error("译文标记异常，请重试或换翻译源");
           seen.add(index);
           return parts[index];
@@ -1769,7 +1775,7 @@
           output.textContent = back ? ui("正在回译…", "Back-translating…") : ui("正在优化译文…", "Revising…");
           try {
             const converted = await translateText(text, protect(text, language),
-              { ...job, target: language, operation, automatic: back && automatic }, request.signal, () => {}, target);
+              { ...job, target: language, operation, automatic: back && automatic }, request.signal, { from: target });
             if (request.signal.aborted || preview !== panel || !valid()) return;
             if (back) output.textContent = `${ui(`回译 · ${languages[language]}`, `Back-translation · ${englishLanguages[language]}`)}\n${converted}`;
             else if (converted === text) output.textContent = ui("译文没有变化", "Translation unchanged");
@@ -1808,7 +1814,7 @@
             job.target = target;
           }
           result = await translateText(original, protect(original, target), { ...job, context },
-            signal, s => { label.textContent = s; button.title = s; });
+            signal, { status: s => { label.textContent = s; button.title = s; } });
           if (!valid()) return;
           if (automatic && result.trim() === original.trim()) return;
           if (result === original) throw new Error("译文与原文相同，请检查目标语言");
@@ -1934,7 +1940,7 @@
     }
   }
 
-  async function translateText(text, protectedText, job, signal, status, from, used) {
+  async function translateText(text, protectedText, job, signal, { from, status, preview, used }) {
     if (!protectedText.needsTranslation) return protectedText.restore(protectedText.masked);
     const snapshot = config;
     const fallbacks = job.operation || job.context || (job.provider === "local" && !snapshot.allowLocalFallback)
@@ -1942,8 +1948,11 @@
     let attempt = job;
     for (;;) {
       signal.throwIfAborted();
+      const stream = attempt.provider === "custom" && preview ? streamPreview(partial => {
+        if (!signal.aborted) preview(protectedText.preview(partial));
+      }) : null;
       try {
-        const result = await translateOnce(text, protectedText, attempt, signal, status, from);
+        const result = await translateOnce(text, protectedText, attempt, signal, stream?.update ?? status, from);
         signal.throwIfAborted();
         used?.(attempt.provider);
         if (attempt.fallbackFrom && !used && job.type !== "reading") notify(`已使用备用翻译源 · ${providers[attempt.provider]}`);
@@ -1957,6 +1966,11 @@
         const provider = fallbacks.shift();
         attempt = { ...job, endpoint: undefined, model: undefined, ...snapshot.alternatives[provider],
           revision: job.revision, fallbackFrom: job.provider };
+      } finally {
+        if (stream) {
+          stream.stop();
+          preview("");
+        }
       }
     }
   }
@@ -1965,7 +1979,7 @@
     return extension ? chrome.runtime.sendMessage({ ...message, type: "xink-reading-cache" }) : service.diskCache(message);
   }
 
-  async function translateOnce(text, protectedText, job, signal, status, from) {
+  async function translateOnce(text, protectedText, job, signal, progress, from) {
     const { provider, endpoint, model, target, revision } = job;
     const key = JSON.stringify([text, protectedText.fingerprint, provider, endpoint, model, target, revision,
       provider === "local" ? from : null, job.operation, job.context || "", job.scene && config.draftStyle]);
@@ -1989,9 +2003,14 @@
       }
       shared.throwIfAborted();
       if (document.hidden && (job.automatic || job.type === "reading")) throw new Error("页面已在后台，请返回后重试");
+      // Share a snapshot so readers joining mid-stream can render the full prefix.
+      let partial = "";
       const output = provider === "local"
         ? await localTranslate(protectedText.masked, target, shared, report, from)
-        : await cloudRequest({ ...job, text: protectedText.masked }, shared);
+        : await cloudRequest({ ...job, text: protectedText.masked }, shared, delta => {
+          partial += delta;
+          report(partial);
+        });
       const restored = protectedText.restore(output);
       if (restored.trim() === text.trim() && !job.operation && !job.automatic && !job.type) {
         throw new Error("译文与原文相同，请检查目标语言或重试");
@@ -2000,7 +2019,7 @@
         void diskRequest({ action: "put", key: digest, value: restored, epoch, started }).catch(() => {});
       }
       return restored;
-    }, retry, status);
+    }, retry, progress);
   }
 
   async function setAuthor(change) {
@@ -2085,7 +2104,7 @@
           }
           const masked = protect(text, config.reading.target);
           const job = { ...config.reading, type: "card-translation" };
-          results.push(masked.hasWords ? await translateText(text, masked, job, signal, null, from) : text);
+          results.push(masked.hasWords ? await translateText(text, masked, job, signal, { from }) : text);
         }
       }
       if (!signal.aborted && dialog.open) send({ ids, texts: posts.map(post => post.text), mode, results });

@@ -13,7 +13,7 @@ const config = {
 function setup(overrides = {}) {
   const requests = [];
   const service = vm.runInNewContext(`${source}\nX2Translation`, {
-    URL, URLSearchParams, AbortController, DOMException, TextDecoder, TextEncoder, setTimeout, clearTimeout,
+    URL, URLSearchParams, AbortController, DOMException, TextDecoder, TextEncoder, WritableStream, setTimeout, clearTimeout,
     chrome: { runtime: { id: "test" }, permissions: { contains: async () => true } },
     fetch: async (url, options) => {
       requests.push(JSON.parse(options.body));
@@ -322,6 +322,30 @@ test("manual and selected text translation have separate controls and use the re
   assert.equal(requests.length, 2);
 });
 
+test("custom reading streams deltas, accepts a single JSON reply and rejects a truncated translation", async () => {
+  const saved = { ...config, readingEnabled: true };
+  const signal = new AbortController().signal;
+  const { service, requests, translation } = setup();
+  const reading = { ...service.publicConfig(saved).reading, text: "Hello" };
+  for (const type of ["manual-translation", "reading", "selection-translation"]) {
+    const result = await service.run(saved, { ...reading, type }, signal, () => assert.fail("unexpected JSON delta"));
+    assert.equal(result, "ok");
+    assert.equal(requests.at(-1).stream, true);
+  }
+  for (const job of [translation, { ...reading, type: "card-translation" }]) {
+    await service.run(saved, job, signal, () => assert.fail("unexpected stream"));
+    assert.equal(requests.at(-1).stream, false);
+  }
+  assert.equal(requests.length, 5);
+
+  const chunk = 'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n';
+  const broken = setup({ fetch: async () => new Response(chunk) });
+  const parts = [];
+  await assert.rejects(broken.service.run(saved, { ...reading, type: "manual-translation" }, signal,
+    delta => parts.push(delta)), /未收到完整译文/);
+  assert.deepEqual(parts, ["你好"]);
+});
+
 test("glossary changes invalidate translation jobs only, including built-in providers", async () => {
   const { service } = userscriptStorage();
   let saved = await service.load();
@@ -617,6 +641,76 @@ test("userscript cancellation settles even without an onabort callback", async (
   assert.equal(aborted, true);
 });
 
+test("Tampermonkey streams only checked responses, and stops on cancellation, errors or size limits", async () => {
+  const first = new TextEncoder().encode('data: {"choices":[{"delta":{"content":"你好"}}]}\n\n');
+  const last = new TextEncoder().encode('data: {"choices":[{"delta":{"content":"世界"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n');
+  function start() {
+    let request, source;
+    const abort = new AbortController();
+    const deltas = [];
+    const response = new ReadableStream({ start(controller) { source = controller; } });
+    function GM_xmlhttpRequest(options) {
+      request = options;
+      options.onloadstart({ status: 0, readyState: 1, response });
+      return { abort() { options.onabort(); } };
+    }
+    GM_xmlhttpRequest.RESPONSE_TYPE_STREAM = "stream";
+    const { service } = setup({ GM_getValue() {}, GM_xmlhttpRequest });
+    const job = { ...service.publicConfig(config).reading, type: "manual-translation", text: "Hello" };
+    const pending = service.run(config, job, abort.signal, delta => deltas.push(delta));
+    assert.equal(request.responseType, "stream");
+    return { abort, deltas, pending, request, response, source };
+  }
+
+  const { deltas, pending, request, source } = start();
+  source.enqueue(first);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(deltas, []);
+  request.onreadystatechange({ status: 200, readyState: 2 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(deltas, ["你好"]);
+  request.onload({ status: 200 });
+  source.enqueue(last);
+  source.close();
+  assert.equal(await pending, "你好世界");
+  assert.deepEqual(deltas, ["你好", "世界"]);
+
+  const json = start();
+  json.source.enqueue(new TextEncoder().encode('{"choices":[{"message":{"content":"ok"}}]}'));
+  json.source.close();
+  json.request.onload({ status: 200 });
+  assert.equal(await json.pending, "ok");
+  assert.deepEqual(json.deltas, []);
+
+  for (const [stop, expected] of [
+    [job => job.abort.abort(), { name: "AbortError" }],
+    [job => job.request.onerror({ error: "private" }), /请求失败，请检查网络和域名权限/],
+    [job => job.request.ontimeout(), /请求超时/],
+    [job => job.source.error(new TypeError("private stream error")), /请求失败，请检查网络和域名权限/],
+    [job => job.source.enqueue(new Uint8Array(8 * 1024 * 1024 + 1)), /8 MiB/],
+  ]) {
+    const job = start();
+    job.request.onreadystatechange({ status: 200, readyState: 2 });
+    stop(job);
+    await assert.rejects(job.pending, expected);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(job.response.locked, false);
+    assert.deepEqual(job.deltas, []);
+  }
+  for (const [headers, expected] of [
+    [{ status: 200, finalUrl: "https://other.example.org/private" }, /重定向/],
+    [{ status: 403 }, /HTTP 403/],
+  ]) {
+    const job = start();
+    job.source.enqueue(first);
+    job.source.close();
+    job.request.onreadystatechange({ ...headers, readyState: 2 });
+    job.request.onload(headers);
+    await assert.rejects(job.pending, expected);
+    assert.deepEqual(job.deltas, []);
+  }
+});
+
 test("short posts request a single sentence and split SSE chunks are reassembled", async () => {
   const { service, post } = setup({
     GM_getValue() {},
@@ -655,6 +749,24 @@ test("Edge and Hunyuan-MT retain their provider-specific request formats", async
   assert.equal(requests[1].headers.Authorization, "Bearer preset");
   assert.equal(requests[1].body.messages.length, 1);
   assert.equal(requests[1].body.messages[0].role, "user");
+});
+
+test("Edge repairs dropped marker endings without splitting multi-digit indices or touching LLM output", async () => {
+  const damaged = "⟦X3 分钟后，⟦X4 个任务。⟦X13 到 ⟦X14⟧ 小时。⟦X1  ⟧ ⟦X2  3⟧ ⟦X5end ⟦X99 未知 ⟦X0";
+  const { service } = setup({
+    fetch: async url => url.hostname === "edge.microsoft.com"
+      ? Response.json([{ translations: [{ text: damaged }] }])
+      : Response.json({ choices: [{ message: { content: damaged } }] }),
+  });
+  const signal = new AbortController().signal;
+  for (const provider of ["edge", "custom"]) {
+    const saved = { ...config, provider };
+    const job = { ...service.publicConfig(saved).reading, type: "manual-translation", text: "⟦X0⟧ ⟦X1⟧ ⟦X2⟧ ⟦X3⟧ ⟦X4⟧ ⟦X5⟧ ⟦X13⟧ ⟦X14⟧ minutes later" };
+    const text = await service.run(saved, job, signal, () => assert.fail("unexpected delta"));
+    assert.equal(text, provider === "edge"
+      ? "⟦X3⟧ 分钟后，⟦X4⟧ 个任务。⟦X13⟧ 到 ⟦X14⟧ 小时。⟦X1  ⟧ ⟦X2  3⟧ ⟦X5end ⟦X99 未知 ⟦X0⟧"
+      : damaged);
+  }
 });
 
 test("quick terms replace the previous local value without invalidating unrelated translation jobs", async () => {

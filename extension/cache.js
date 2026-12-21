@@ -63,3 +63,20 @@ function createResultCache(limit) {
   }
   return { get, run, clear };
 }
+
+// A shared request may report many tokens in a frame. Each reader can cancel
+// its own pending paint when a final result or a different provider takes over.
+function streamPreview(render) {
+  let frame = 0;
+  let latest;
+  return {
+    update(text) {
+      latest = text;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        render(latest);
+      });
+    },
+    stop() { cancelAnimationFrame(frame); },
+  };
+}
