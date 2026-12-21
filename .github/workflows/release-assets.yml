@@ -1,0 +1,47 @@
+name: Attach release assets
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  upload-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the released tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba803c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Verify generated files
+        run: |
+          ./extension/prepare.sh
+          git diff --exit-code -- x-to-img.user.js extension/x-to-img.user.js extension/manifest.json
+          node --test tests/release.test.cjs
+
+      - name: Build release assets
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          rm -rf release-assets
+          python3 scripts/package-release.py --tag "$RELEASE_TAG" --output-dir release-assets
+          node --check release-assets/x-to-img.user.js
+          unzip -tq "release-assets/x-to-img-extension-${RELEASE_TAG}.zip"
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh release upload "$RELEASE_TAG" release-assets/* --repo "$REPOSITORY" --clobber
