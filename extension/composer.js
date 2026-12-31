@@ -4,11 +4,13 @@
   const service = X2Translation;
   const { extension, providers, languages } = service;
   const optionsPage = extension && location.protocol === "chrome-extension:";
-  const tweetField = '[data-testid^="tweetTextarea"]';
+  // X's rebuilt web client writes posts in a plain textarea.
+  const textField = '[data-composer] textarea[writingsuggestions]';
+  const tweetField = `:is([data-testid^="tweetTextarea"], ${textField})`;
   const editable = ':is([contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""])';
-  const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content)`;
-  const replyDialog = '[role="dialog"], [aria-modal="true"]';
-  const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
+  const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content), ${textField}`;
+  const replyDialog = '[role="dialog"], [aria-modal="true"], [data-modal-slot-surface]';
+  const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"], [data-composer] button[class*="bg-btn-primary"]';
   const toolbarSelector = '[data-testid="toolBar" i]';
   const instances = new Map();
   const insertingReply = new WeakSet();
@@ -1049,6 +1051,7 @@
   }
 
   function readDraft(editor) {
+    if (editor.matches("textarea")) return editor.value.replace(/\r\n/g, "\n");
     const blocks = [...editor.querySelectorAll('[data-block="true"]')];
     if (!blocks.length) return editor.innerText.replace(/\r\n/g, "\n");
     return blocks.map((block) => {
@@ -1136,6 +1139,14 @@
     const selection = window.getSelection();
     await nextFrame();
     if (!valid() || document.activeElement !== editor) return false;
+    if (editor.matches("textarea")) {
+      // A native edit keeps X's own state and the browser's undo history in step.
+      editor.select();
+      document.execCommand("insertText", false, text);
+      await nextFrame();
+      await nextFrame();
+      return editor.isConnected && readDraft(editor) === text;
+    }
     const original = readDraft(editor);
     if (original) {
       const selected = await new Promise(resolve => {
@@ -1190,9 +1201,20 @@
     return !editor.querySelector("img") && !readDraft(editor).replace(/\u200b/g, "").trim();
   }
 
+  // The rebuilt client names the parent in the composer's address.
+  function routedParent(editor) {
+    if (!editor.matches(textField) || !editor.closest(replyDialog)) return "";
+    const id = location.pathname.startsWith("/compose/") && new URLSearchParams(location.search).get("in_reply_to");
+    return /^\d+$/.test(id) ? id : "";
+  }
+
   // Return null while X is still loading the preview, false for a different post.
   function matchesReplyPost(editor, post) {
     const dialog = editor.closest(replyDialog);
+    if (editor.matches(textField)) {
+      const id = routedParent(editor);
+      return id ? id === post.id : null;
+    }
     // Only the parent preview above the editor identifies the reply. Quoted
     // posts and links in the body may point to completely different posts.
     const preview = selector => [...dialog.querySelectorAll(selector)].filter(node =>
@@ -1250,6 +1272,8 @@
     // Inline replies must be adjacent to the detail post in the primary column.
     const inline = () => {
       if (location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1] !== id) return;
+      const own = article.closest(replyDialog) ? [] : replyEditors(article).filter(editor => editor.matches(textField));
+      if (own.length) return own.length === 1 ? own[0] : undefined;
       const cell = article.closest('[data-testid="cellInnerDiv"]') || article;
       if (!cell.closest('[data-testid="primaryColumn"]') || cell.closest(replyDialog)) return;
       const next = cell.nextElementSibling;
@@ -1322,9 +1346,9 @@
 
   function composerSlot(editor) {
     const field = editor.closest(tweetField);
-    const dialog = editor.closest('[role="dialog"]');
+    const dialog = editor.closest(replyDialog);
     const local = (root, selector) => [...root.querySelectorAll(selector)]
-      .filter((node) => node.closest('[role="dialog"]') === dialog);
+      .filter((node) => node.closest(replyDialog) === dialog);
     let toolbar;
     for (let root = editor.parentElement; root && root !== document.body; root = root.parentElement) {
       if (root.matches('main, [data-testid="primaryColumn"]')) break;
@@ -1332,8 +1356,9 @@
       const posts = local(root, submitSelector).filter((post) => post.getClientRects().length);
       if (posts.length === 1) return { ...submitSlot(posts[0], root), post: posts[0] };
       if (field && !toolbar) toolbar = local(root, toolbarSelector).find((bar) => bar.getClientRects().length);
-      if (root === dialog || root.matches('form, [data-testid="cellInnerDiv"]')) break;
+      if (root === dialog || root.matches('form, [data-composer], [data-testid="cellInnerDiv"]')) break;
     }
+    if (editor.matches(textField)) return null;
     if (toolbar) return { parent: toolbar, before: null };
     // A confirmed tweet field can appear before either set of controls.
     if (!field) return null;
@@ -1357,10 +1382,15 @@
   }
 
   function replyParent(editor) {
-    const dialog = editor.closest('[role="dialog"]');
+    const dialog = editor.closest(replyDialog);
+    if (editor.matches(textField)) {
+      if (!dialog) return editor.closest("article[data-xink-post]");
+      const id = routedParent(editor);
+      return id ? document.querySelector(`article[data-xink-post="${id}"]`) || dialog : null;
+    }
     if (dialog) {
       const posts = [...dialog.querySelectorAll('article[data-testid="tweet"]')].filter(post =>
-        post.closest('[role="dialog"]') === dialog && !post.parentElement.closest('article') &&
+        post.closest(replyDialog) === dialog && !post.parentElement.closest('article') &&
         !post.closest('[data-testid="quoteTweet"]') && !post.contains(editor) &&
         (post.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING));
       if (posts.length === 1) return posts[0];
@@ -1382,6 +1412,7 @@
 
   function replyIdentity(editor) {
     const parent = replyParent(editor);
+    if (editor.matches(textField)) return routedParent(editor) || parent?.dataset.xinkPost || parent;
     return parent?.matches("article") ? parent.querySelector('a[href*="/status/"] time')?.closest("a").pathname || parent : parent;
   }
 
@@ -1462,6 +1493,9 @@
   function translationPreview(editor, text, title, fill, dismiss) {
     const panel = document.createElement("div");
     panel.dataset.x2imgTranslationPreview = "1";
+    // X lays its inline composer out as a grid and refocuses it on any press.
+    panel.style.gridColumn = "1 / -1";
+    panel.addEventListener("mousedown", event => event.stopPropagation());
     panel.lang = ui("zh-CN", "en");
     const root = panel.attachShadow({ mode: "open" });
     root.innerHTML = `
@@ -1549,6 +1583,7 @@
   function mount(editor) {
     const host = document.createElement("div");
     host.dataset.x2imgComposer = "1";
+    host.addEventListener("mousedown", event => event.stopPropagation());
     host.style.cssText = "display:inline-flex;flex:none;align-self:center;align-items:center";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `
@@ -1897,6 +1932,10 @@
     }, opts);
     const watch = new MutationObserver(sync);
     watch.observe(editor, { subtree: true, childList: true, characterData: true });
+    // Clearing a sent draft changes only the textarea's value. X disables its button then.
+    if (editor.matches(textField)) {
+      watch.observe(editor.closest("[data-composer]"), { subtree: true, attributeFilter: ["disabled", "aria-disabled"] });
+    }
     paint();
     return {
       place, paint, cancel, targetChanged,
@@ -1919,7 +1958,7 @@
   }
 
   function scan() {
-    const editors = config?.enabled ? document.querySelectorAll('[contenteditable]') : [];
+    const editors = config?.enabled ? document.querySelectorAll(`[contenteditable], ${textField}`) : [];
     const active = new Set();
     for (const [editor, item] of instances) {
       if (!editor.isConnected) item.remove();
@@ -2253,7 +2292,7 @@
   });
   document.addEventListener("focusin", (event) => {
     if (document.hidden || !config?.enabled) return;
-    const editor = event.target.closest?.(editable);
+    const editor = event.target.closest?.(`${editable}, ${textField}`);
     if (editor?.matches(editorSelector) && !instances.has(editor)) scan();
   });
   const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer], [data-x2img-translation-preview]`;

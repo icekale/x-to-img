@@ -330,7 +330,7 @@ function initReadingTranslation(options) {
 
   function translatePart(node, row, text, signal, preview) {
     const type = row.manual ? "manual-translation" : "reading";
-    const locked = node.closest("article")?.querySelector('[data-testid="User-Name"] :is([data-testid="icon-lock"], [aria-label*="Protected" i], [aria-label*="受保护"], [aria-label*="鎖定"], [aria-label*="鍵付き"])');
+    const locked = node.closest("article")?.querySelector('[data-testid="User-Name"] :is([data-testid="icon-lock"], [aria-label*="Protected" i], [aria-label*="受保护"], [aria-label*="受保護"], [aria-label*="非公開"], [aria-label*="비공개"], [aria-label*="鎖定"], [aria-label*="鍵付き"])');
     const job = { ...row.route, type, author: row.author, temporary: row.temporary, retry: row.retry, cacheable: !locked };
     return translateText(text, protect(text, row.route.target), job, signal, {
       from: language(node, row.text), preview, used: provider => { row.used = provider; },

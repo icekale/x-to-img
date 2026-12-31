@@ -34,7 +34,9 @@ function initPostExport(options) {
     } else {
       const time = article.querySelector("time");
       const handle = article.dataset.xinkAuthor;
-      post = { id, handle, author: handle, date: time?.dateTime || "", text: "" };
+      post = { id, handle, author: handle, text: "",
+        // Post IDs carry their creation time when X renders no <time>.
+        date: time?.dateTime || (time || id.length < 15 ? "" : new Date(Number((BigInt(id) >> 22n) + 1288834974657n)).toISOString()) };
     }
     if (!article.isConnected || article.dataset.xinkPost !== id || article.hasAttribute("data-x2img-folded")) throw new Error(changed);
     const text = post.text.trim();

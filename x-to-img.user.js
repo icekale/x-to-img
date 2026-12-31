@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.37.2
+// @version      0.37.3
 // @description  贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
 // @description:en Draft AI replies, export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
@@ -71,7 +71,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const IMAGE_HOSTS = [/(^|\.)twimg\.com$/i, /^ton\.twitter\.com$/i];
   const PREVIEW_IMAGE_HOSTS = [/(^|\.)unsplash\.com$/i, /(^|\.)primefaces\.org$/i];
   const SHOW_MORE_RE =
-    /^(Show more|Show More|显示更多|顯示更多|展開|展开|もっと見る|더 보기|Mostrar más|Mostrar mais|Afficher plus|Mehr anzeigen)$/i;
+    /^(Show more|Show More|显示更多|顯示更多|展開|展开|もっと見る|더 보기|さらに表示|Mostrar más|Mostrar mais|Afficher plus|Mehr anzeigen)$/i;
 
   const OPTIONS = {
     showAvatar: true,
@@ -161,6 +161,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     [data-x2img-hide="1"]{display:none !important;}
     html[data-xink-trends] [data-testid="sidebarColumn"] :is([data-testid="trend"],section:has([data-testid="trend"])),
     html[data-xink-suggestions] [data-testid="sidebarColumn"] :is(aside:has([data-testid="UserCell"]),[data-testid="UserCell"]),
+    html[data-xink-trends] [data-testid="sidebarColumn"] section:has(a[href="/explore"]),
+    html[data-xink-suggestions] [data-testid="sidebarColumn"] section:has(.x-avatar):not(:has(a[href="/explore"])),
+    html[data-xink-premium] [data-testid="sidebarColumn"] section:has(a[href*="/i/premium"]),
+    html[data-xink-premium] [data-app-frame-nav] a[href^="/i/premium"],
+    html[data-xink-grok] [data-app-frame-nav] a[href^="/i/grok"]{display:none!important;}
     html[data-xink-grok] :is(nav a[href^="/i/grok"],[data-testid="GrokDrawer"],[data-testid="GrokButton"],[data-testid="GrokDrawerHeader"]),
     html[data-xink-premium] :is(nav a[href^="/i/premium"],[data-testid="sidebarColumn"] aside:has(a[href*="/i/premium"])){display:none!important;}
     article[data-xink-read]:not([data-x2img-folded]) [data-x2img-tools]::before{content:"已读";font:12px/1.3 TwitterChirp,-apple-system,sans-serif;white-space:nowrap;color:var(--xink-muted,#536471);margin-right:3px;}
@@ -202,6 +207,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     html[data-x2img-grid="1"] article[data-x2img-grid="3"] [data-testid="ScrollSnap-List"] > :first-child{grid-row:1 / span 2;}
     html[data-x2img-grid="1"] article[data-x2img-grid="4"] [data-testid="ScrollSnap-List"]{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;}
     html[data-x2img-grid="1"] article[data-x2img-grid] [data-testid="ScrollSnap-List"] > [role="presentation"]{width:auto !important;min-width:0 !important;}
+    html[data-x2img-grid="1"] article[data-x2img-grid] [data-scroll-fade]:has(> div a[href*="/photo/"]){display:grid !important;gap:2px;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);overflow:hidden !important;padding-inline:var(--x-carousel-bleed-start,0) var(--x-carousel-bleed-end,0);}
+    html[data-x2img-grid="1"] article[data-x2img-grid="3"] [data-scroll-fade]:has(> div a[href*="/photo/"]) > :first-child{grid-row:1 / span 2;}
+    html[data-x2img-grid="1"] article[data-x2img-grid] [data-scroll-fade]:has(> div a[href*="/photo/"]) > div{aspect-ratio:auto !important;width:auto !important;height:auto !important;min-width:0 !important;}
     .x2img-age-cover{display:none !important;}
     article[data-x2img-unmask="1"] [data-testid="previewInterstitial"] [style*="blur"]{filter:none !important;}
     #x2img-panel{position:fixed;inset:0;margin:auto;z-index:2147483646;width:min(860px,94vw);height:min(650px,90dvh);box-sizing:border-box;display:grid;grid-template-columns:226px minmax(0,1fr);grid-template-rows:66px minmax(0,1fr);overflow:hidden;border-radius:18px;box-shadow:0 12px 50px #0003;}
@@ -750,6 +758,148 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
+  // X's rebuilt web client ships without data-testid. Label its posts with the
+  // names that Xink and its isolated scripts read, so both clients share one path.
+  const X_FRAME = '[data-slot="embedded-tweet-frame"]';
+  const X_ACTIONS = ["reply", "retweet", "like", "bookmark", "share"];
+  const xLabels = new WeakMap();
+
+  function adaptPost(article) {
+    if (article.closest(X_FRAME) || !article.querySelector("[data-engagement-action]")) return;
+    const labels = new Map([[article, "tweet"]]);
+    const mark = (node, name) => { if (node && !labels.has(node)) labels.set(node, name); };
+    const frames = [...article.querySelectorAll(X_FRAME)];
+    for (const scope of [article, ...frames]) {
+      const all = selector => [...scope.querySelectorAll(selector)].filter(node =>
+        (node.closest(X_FRAME) || article) === scope && !node.closest(`${articleExtras}, [data-x2img-tools], [data-xink-full], [data-composer]`));
+      if (scope !== article) mark(scope, "quoteTweet");
+      const author = all('[id$="-author"]')[0] ||
+        all("[data-anchor-to-hovered-child]").map(node => node.lastElementChild).find(node => /@\w/.test(node?.textContent));
+      mark(author, "User-Name");
+      mark(author?.previousElementSibling, "Tweet-User-Avatar");
+      // Icons are inline or drawn from a sprite, depending on how common they are.
+      for (const icon of author?.querySelectorAll("svg") || []) {
+        const name = icon.dataset.icon || icon.querySelector("use")?.getAttribute("href")?.slice(1) || "";
+        if (name.startsWith("icon-verified")) mark(icon, "icon-verified");
+        else if (name.startsWith("icon-lock")) mark(icon, "icon-lock");
+      }
+      const body = all("[data-article-body-html]")[0];
+      mark(body, "twitterArticleRichTextView");
+      mark(all('[data-article-part="title"]')[0], "twitter-article-title");
+      const text = all('[id$="-text"]')[0]?.closest('[dir="auto"]') ||
+        all('[dir="auto"].whitespace-pre-wrap').find(node => !body?.contains(node));
+      mark(text, "tweetText");
+      if (text) for (const button of text.querySelectorAll("button")) {
+        if (isShowMoreLabel(button.textContent)) mark(button, "tweet-text-show-more-link");
+      }
+      for (const link of all('a[href*="/photo/"]')) {
+        if (link.parentElement.querySelector("img")) mark(link.parentElement, "tweetPhoto");
+      }
+      for (const video of all("video")) mark(video.closest('[data-press-control][role="group"]') || video.parentElement, "videoPlayer");
+      const attachment = node => {
+        while (node.parentElement && node.parentElement !== scope && !node.parentElement.matches('[id$="-attachments"], .empty\\:hidden')) node = node.parentElement;
+        return node.parentElement === scope ? null : node;
+      };
+      const option = all("[data-label]")[0];
+      if (option) mark(attachment(option), "cardPoll");
+      for (const link of all('a[target="_blank"][href^="http"]')) {
+        if (!text?.contains(link) && !body?.contains(link)) mark(attachment(link), "card.wrapper");
+      }
+    }
+    for (const node of article.querySelectorAll("[data-engagement-action]")) {
+      if (node.closest(X_FRAME)) continue;
+      const button = node.matches("button") ? node : node.querySelector("button");
+      if (X_ACTIONS.includes(node.dataset.engagementAction)) mark(button, node.dataset.engagementAction);
+      else if (button?.querySelector('use[href="#icon-bar-chart"]')) mark(button, "xink-views");
+    }
+    for (const icon of article.querySelectorAll('button[aria-haspopup="menu"] use[href="#icon-more-dots-hor"]')) {
+      if (!icon.closest(X_FRAME)) mark(icon.closest("button"), "caret");
+    }
+    // React can reuse a node for other content, so drop labels it has outgrown.
+    for (const [node, name] of xLabels.get(article) || []) {
+      if (!labels.has(node) && node.dataset.testid === name) node.removeAttribute("data-testid");
+    }
+    for (const [node, name] of labels) if (node.dataset.testid !== name) node.dataset.testid = name;
+    xLabels.set(article, labels);
+  }
+
+  function adaptPage() {
+    const main = document.querySelector("[data-app-frame] main");
+    if (!main) return;
+    if (main.dataset.testid !== "primaryColumn") main.dataset.testid = "primaryColumn";
+    const side = [...main.parentElement.children].find(node => node.matches("aside"));
+    if (side && side.dataset.testid !== "sidebarColumn") side.dataset.testid = "sidebarColumn";
+  }
+
+  function adaptPosts(root) {
+    if (root.matches?.("article")) adaptPost(root);
+    root.querySelectorAll?.("article").forEach(adaptPost);
+  }
+
+  // The client keeps full note text, media variants and exact counts in its Relay
+  // store. Runs in the page realm, so it must stay self-contained.
+  function readStoreRaw(article, wantId) {
+    let fiber = null;
+    for (const key of Object.getOwnPropertyNames(article)) if (key.startsWith("__reactFiber$")) fiber = article[key];
+    let store = null;
+    for (let hop = 0; hop < 600 && fiber && !store; hop += 1, fiber = fiber.return) {
+      const props = fiber.memoizedProps;
+      if (!props || typeof props !== "object") continue;
+      for (const value of [props.environment, props.value?.environment, props.value]) {
+        if (typeof value?.getStore === "function") { store = value.getStore().getSource(); break; }
+      }
+    }
+    if (!store) return null;
+    const follow = (record, ...path) => {
+      for (const key of path) record = record?.[key]?.__ref && store.get(record[key].__ref);
+      return record || null;
+    };
+    const many = (record, key) => (record?.[key]?.__refs || []).map(ref => store.get(ref)).filter(Boolean);
+    let post = follow(store.get(`TweetResults:${wantId}`), "result");
+    if (post && !post.rest_id) post = follow(post, "tweet");
+    if (!post || String(post.rest_id) !== String(wantId)) return null;
+    const counts = follow(post, "counts");
+    const user = follow(post, "core", "user_results", "result");
+    const found = { photos: [], videos: [], gifs: [] };
+    for (const item of many(post, "media_entities2")) {
+      const mp4s = many(follow(item, "video_info"), "variants").filter(row => /mp4/i.test(row.content_type || "") && row.url)
+        .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+      const url = (mp4s.find(row => row.bitrate > 0 && row.bitrate <= 2176000) || mp4s[mp4s.length - 1])?.url;
+      if (item.type === "animated_gif") { if (url) found.gifs.push(url); }
+      else if (item.type === "video") { if (url) found.videos.push(url); }
+      else if (item.media_url_https) found.photos.push(item.media_url_https);
+    }
+    return {
+      ...found,
+      text: String(follow(post, "note_tweet", "note_tweet_results", "result")?.text || ""),
+      following: follow(user, "relationship_perspectives")?.following === true,
+      counts: counts && {
+        // X shows reposts and quotes as one number.
+        replies: Number(counts.reply_count) || 0, retweets: (Number(counts.retweet_count) || 0) + (Number(counts.quote_count) || 0),
+        likes: Number(counts.favorite_count) || 0, bookmarks: Number(counts.bookmark_count) || 0,
+        views: Number(follow(post, "views")?.count) || 0,
+      },
+    };
+  }
+
+  function storedPost(article, id) {
+    if (!id || !article?.querySelector("[data-engagement-action]")) return null;
+    for (const node of unique([article, article.wrappedJSObject])) {
+      for (const run of readersFor(readStoreRaw)) {
+        try {
+          const post = run(node, id);
+          if (post) return post;
+        } catch { /* store shape drifted */ }
+      }
+    }
+    return null;
+  }
+
+  // Post IDs carry their creation time in milliseconds.
+  function dateFromId(id) {
+    return /^\d{15,20}$/.test(id) ? new Date(Number((BigInt(id) >> 22n) + 1288834974657n)).toISOString() : "";
+  }
+
   function isShowMoreLabel(value) {
     return SHOW_MORE_RE.test(String(value || "").replace(/\s+/g, " ").trim());
   }
@@ -975,7 +1125,17 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (lines.some((existing) => existing === line || existing.includes(line))) continue;
       lines.push(line);
     }
-    const domainGuess = hostnameOf(href);
+    if (!lines.length) {
+      for (const node of detail.querySelectorAll("div")) {
+        const line = node.childElementCount ? "" : node.textContent.trim();
+        if (line.length > 1 && !lines.includes(line)) lines.push(line);
+      }
+    }
+    // New cards link through t.co and name the site in a "From example.com" line.
+    const siteLine = lines.findLast((line) => /(?:^|\s)(?:[\w-]+\.)+[a-z]{2,}(?:\s|$)/i.test(line));
+    const site = siteLine?.match(/(?:^|\s)((?:[\w-]+\.)+[a-z]{2,})(?:\s|$)/i)[1];
+    if (site && hostnameOf(href) === "t.co") lines[lines.indexOf(siteLine)] = site;
+    const domainGuess = hostnameOf(href) === "t.co" && site || hostnameOf(href);
     const domainLine = lines.find((line) => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(line) || line === domainGuess);
     const domain = (domainGuess || domainLine || "").replace(/^www\./, "");
     const title =
@@ -1004,7 +1164,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     };
 
     const rows = [...root.querySelectorAll('[role="radio"], [data-testid^="pollChoice"]')];
-    if (rows.length >= 2) {
+    const named = [...root.querySelectorAll("[data-label]")];
+    if (named.length >= 2) {
+      for (const node of named) {
+        let row = node;
+        while (row.parentElement !== root && row.parentElement.querySelectorAll("[data-label]").length === 1) row = row.parentElement;
+        const percent = [...row.querySelectorAll(".sr-only")].map((el) => el.textContent.match(/(\d+(?:\.\d+)?)\s*%/)).find(Boolean);
+        pushOpt(node.dataset.label, percent ? parseFloat(percent[1]) : null);
+      }
+    } else if (rows.length >= 2) {
       for (const row of rows) {
         const aria = row.getAttribute("aria-label") || "";
         const ariaPct = aria.match(/(\d+(?:\.\d+)?)\s*%/);
@@ -1292,6 +1460,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function fullTextFromPage(article, wantId) {
+    const stored = storedPost(article, wantId)?.text.trim();
+    if (stored) return stored;
     const nodes = unique([article, article?.wrappedJSObject]);
     const runners = readersFor(readNoteTextRaw);
     for (const node of nodes) {
@@ -1370,11 +1540,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const nameRoot = ownedElement(article, '[data-testid="User-Name"]');
     const { name: displayName, handle } = parseAuthor(nameRoot);
     const time = ownedElement(article, "time");
-    const createdAt = time?.getAttribute("datetime") || "";
-    const statusAnchor = time?.closest("a") || ownedElement(article, 'a[href*="/status/"]') ||
+    const statusAnchor = time?.closest("a") || ownedElement(article, 'a[id$="-time"][href*="/status/"]') ||
+      [...article.querySelectorAll('a[href*="/status/"]')].find(link => ownedByArticle(link, article) && !link.closest('[data-testid="tweetText"]')) ||
       profileNameLinks(nameRoot)[0] || nameRoot?.querySelector('a[role="link"]');
     const url = statusAnchor?.href || (handle ? `https://x.com/${handle}` : location.href);
-    return { id: tweetIdFromHref(url), url: url.split("?")[0], name: displayName, handle, createdAt, nameRoot };
+    const id = tweetIdFromHref(url);
+    const createdAt = time?.getAttribute("datetime") || (time ? "" : dateFromId(id));
+    return { id, url: url.split("?")[0].replace(/(\/status\/\d+)\/.*$/, "$1"), name: displayName, handle, createdAt, nameRoot };
   }
 
   function timelinePost(article) {
@@ -1395,7 +1567,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const avatarEl = ownedElement(article, '[data-testid="Tweet-User-Avatar"] img, img[src*="profile_images"]');
     const photos = collectPhotos(article);
     const poll = parsePoll(article);
-    const viewsEl = ownedElement(article, 'a[href$="/analytics"]');
+    const viewsEl = ownedElement(article, 'a[href$="/analytics"], [data-testid="xink-views"]');
+    const counts = storedPost(article, post.id)?.counts;
     return {
       ...post,
       verified: Boolean(
@@ -1411,6 +1584,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       replies: pickStat(article, "reply"),
       bookmarks: pickStat(article, "bookmark", "removeBookmark", "unbookmark"),
       views: parseCompactNumber(viewsEl?.getAttribute("aria-label") || viewsEl?.textContent || ""),
+      ...counts,
       quote: parseQuote(article),
       linkCard: poll ? null : parseLinkCard(article),
       poll,
@@ -2610,14 +2784,16 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const ADULT_BAIT = ["看置顶", "看主页", "进裙", "加我", "私信看", "免费看", "福利来了", "dm me", "link in bio"].map(compactText);
   const ADULT_CONTACT = ["telegram", "t.me/", "whatsapp", "飞机号", "vx:", "微信", "wechat"];
   const ADULT_SOFT = ["反差", "黑丝", "白丝", "巨乳", "少妇", "学生妹", "涩涩", "纯欲", "调教", "炮友"];
-  const AD_LABELS = new Set(["廣告", "广告", "Promoted", "Ad", "プロモーション", "Promoted by"]);
+  const AD_LABELS = new Set(["廣告", "广告", "Promoted", "Ad", "広告", "광고", "プロモーション", "Promoted by"]);
+  // Card ads can name the site instead of using a separate label.
+  const AD_SITE_RE = /^(?:Ad from \S+|来自 \S+ 的广告|來自 \S+ 的廣告|\S+からの広告|\S+의 광고)$/i;
   const AD_TEXT = new RegExp([...AD_LABELS].map(escapeRegExp).join("|"));
   const AGE_WARN_RE =
-    /年龄限制|年齡限制|成人内容|成人內容|敏感内容|敏感內容|敏感媒体|敏感媒體|可能不适合|可能不適合|验证.{0,6}年龄|驗證.{0,6}年齡|age[- ]?restricted|adult content|sensitive (?:media|content)|might not be suitable|verify your age|潛在的敏感/i;
+    /年龄限制|年齡限制|成人内容|成人內容|敏感内容|敏感內容|敏感媒体|敏感媒體|可能不适合|可能不適合|センシティブな内容|민감한 콘텐츠|验证.{0,6}年龄|驗證.{0,6}年齡|age[- ]?restricted|adult content|sensitive (?:media|content)|might not be suitable|verify your age|潛在的敏感/i;
   const PROFILE_GATE_BTN_RE =
-    /^(?:是[，,]\s*查看(?:個人|个人)(?:資料|资料)|Yes,?\s*view profile|はい[、,]?\s*プロフィールを(?:表示|見る))$/i;
+    /^(?:是的?[，,]\s*查看(?:個人|个人)(?:資料|资料)|Yes,?\s*view profile|はい[、,]?\s*プロフィールを(?:表示|見る)|プロフィールを表示する|네,\s*프로필을 볼게요)$/i;
   const AGE_VIEW_BTN_RE =
-    /^(?:查看|查看内容|查看內容|查看媒體|查看媒体|查看圖片|查看图片|显示|顯示|View|View media|View image|View photo|View content|Show|Show media)$/i;
+    /^(?:查看|查看内容|查看內容|查看媒體|查看媒体|查看圖片|查看图片|显示|顯示|View|View media|View image|View photo|View content|Show|Show media|表示|표시|조회)$/i;
   const AGE_MEDIA_RE = '[data-testid="videoPlayer"], [data-testid="videoComponent"], [data-testid="tweetPhoto"], video';
   let settings = { ...DEFAULT_SETTINGS };
 
@@ -2741,6 +2917,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function fiberFollowing(article, handle) {
     const want = String(handle || "").toLowerCase();
     if (!want || !article) return false;
+    const stored = storedPost(article, postIdentity(article).id);
+    if (stored) return stored.following;
     function fiberOf(node) {
       if (!node) return null;
       try {
@@ -2826,6 +3004,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const placement = article.closest('[data-testid="placementTracking"]');
     if (placement && !isOrganicMediaTracking(placement)) return true;
     if (!AD_TEXT.test(article.textContent)) return false;
+    // The label links to the advertiser, so match it by its role in the post.
+    if ([...article.querySelectorAll('[id$="-social"]')].some(el =>
+      AD_LABELS.has(el.textContent.trim()) && !isInsideQuote(el, article))) return true;
+    if ([...article.querySelectorAll('[data-testid="card.wrapper"] div')].some(el =>
+      !el.childElementCount && AD_SITE_RE.test(el.textContent.trim()) && !isInsideQuote(el, article))) return true;
     for (const el of article.querySelectorAll("span, div[dir='ltr']")) {
       if (el.childElementCount || !AD_LABELS.has(el.textContent.trim())) continue;
       if (el.closest(`${articleExtras}, a, button, [role="link"], [data-testid="tweetText"], [data-xink-full], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [data-testid="cardPoll"]`)) continue;
@@ -2842,10 +3025,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function sweepAds(zone) {
-    document.querySelectorAll('[data-testid="placementTracking"], aside[role="complementary"]').forEach((node) => {
+    document.querySelectorAll('[data-testid="placementTracking"], aside[role="complementary"], [data-app-frame] aside section').forEach((node) => {
       // A wrapper around a post must stay visible so its restore button is reachable.
       const standalone = !node.closest('article') && !node.querySelector('article');
-      const promo = !node.matches("aside") || node.querySelector('a[href*="/i/premium_sign_up"]');
+      const promo = !node.matches("aside, section") || node.querySelector('a[href*="/i/premium_sign_up"]');
       hideNode(node, Boolean(settings.hideAds && settings.filterZones[zone] && standalone && promo && !isOrganicMediaTracking(node)));
     });
   }
@@ -2855,7 +3038,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!path || path === "/home") {
       const selected = document.querySelector('main [role="tab"][aria-selected="true"], [data-testid="primaryColumn"] [role="tab"][aria-selected="true"]');
       const tabs = selected?.closest('[role="tablist"]')?.querySelectorAll('[role="tab"]');
-      if (selected && (tabs?.[1] === selected || /^(Following|正在关注|正在關注|已关注|已關注|關注中|フォロー中)$/i.test(selected.textContent.trim()))) return "following";
+      if (selected && (tabs?.[1] === selected || /^(Following|正在关注|正在關注|已关注|已關注|關注中|正在跟隨|フォロー中|팔로잉)$/i.test(selected.textContent.trim()))) return "following";
       return tabs && tabs[0] !== selected ? "other" : "home";
     }
     if (tweetIdFromHref(path)) return "detail";
@@ -3690,7 +3873,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function mountQuickFilter(article, tools) {
     const caret = ownedElement(article, '[data-testid="caret"]');
     const control = caret?.closest('button, [role="button"]') || caret;
-    const anchor = control && control !== article && article.contains(control) ? wrappingCell(control) : null;
+    const anchor = control && control !== article && article.contains(control)
+      ? control.matches("[data-slot]") ? control : wrappingCell(control) : null;
     let button = ownedElement(article, '[data-x2img-filter]');
     if (!anchor && !tools) {
       button?.remove();
@@ -3858,6 +4042,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function collectFiberMedia(article, wantId) {
+    const stored = storedPost(article, wantId);
+    if (stored) return stored;
     const merged = { photos: [], videos: [], gifs: [] };
     const runners = readersFor(collectFiberMediaRaw);
     const nodes = unique([article, article?.wrappedJSObject]);
@@ -4401,8 +4587,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       article.removeAttribute("data-x2img-grid");
       return;
     }
-    const list = article.querySelector('[data-testid="ScrollSnap-List"]');
-    const items = list ? [...list.children].filter((child) => child.getAttribute("role") === "presentation") : [];
+    const list = article.querySelector('[data-testid="ScrollSnap-List"], [data-scroll-fade]:has(> div a[href*="/photo/"])');
+    const items = list ? [...list.children].filter((child) => child.getAttribute("role") === "presentation" ||
+      (list.hasAttribute("data-scroll-fade") && child.tagName === "DIV")) : [];
     if (items.length >= 2) article.setAttribute("data-x2img-grid", String(Math.min(items.length, 4)));
     else article.removeAttribute("data-x2img-grid");
   }
@@ -4493,6 +4680,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (article.dataset.x2imgUnmask !== "1") article.dataset.x2imgUnmask = "1";
     const warn = findAgeWarnNode(article);
     if (!warn) return;
+    // The new client blurs loaded media under its cover. Only its own control
+    // removes the blur, and a second click would fight the reader's Hide.
+    if (article.querySelector("[data-engagement-action]")) {
+      if (article.dataset.x2imgUnmaskPending === "1") return;
+      let scope = warn.parentElement;
+      while (scope !== article && !findAgeViewControl(scope)) scope = scope.parentElement;
+      const view = scope !== article && findAgeViewControl(scope);
+      if (view && !view.closest("a[href]")) {
+        if (isInsideQuote(view, article)) return;
+        article.dataset.x2imgUnmaskPending = "1";
+        view.click();
+        return;
+      }
+    }
     let cover = warn;
     for (let i = 0; i < 10 && cover.parentElement && cover.parentElement !== article; i += 1) {
       const parent = cover.parentElement;
@@ -4731,6 +4932,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function updateTimelinePost(article, zone) {
+    adaptPost(article);
     if (!article.isConnected || !isRootTweet(article)) return;
     const tweet = timelinePost(article);
     if (activeFilterMenu?.article === article && activeFilterMenu.key !== postKey(tweet)) activeFilterMenu.close();
@@ -5221,7 +5423,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       themeColumn = column;
       themeObserver.disconnect();
       for (const node of [document.documentElement, document.body, column]) {
-        if (node) themeObserver.observe(node, { attributeFilter: ["style", "class"] });
+        if (node) themeObserver.observe(node, { attributeFilter: ["style", "class", "data-theme"] });
       }
       syncAppearance();
     }
@@ -5264,7 +5466,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const pageControls = '[data-testid="placementTracking"], aside, [role="tablist"]';
     const pageRoots = `${pageControls}, [data-testid="primaryColumn"]`;
     const chrome = `${dialogs}, #x2img-panel, #x2img-filter-menu, #x2img-toast, #xink-queue-progress, [data-xink-selection], [data-x2img-notice], [data-xink-tags], [data-x2img-tools], [data-x2img-filter-bar], [data-x2img-filter], [data-x2img-result], [data-x2img-unlocked], [data-xink-translation], [data-x2img-composer], [data-x2img-translation-preview]`;
-    const counters = 'time, [data-testid="like"], [data-testid="unlike"], [data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"], [data-testid="bookmark"], [data-testid="removeBookmark"], a[href$="/analytics"]';
+    const counters = 'time, [data-testid="like"], [data-testid="unlike"], [data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"], [data-testid="bookmark"], [data-testid="removeBookmark"], a[href$="/analytics"], [data-testid="xink-views"]';
     let pageChanged = true;
     let full = true;
     let frame = 0;
@@ -5276,9 +5478,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       flush();
     };
 
+    // Extra nodes would break hydration if X streams rendered posts first.
+    let hydrated = false;
+    const hydrating = () => !hydrated && document.documentElement.hasAttribute("data-app-env") &&
+      !document.documentElement.hasAttribute("data-rendered");
+
     function flush(frameContinuation = false) {
       frame = 0;
       if (document.hidden) return;
+      if (hydrating()) {
+        full = true;
+        return;
+      }
+      adaptPage();
       const zone = pageZone();
       if (`${location.pathname}${location.search}:${zone}` !== duplicateRoute) {
         activeFilterMenu?.close();
@@ -5286,6 +5498,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
       if (full) {
         pending.clear();
+        adaptPosts(document);
         document.querySelectorAll(tweetSelector).forEach(article => pending.add(article));
         pageChanged = true;
         full = false;
@@ -5337,6 +5550,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         }
         const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
         if (!target || !target.isConnected) continue;
+        const host = target.closest("article");
+        if (host && !host.dataset.testid) adaptPost(host);
+        for (const node of record.addedNodes) if (node.isConnected) adaptPosts(node);
         // Animated counts replace whole spans. A replaced button or status
         // link still reaches us as a mutation of its parent or its href.
         if (record.type !== "attributes" && target.closest(counters)) continue;
@@ -5346,7 +5562,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
           const owner = rootTweetFrom(target);
           if (owner) pending.add(owner);
         }
-        if (target.closest(`${chrome}, [contenteditable="true"]`)) continue;
+        if (target.closest(`${chrome}, [contenteditable="true"], [data-composer]`)) continue;
         // Only ignore display-only updates. Replaced controls, status links,
         // and verdicts still invalidate a recycled timeline row.
         if ((record.attributeName === "src" || record.attributeName === "poster") &&
@@ -5383,6 +5599,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (!frame && (pending.size || pageChanged || full || cleanup)) frame = requestAnimationFrame(() => flush());
     };
     const observer = new MutationObserver(schedule);
+    if (hydrating()) {
+      const start = () => {
+        if (hydrated) return;
+        hydrated = true;
+        ready.disconnect();
+        refreshTimeline();
+      };
+      const ready = new MutationObserver(() => { if (!hydrating()) start(); });
+      ready.observe(document.documentElement, { attributeFilter: ["data-rendered"] });
+      // The marker is X's own detail. Never wait on it forever.
+      setTimeout(start, 5000);
+    }
     function resumeTimeline() {
       if (!document.body) return;
       if (document.hidden) {
@@ -7952,7 +8180,7 @@ function initReadingTranslation(options) {
 
   function translatePart(node, row, text, signal, preview) {
     const type = row.manual ? "manual-translation" : "reading";
-    const locked = node.closest("article")?.querySelector('[data-testid="User-Name"] :is([data-testid="icon-lock"], [aria-label*="Protected" i], [aria-label*="受保护"], [aria-label*="鎖定"], [aria-label*="鍵付き"])');
+    const locked = node.closest("article")?.querySelector('[data-testid="User-Name"] :is([data-testid="icon-lock"], [aria-label*="Protected" i], [aria-label*="受保护"], [aria-label*="受保護"], [aria-label*="非公開"], [aria-label*="비공개"], [aria-label*="鎖定"], [aria-label*="鍵付き"])');
     const job = { ...row.route, type, author: row.author, temporary: row.temporary, retry: row.retry, cacheable: !locked };
     return translateText(text, protect(text, row.route.target), job, signal, {
       from: language(node, row.text), preview, used: provider => { row.used = provider; },
@@ -8401,7 +8629,9 @@ function initPostExport(options) {
     } else {
       const time = article.querySelector("time");
       const handle = article.dataset.xinkAuthor;
-      post = { id, handle, author: handle, date: time?.dateTime || "", text: "" };
+      post = { id, handle, author: handle, text: "",
+        // Post IDs carry their creation time when X renders no <time>.
+        date: time?.dateTime || (time || id.length < 15 ? "" : new Date(Number((BigInt(id) >> 22n) + 1288834974657n)).toISOString()) };
     }
     if (!article.isConnected || article.dataset.xinkPost !== id || article.hasAttribute("data-x2img-folded")) throw new Error(changed);
     const text = post.text.trim();
@@ -8524,11 +8754,13 @@ function initPostExport(options) {
   const service = X2Translation;
   const { extension, providers, languages } = service;
   const optionsPage = extension && location.protocol === "chrome-extension:";
-  const tweetField = '[data-testid^="tweetTextarea"]';
+  // X's rebuilt web client writes posts in a plain textarea.
+  const textField = '[data-composer] textarea[writingsuggestions]';
+  const tweetField = `:is([data-testid^="tweetTextarea"], ${textField})`;
   const editable = ':is([contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""])';
-  const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content)`;
-  const replyDialog = '[role="dialog"], [aria-modal="true"]';
-  const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"]';
+  const editorSelector = `${tweetField} ${editable}, ${editable}:is(${tweetField}, [role="textbox"], .public-DraftEditor-content), ${textField}`;
+  const replyDialog = '[role="dialog"], [aria-modal="true"], [data-modal-slot-surface]';
+  const submitSelector = '[data-testid="tweetButtonInline"], [data-testid="tweetButton"], [data-composer] button[class*="bg-btn-primary"]';
   const toolbarSelector = '[data-testid="toolBar" i]';
   const instances = new Map();
   const insertingReply = new WeakSet();
@@ -9569,6 +9801,7 @@ function initPostExport(options) {
   }
 
   function readDraft(editor) {
+    if (editor.matches("textarea")) return editor.value.replace(/\r\n/g, "\n");
     const blocks = [...editor.querySelectorAll('[data-block="true"]')];
     if (!blocks.length) return editor.innerText.replace(/\r\n/g, "\n");
     return blocks.map((block) => {
@@ -9656,6 +9889,14 @@ function initPostExport(options) {
     const selection = window.getSelection();
     await nextFrame();
     if (!valid() || document.activeElement !== editor) return false;
+    if (editor.matches("textarea")) {
+      // A native edit keeps X's own state and the browser's undo history in step.
+      editor.select();
+      document.execCommand("insertText", false, text);
+      await nextFrame();
+      await nextFrame();
+      return editor.isConnected && readDraft(editor) === text;
+    }
     const original = readDraft(editor);
     if (original) {
       const selected = await new Promise(resolve => {
@@ -9710,9 +9951,20 @@ function initPostExport(options) {
     return !editor.querySelector("img") && !readDraft(editor).replace(/\u200b/g, "").trim();
   }
 
+  // The rebuilt client names the parent in the composer's address.
+  function routedParent(editor) {
+    if (!editor.matches(textField) || !editor.closest(replyDialog)) return "";
+    const id = location.pathname.startsWith("/compose/") && new URLSearchParams(location.search).get("in_reply_to");
+    return /^\d+$/.test(id) ? id : "";
+  }
+
   // Return null while X is still loading the preview, false for a different post.
   function matchesReplyPost(editor, post) {
     const dialog = editor.closest(replyDialog);
+    if (editor.matches(textField)) {
+      const id = routedParent(editor);
+      return id ? id === post.id : null;
+    }
     // Only the parent preview above the editor identifies the reply. Quoted
     // posts and links in the body may point to completely different posts.
     const preview = selector => [...dialog.querySelectorAll(selector)].filter(node =>
@@ -9770,6 +10022,8 @@ function initPostExport(options) {
     // Inline replies must be adjacent to the detail post in the primary column.
     const inline = () => {
       if (location.pathname.match(/^\/\w+\/status\/(\d+)\/?$/)?.[1] !== id) return;
+      const own = article.closest(replyDialog) ? [] : replyEditors(article).filter(editor => editor.matches(textField));
+      if (own.length) return own.length === 1 ? own[0] : undefined;
       const cell = article.closest('[data-testid="cellInnerDiv"]') || article;
       if (!cell.closest('[data-testid="primaryColumn"]') || cell.closest(replyDialog)) return;
       const next = cell.nextElementSibling;
@@ -9842,9 +10096,9 @@ function initPostExport(options) {
 
   function composerSlot(editor) {
     const field = editor.closest(tweetField);
-    const dialog = editor.closest('[role="dialog"]');
+    const dialog = editor.closest(replyDialog);
     const local = (root, selector) => [...root.querySelectorAll(selector)]
-      .filter((node) => node.closest('[role="dialog"]') === dialog);
+      .filter((node) => node.closest(replyDialog) === dialog);
     let toolbar;
     for (let root = editor.parentElement; root && root !== document.body; root = root.parentElement) {
       if (root.matches('main, [data-testid="primaryColumn"]')) break;
@@ -9852,8 +10106,9 @@ function initPostExport(options) {
       const posts = local(root, submitSelector).filter((post) => post.getClientRects().length);
       if (posts.length === 1) return { ...submitSlot(posts[0], root), post: posts[0] };
       if (field && !toolbar) toolbar = local(root, toolbarSelector).find((bar) => bar.getClientRects().length);
-      if (root === dialog || root.matches('form, [data-testid="cellInnerDiv"]')) break;
+      if (root === dialog || root.matches('form, [data-composer], [data-testid="cellInnerDiv"]')) break;
     }
+    if (editor.matches(textField)) return null;
     if (toolbar) return { parent: toolbar, before: null };
     // A confirmed tweet field can appear before either set of controls.
     if (!field) return null;
@@ -9877,10 +10132,15 @@ function initPostExport(options) {
   }
 
   function replyParent(editor) {
-    const dialog = editor.closest('[role="dialog"]');
+    const dialog = editor.closest(replyDialog);
+    if (editor.matches(textField)) {
+      if (!dialog) return editor.closest("article[data-xink-post]");
+      const id = routedParent(editor);
+      return id ? document.querySelector(`article[data-xink-post="${id}"]`) || dialog : null;
+    }
     if (dialog) {
       const posts = [...dialog.querySelectorAll('article[data-testid="tweet"]')].filter(post =>
-        post.closest('[role="dialog"]') === dialog && !post.parentElement.closest('article') &&
+        post.closest(replyDialog) === dialog && !post.parentElement.closest('article') &&
         !post.closest('[data-testid="quoteTweet"]') && !post.contains(editor) &&
         (post.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING));
       if (posts.length === 1) return posts[0];
@@ -9902,6 +10162,7 @@ function initPostExport(options) {
 
   function replyIdentity(editor) {
     const parent = replyParent(editor);
+    if (editor.matches(textField)) return routedParent(editor) || parent?.dataset.xinkPost || parent;
     return parent?.matches("article") ? parent.querySelector('a[href*="/status/"] time')?.closest("a").pathname || parent : parent;
   }
 
@@ -9982,6 +10243,9 @@ function initPostExport(options) {
   function translationPreview(editor, text, title, fill, dismiss) {
     const panel = document.createElement("div");
     panel.dataset.x2imgTranslationPreview = "1";
+    // X lays its inline composer out as a grid and refocuses it on any press.
+    panel.style.gridColumn = "1 / -1";
+    panel.addEventListener("mousedown", event => event.stopPropagation());
     panel.lang = ui("zh-CN", "en");
     const root = panel.attachShadow({ mode: "open" });
     root.innerHTML = `
@@ -10069,6 +10333,7 @@ function initPostExport(options) {
   function mount(editor) {
     const host = document.createElement("div");
     host.dataset.x2imgComposer = "1";
+    host.addEventListener("mousedown", event => event.stopPropagation());
     host.style.cssText = "display:inline-flex;flex:none;align-self:center;align-items:center";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `
@@ -10417,6 +10682,10 @@ function initPostExport(options) {
     }, opts);
     const watch = new MutationObserver(sync);
     watch.observe(editor, { subtree: true, childList: true, characterData: true });
+    // Clearing a sent draft changes only the textarea's value. X disables its button then.
+    if (editor.matches(textField)) {
+      watch.observe(editor.closest("[data-composer]"), { subtree: true, attributeFilter: ["disabled", "aria-disabled"] });
+    }
     paint();
     return {
       place, paint, cancel, targetChanged,
@@ -10439,7 +10708,7 @@ function initPostExport(options) {
   }
 
   function scan() {
-    const editors = config?.enabled ? document.querySelectorAll('[contenteditable]') : [];
+    const editors = config?.enabled ? document.querySelectorAll(`[contenteditable], ${textField}`) : [];
     const active = new Set();
     for (const [editor, item] of instances) {
       if (!editor.isConnected) item.remove();
@@ -10773,7 +11042,7 @@ function initPostExport(options) {
   });
   document.addEventListener("focusin", (event) => {
     if (document.hidden || !config?.enabled) return;
-    const editor = event.target.closest?.(editable);
+    const editor = event.target.closest?.(`${editable}, ${textField}`);
     if (editor?.matches(editorSelector) && !instances.has(editor)) scan();
   });
   const relevant = `${editorSelector}, ${tweetField}, ${toolbarSelector}, ${submitSelector}, [data-x2img-composer], [data-x2img-translation-preview]`;
