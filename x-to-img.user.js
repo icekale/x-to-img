@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.37.5
+// @version      0.37.6
 // @description  贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
 // @description:en Draft AI replies, export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
@@ -57,6 +57,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 (function () {
   "use strict";
 
+  // Written from @version by extension/prepare.sh. Shows which build a page runs.
+  const VERSION = "0.37.6";
   const HOST_ID = "x2img-host";
   const CARD_WIDTH = 600;
   const EXPORT_SCALE = 2;
@@ -5168,7 +5170,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const reading = { autoExpand: "Expand long posts", markRead: "Mark read posts", resumeReading: "Restore timeline position", trends: "Hide trends", suggestions: "Hide account suggestions", grok: "Hide Grok", premium: "Hide Premium" };
     const clear = (attr, label) => `<button class="link" ${attr}>${panelIcon("clear")}${label}</button>`;
     return `
-      <div class="brand">Xink <small>v0.36.0</small></div>
+      <div class="brand">Xink <small>v${VERSION}</small></div>
       <div class="head"><button class="x" data-close aria-label="${ui("关闭", "Close")}" title="Esc">${panelIcon("close")}</button>
         <h2 id="xink-title"></h2><output role="status"></output></div>
       <div role="tablist" aria-label="${ui("设置", "Settings")}">${Object.entries(sections).map(([key, label]) =>

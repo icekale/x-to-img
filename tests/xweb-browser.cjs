@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const { origin, previewContext } = require('./preview.cjs');
+const { version } = require('../extension/manifest.json');
 
 const script = path.resolve(__dirname, '../x-to-img.user.js');
 const id = '2138475914967330927';
@@ -126,6 +127,8 @@ for (const extension of [false, true]) test(`reads posts, quotes, polls, cards a
   await page.evaluate(() => window.X2IMG.saveSettings({ trends: true, suggestions: true, grok: true, premium: true }));
   await page.waitForFunction(() => document.documentElement.hasAttribute('data-xink-trends'));
   for (const selector of ['.trends', '.people', 'a[href="/i/grok"]', 'a[href^="/i/premium"]']) assert.equal(await page.locator(selector).isVisible(), false, selector);
+  await page.evaluate(() => window.X2IMG.openSettingsPanel());
+  assert.equal(await page.locator('#x2img-panel .brand small').innerText(), `v${version}`, 'settings show the running version');
   assert.deepEqual(errors, []);
 });
 

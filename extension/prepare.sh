@@ -14,6 +14,10 @@ match = re.search(r"^// @version\s+(\d+(?:\.\d+){0,3})\s*$", script, re.MULTILIN
 if not match:
     raise SystemExit("Could not read a Chrome-compatible @version from x-to-img.user.js")
 
+script, stamped = re.subn(r'^  const VERSION = "[^"]*";$', f'  const VERSION = "{match.group(1)}";', script, flags=re.MULTILINE)
+if stamped != 1:
+    raise SystemExit("Could not write VERSION in x-to-img.user.js")
+
 # Keep the translator in the isolated world. Only the userscript needs it inline.
 Path("x-to-img.user.js").write_text(script, encoding="utf-8")
 parts = [Path(name).read_text(encoding="utf-8").rstrip() for name in ("translation.js", "cache.js", "summary.js", "analysis.js", "filter.js", "reading.js", "export.js", "composer.js")]
