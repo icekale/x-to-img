@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.37.3
+// @version      0.37.4
 // @description  贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
 // @description:en Draft AI replies, export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
@@ -207,9 +207,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     html[data-x2img-grid="1"] article[data-x2img-grid="3"] [data-testid="ScrollSnap-List"] > :first-child{grid-row:1 / span 2;}
     html[data-x2img-grid="1"] article[data-x2img-grid="4"] [data-testid="ScrollSnap-List"]{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;}
     html[data-x2img-grid="1"] article[data-x2img-grid] [data-testid="ScrollSnap-List"] > [role="presentation"]{width:auto !important;min-width:0 !important;}
-    html[data-x2img-grid="1"] article[data-x2img-grid] [data-scroll-fade]:has(> div a[href*="/photo/"]){display:grid !important;gap:2px;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);overflow:hidden !important;padding-inline:var(--x-carousel-bleed-start,0) var(--x-carousel-bleed-end,0);}
-    html[data-x2img-grid="1"] article[data-x2img-grid="3"] [data-scroll-fade]:has(> div a[href*="/photo/"]) > :first-child{grid-row:1 / span 2;}
-    html[data-x2img-grid="1"] article[data-x2img-grid] [data-scroll-fade]:has(> div a[href*="/photo/"]) > div{aspect-ratio:auto !important;width:auto !important;height:auto !important;min-width:0 !important;}
+    html[data-x2img-grid="1"] [data-x2img-grid-list]{display:grid !important;gap:2px;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);overflow:hidden !important;padding-inline:var(--x-carousel-bleed-start,0) var(--x-carousel-bleed-end,0);}
+    html[data-x2img-grid="1"] [data-x2img-grid-list="3"] > :first-child{grid-row:1 / span 2;}
+    html[data-x2img-grid="1"] [data-x2img-grid-list] > div{aspect-ratio:auto !important;width:auto !important;height:auto !important;min-width:0 !important;}
     .x2img-age-cover{display:none !important;}
     article[data-x2img-unmask="1"] [data-testid="previewInterstitial"] [style*="blur"]{filter:none !important;}
     #x2img-panel{position:fixed;inset:0;margin:auto;z-index:2147483646;width:min(860px,94vw);height:min(650px,90dvh);box-sizing:border-box;display:grid;grid-template-columns:226px minmax(0,1fr);grid-template-rows:66px minmax(0,1fr);overflow:hidden;border-radius:18px;box-shadow:0 12px 50px #0003;}
@@ -4583,13 +4583,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function applyMediaGrid(article) {
+    // The rebuilt client drops data-scroll-fade as soon as a carousel stops
+    // overflowing, which the grid causes. Style our own mark, never that one.
+    for (const list of article.querySelectorAll(".snap-x, [data-x2img-grid-list]")) {
+      const count = settings.mediaGrid && list.matches(".snap-x") && list.querySelector('a[href*="/photo/"]')
+        ? [...list.children].filter(child => child.tagName === "DIV").length : 0;
+      if (count < 2) list.removeAttribute("data-x2img-grid-list");
+      else if (list.dataset.x2imgGridList !== String(Math.min(count, 4))) list.dataset.x2imgGridList = String(Math.min(count, 4));
+    }
     if (!settings.mediaGrid) {
       article.removeAttribute("data-x2img-grid");
       return;
     }
-    const list = article.querySelector('[data-testid="ScrollSnap-List"], [data-scroll-fade]:has(> div a[href*="/photo/"])');
-    const items = list ? [...list.children].filter((child) => child.getAttribute("role") === "presentation" ||
-      (list.hasAttribute("data-scroll-fade") && child.tagName === "DIV")) : [];
+    const list = article.querySelector('[data-testid="ScrollSnap-List"]');
+    const items = list ? [...list.children].filter((child) => child.getAttribute("role") === "presentation") : [];
     if (items.length >= 2) article.setAttribute("data-x2img-grid", String(Math.min(items.length, 4)));
     else article.removeAttribute("data-x2img-grid");
   }

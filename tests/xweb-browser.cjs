@@ -21,10 +21,10 @@ const action = (name, icon, label) => `<div data-engagement-action="${name}"><bu
 const actions = `<div role="group" style="display:flex">${action('reply', 'reply', '12 Replies. Reply')}${action('retweet', 'repost', '34 reposts. Repost')}${action('like', 'heart', '1,234 Likes. Like')}
   ${action('generic', 'bar-chart', '56,789 views. View post analytics')}<div style="display:flex"><span data-engagement-action="bookmark"><button type="button" aria-label="Bookmark"><svg width="18" height="18"><use href="#icon-bookmark"></use></svg></button></span>
   <button data-engagement-action="share" type="button" aria-label="Share"><svg width="18" height="18"><use href="#icon-share-ios"></use></svg></button></div></div>`;
-const photo = (handle, post, n) => `<div class="photo"><div inert=""><img alt="Image" src="https://pbs.twimg.com/media/P${n}?format=jpg&amp;name=small"></div><a href="/${handle}/status/${post}/photo/${n}"><span class="sr-only">View media</span></a></div>`;
+const photo = (handle, post, n) => `<div class="photo" style="flex:none;width:300px"><div inert=""><img alt="Image" src="https://pbs.twimg.com/media/P${n}?format=jpg&amp;name=small"></div><a href="/${handle}/status/${post}/photo/${n}"><span class="sr-only">View media</span></a></div>`;
 const quote = `<div data-slot="embedded-tweet-frame" role="link" data-navigation-stop=""><a aria-hidden="true" href="/bob/status/${quoted}"></a><article>
   <div>${author('Bob', 'bob', false)}<span id="_r_9_">9h</span></div><div class="whitespace-pre-wrap" dir="auto" lang="en"><span>Quoted words</span></div>
-  <div data-scroll-fade="end" style="display:flex">${photo('bob', quoted, 1)}${photo('bob', quoted, 2)}</div></article></div>`;
+  <div class="snap-x" data-scroll-fade="end" style="display:flex;overflow-x:auto;width:400px;height:200px">${photo('bob', quoted, 1)}${photo('bob', quoted, 2)}</div></article></div>`;
 const poll = `<div class="flex empty:hidden" id="_r_1_-attachments"><div aria-hidden="true"><div>${[['Yes', '57.5'], ['No', '42.5']].map(([label, share]) =>
   `<div class="grid"><span><span data-label="${label}" aria-hidden="true"></span><span>${label}</span></span><span><span class="sr-only">${share}%</span><span aria-hidden="true"><span>5</span><span>%</span></span></span></div>`).join('')}</div><div>10 votes</div></div></div>`;
 const card = `<div class="flex empty:hidden" id="_r_2_-attachments"><div><div><a href="https://t.co/abc" target="_blank"><div><img alt="A card title" src="https://pbs.twimg.com/card_img/1/x?format=jpg&amp;name=medium"></div><div><div dir="auto">A card title</div></div></a>
@@ -78,7 +78,26 @@ for (const extension of [false, true]) test(`reads posts, quotes, polls, cards a
   assert.equal(await page.locator('article[data-xink-post] [data-x2img-filter]').count(), 4, 'folded posts have no toolbar');
   assert.equal(await page.locator('[data-slot="embedded-tweet-frame"] [data-x2img-tools]').count(), 0);
 
-  assert.equal(await page.locator('article[data-xink-post]').first().getAttribute('data-x2img-grid'), '2');
+  // X marks a carousel only while it overflows. The grid ends the overflow, so
+  // styles tied to that mark would switch the layout back and forth forever.
+  const layouts = await page.evaluate(() => new Promise(resolve => {
+    const list = document.querySelector('.snap-x');
+    const measure = () => list.toggleAttribute('data-scroll-fade', list.scrollWidth > list.clientWidth);
+    const resize = new ResizeObserver(measure);
+    for (const node of [list, ...list.children]) resize.observe(node);
+    const seen = [];
+    const sample = () => {
+      seen.push(getComputedStyle(list).display);
+      if (seen.length < 30) requestAnimationFrame(sample);
+      else { resize.disconnect(); resolve({ seen: [...new Set(seen)], marked: list.hasAttribute('data-scroll-fade') }); }
+    };
+    requestAnimationFrame(sample);
+  }));
+  assert.deepEqual(layouts, { seen: ['grid'], marked: false }, 'the photo grid stays put');
+  await page.evaluate(() => window.X2IMG.saveSettings({ mediaGrid: false }));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.snap-x')).display === 'flex');
+  await page.evaluate(() => window.X2IMG.saveSettings({ mediaGrid: true }));
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.snap-x')).display === 'grid');
   assert.equal(await page.locator('[data-xink-author="linker"] [data-testid="User-Name"] [data-testid="icon-lock"]').count(), 1, 'protected authors stay marked');
   assert.equal(await page.evaluate(() => window.shown), 1, 'reveals sensitive media once');
 
