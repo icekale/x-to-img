@@ -3,7 +3,7 @@
 // @name:en      Xink · X Assistant
 // @name:zh-CN   Xink · X 增强助手
 // @namespace    https://github.com/icekale/x-to-img
-// @version      0.37.4
+// @version      0.37.5
 // @description  贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
 // @description:en Draft AI replies, export posts, label authors, highlight keywords, analyze images and threads, translate posts and drafts, create cards and batch download media.
 // @description:zh-CN 贴文导出、时间线规则与作者标签、AI 总结与回复、图片识别、线程分析、划词和草稿翻译、贴文转图卡与批量媒体下载。
@@ -4585,11 +4585,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function applyMediaGrid(article) {
     // The rebuilt client drops data-scroll-fade as soon as a carousel stops
     // overflowing, which the grid causes. Style our own mark, never that one.
+    // The height is fixed, so more than four items would shrink to thin strips.
     for (const list of article.querySelectorAll(".snap-x, [data-x2img-grid-list]")) {
       const count = settings.mediaGrid && list.matches(".snap-x") && list.querySelector('a[href*="/photo/"]')
         ? [...list.children].filter(child => child.tagName === "DIV").length : 0;
-      if (count < 2) list.removeAttribute("data-x2img-grid-list");
-      else if (list.dataset.x2imgGridList !== String(Math.min(count, 4))) list.dataset.x2imgGridList = String(Math.min(count, 4));
+      if (count < 2 || count > 4) list.removeAttribute("data-x2img-grid-list");
+      else if (list.dataset.x2imgGridList !== String(count)) list.dataset.x2imgGridList = String(count);
     }
     if (!settings.mediaGrid) {
       article.removeAttribute("data-x2img-grid");
@@ -4597,7 +4598,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
     const list = article.querySelector('[data-testid="ScrollSnap-List"]');
     const items = list ? [...list.children].filter((child) => child.getAttribute("role") === "presentation") : [];
-    if (items.length >= 2) article.setAttribute("data-x2img-grid", String(Math.min(items.length, 4)));
+    if (items.length >= 2 && items.length <= 4) article.setAttribute("data-x2img-grid", String(items.length));
     else article.removeAttribute("data-x2img-grid");
   }
 

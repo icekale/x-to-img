@@ -98,6 +98,18 @@ for (const extension of [false, true]) test(`reads posts, quotes, polls, cards a
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.snap-x')).display === 'flex');
   await page.evaluate(() => window.X2IMG.saveSettings({ mediaGrid: true }));
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.snap-x')).display === 'grid');
+  // Five or more items keep X's carousel, also when they arrive or leave later.
+  for (const [count, display] of [[3, 'grid'], [4, 'grid'], [5, 'flex'], [11, 'flex'], [4, 'grid'], [1, 'flex'], [2, 'grid']]) {
+    await page.evaluate(count => {
+      const list = document.querySelector('.snap-x');
+      while (list.children.length > count) list.lastElementChild.remove();
+      while (list.children.length < count) list.append(list.firstElementChild.cloneNode(true));
+    }, count);
+    await page.waitForFunction(([count, display]) => {
+      const list = document.querySelector('.snap-x');
+      return getComputedStyle(list).display === display && (list.dataset.x2imgGridList ?? null) === (display === 'grid' ? String(count) : null);
+    }, [count, display]);
+  }
   assert.equal(await page.locator('[data-xink-author="linker"] [data-testid="User-Name"] [data-testid="icon-lock"]').count(), 1, 'protected authors stay marked');
   assert.equal(await page.evaluate(() => window.shown), 1, 'reveals sensitive media once');
 
